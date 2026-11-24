@@ -1,35 +1,245 @@
+import type { ReactNode } from 'react'
+import { Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '../components/layout/PageShell'
+import { AppGlyph } from '../components/overview/AppCard'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { apps } from '../data/mock'
+import { useLocalDetect } from '../lib/useLocalDetect'
+
+function StatusRow({
+  done,
+  title,
+  badge,
+  desc,
+  right,
+  children,
+  className = ''
+}: {
+  done: boolean
+  title: string
+  badge?: string
+  desc?: ReactNode
+  right?: ReactNode
+  children?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={`flex items-start gap-3 px-5 py-[18px] ${className}`}>
+      <span
+        className={`mt-[3px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${
+          done ? 'bg-[#E7F3EF] text-teal' : 'bg-[#F1ECE3] text-[#A39B8F]'
+        }`}
+      >
+        <Check size={11} strokeWidth={3.2} />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-ink">
+          <span>{title}</span>
+          {badge && (
+            <span className="rounded-[5px] border border-line px-[6px] py-[1px] text-[11px] font-normal text-muted-2">
+              {badge}
+            </span>
+          )}
+        </div>
+        {desc && <div className="mt-1 text-[12px] leading-relaxed text-muted">{desc}</div>}
+        {children}
+      </div>
+
+      {right && <div className="shrink-0 pt-[1px] text-[12px] text-muted">{right}</div>}
+    </div>
+  )
+}
+
+function Toggle({ on, disabled, label }: { on: boolean; disabled?: boolean; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors ${
+        on ? 'bg-teal' : 'bg-[#D8D2C6]'
+      } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+    >
+      <span
+        className={`absolute h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform ${
+          on ? 'translate-x-[18px]' : 'translate-x-[2px]'
+        }`}
+      />
+    </button>
+  )
+}
+
+function ActionRow({
+  title,
+  desc,
+  action,
+  disabled,
+  hint
+}: {
+  title: string
+  desc: string
+  action: string
+  disabled: boolean
+  hint?: string
+}) {
+  return (
+    <div className="flex items-center gap-4 px-5 py-[18px]">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13.5px] font-medium text-ink">{title}</div>
+        <div className="mt-1 text-[12px] leading-relaxed text-muted">{desc}</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {hint && <span className="text-[11px] text-muted-2">{hint}</span>}
+        <Button variant="outline" size="sm" disabled={disabled}>
+          {action}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export function AppDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { apps: localApps, loading, redetect } = useLocalDetect()
   const app = apps.find((item) => item.id === id)
 
   if (!app) return <Navigate to="/overview" replace />
 
+  const state = localApps?.[app.id]
+  const installed = Boolean(state?.installed)
+  const connected = Boolean(state?.connected)
+  const version = state?.version
+  const isCli = app.id === 'claude-code'
+  const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
+
+  const statusText = loading
+    ? '检测中…'
+    : installed
+      ? version
+        ? `已就绪 · ${version}`
+        : '已就绪'
+      : '未安装'
+  const dotClass = loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'
+
   return (
     <PageShell>
-      <div className="flex items-center gap-3">
-        <h1 className="text-[30px] font-bold tracking-[-0.01em] text-ink">{app.name}</h1>
-        <span className="flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11.5px] text-muted">
-          <span className="h-[5px] w-[5px] rounded-full bg-teal" />
-          已就绪 · {app.version}
+      <div className="flex items-start gap-4">
+        <AppGlyph id={app.id} />
+
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
+          <div className="mt-1.5 flex items-center gap-3 text-[12.5px] text-muted">
+            <span className="flex items-center gap-1.5">
+              <span className={`h-[6px] w-[6px] rounded-full ${dotClass}`} />
+              {statusText}
+            </span>
+            <button
+              type="button"
+              onClick={redetect}
+              className="flex items-center gap-1 text-orange transition-opacity hover:opacity-70"
+            >
+              <RefreshCw size={11} strokeWidth={2.2} />
+              重新检测
+            </button>
+          </div>
+        </div>
+
+        <Button
+          className="mt-1"
+          iconRight={<span className="text-[13px] leading-none">↗</span>}
+          onClick={() => console.log('[renderer] open app', app.id)}
+        >
+          打开
+        </Button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
+        <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[11px] text-muted-2">
+          本机安装
+        </span>
+        <span className="text-ink-2">
+          {targetName}
+          {version ? ` ${version}` : ''}
+        </span>
+        <span
+          className={`rounded-[5px] border px-[7px] py-[2px] text-[11px] ${
+            connected ? 'border-line text-ink-2' : 'border-line text-muted-2'
+          }`}
+        >
+          {connected ? `已接入 · 尾号 ${state?.keyFingerprint ?? '未知'}` : '未接入'}
         </span>
       </div>
 
-      <Card className="mt-6 max-w-[760px] px-6 py-12 text-center">
-        <p className="text-[14px] font-semibold text-ink">安装与配置将在下一期提供</p>
-        <p className="mx-auto mt-2 max-w-[420px] text-[12.5px] leading-relaxed text-muted">
-          当前版本仅还原界面，该应用的安装、配置与专用密钥创建尚未接入。
-        </p>
-        <Button variant="outline" size="sm" className="mt-6" onClick={() => navigate('/overview')}>
+      <h2 className="mt-8 text-[15px] font-semibold text-ink">安装状态</h2>
+
+      <Card className="mt-3 divide-y divide-[#EFE9DF]">
+        <StatusRow
+          done={connected}
+          title="专用密钥与接入配置"
+          right={connected ? `已配置 · 密钥尾号 ${state?.keyFingerprint ?? '未知'}` : '未配置'}
+          desc={
+            connected ? (
+              <span className="font-mono text-[11.5px] break-all">{state?.configPath}</span>
+            ) : (
+              '尚未在本机配置文件中找到受管键 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN。'
+            )
+          }
+        />
+
+        <StatusRow
+          done={installed}
+          title={targetName}
+          badge={installed ? '本机版本' : undefined}
+          right={installed ? `已安装${version ? ` · ${version}` : ''}` : '未检测到'}
+          desc={state?.binaryPath ? <span className="font-mono text-[11.5px] break-all">{state.binaryPath}</span> : undefined}
+        />
+
+        <StatusRow
+          done={false}
+          title="中文界面"
+          badge="可选"
+          desc="通过创建指向中文界面的快捷方式实现，不修改应用本体。"
+          right={<Toggle on={false} disabled label="中文界面" />}
+        />
+      </Card>
+
+      <p className="mt-3 max-w-[620px] text-[12px] leading-relaxed text-muted-2">
+        {installed
+          ? '本机安装的版本不会由 CPilot 自动更新。如需升级，请在下方「管理」中重新安装，接入配置保持不变。'
+          : '尚未检测到本机安装。接入平台后可在此完成下载与安装。'}
+      </p>
+
+      <h2 className="mt-8 text-[15px] font-semibold text-ink">管理</h2>
+
+      <Card className="mt-3 divide-y divide-[#EFE9DF]">
+        <ActionRow
+          title={`${app.name} 接入配置`}
+          desc="恢复为接入 CPilot 之前的配置文件。恢复后该应用将不再接入平台。"
+          action="恢复"
+          disabled
+          hint="暂无备份"
+        />
+        <ActionRow
+          title={`重新安装 ${app.name}`}
+          desc="卸载当前版本并安装平台提供的最新版本，用于更新本机应用。专用密钥和接入配置保持不变。"
+          action="重新安装"
+          disabled
+          hint="待接入"
+        />
+      </Card>
+
+      <div className="mt-6 flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={() => navigate('/overview')}>
           返回概览
         </Button>
-      </Card>
+        {state?.error && <span className="text-[11.5px] text-muted-2">探测提示：{state.error}</span>}
+      </div>
     </PageShell>
   )
 }

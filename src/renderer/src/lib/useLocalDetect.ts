@@ -1,0 +1,40 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { LocalAppState } from '@shared/local'
+
+export interface LocalDetectResult {
+  /** null 表示首次探测尚未返回 */
+  apps: Record<string, LocalAppState> | null
+  loading: boolean
+  redetect: () => void
+}
+
+/**
+ * 探测本机安装状态的共享入口。
+ * 概览页与详情页共用，保证「重新检测」在两处得到同一份结果。
+ */
+export function useLocalDetect(): LocalDetectResult {
+  const [apps, setApps] = useState<Record<string, LocalAppState> | null>(null)
+
+  const redetect = useCallback(() => {
+    const api = window.cpilot?.local
+    if (!api) {
+      setApps({})
+      return
+    }
+    api
+      .detect()
+      .then((report) => {
+        setApps(Object.fromEntries(report.apps.map((item) => [item.id, item])))
+      })
+      .catch((error: unknown) => {
+        console.warn('[renderer] local detect failed', error)
+        setApps({})
+      })
+  }, [])
+
+  useEffect(() => {
+    redetect()
+  }, [redetect])
+
+  return { apps, loading: apps === null, redetect }
+}

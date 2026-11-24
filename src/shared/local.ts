@@ -20,6 +20,8 @@ export interface LocalAppState {
   configExists: boolean
   /** 配置中是否已出现受管键（只判断键名，不读取值） */
   connected: boolean
+  /** 已接入时，密钥末 4 位；无法判断时为空。永不回传完整密钥 */
+  keyFingerprint?: string
   /** 探测过程中的非致命问题，用于排查 */
   error?: string
 }

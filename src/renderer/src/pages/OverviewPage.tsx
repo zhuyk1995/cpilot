@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import type { LocalAppState } from '@shared/local'
 import { PageShell } from '../components/layout/PageShell'
 import { AppCard } from '../components/overview/AppCard'
 import { CostChart } from '../components/overview/CostChart'
@@ -9,6 +8,7 @@ import { StatsGrid } from '../components/overview/StatsGrid'
 import { Segmented } from '../components/ui/Segmented'
 import { BRAND } from '../brand'
 import { dashboardApps, account, getMockOverview } from '../data/mock'
+import { useLocalDetect } from '../lib/useLocalDetect'
 import { formatUSD } from '../lib/format'
 import type { Scope } from '../types'
 
@@ -20,35 +20,14 @@ function nowLabel(): string {
 export function OverviewPage() {
   const [scope, setScope] = useState<Scope>('account')
   const [updatedAt, setUpdatedAt] = useState('16:12')
-  const [localApps, setLocalApps] = useState<Record<string, LocalAppState> | null>(null)
+  const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
   const data = getMockOverview(scope, updatedAt)
-
-  const runDetect = () => {
-    const api = window.cpilot?.local
-    if (!api) {
-      setLocalApps({})
-      return
-    }
-    api
-      .detect()
-      .then((report) => {
-        setLocalApps(Object.fromEntries(report.apps.map((item) => [item.id, item])))
-      })
-      .catch((error: unknown) => {
-        console.warn('[renderer] local detect failed', error)
-        setLocalApps({})
-      })
-  }
-
-  useEffect(() => {
-    runDetect()
-  }, [])
 
   const handleRefresh = () => {
     const next = nowLabel()
     setUpdatedAt(next)
     console.log('[renderer] usage refreshed', { scope, updatedAt: next })
-    runDetect()
+    redetect()
   }
 
   return (
@@ -57,7 +36,7 @@ export function OverviewPage() {
 
       <div className="mt-5 grid grid-cols-2 gap-5">
         {dashboardApps.map((app) => (
-          <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localApps === null} />
+          <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
         ))}
       </div>
 

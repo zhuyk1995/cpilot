@@ -70,11 +70,16 @@ interface ConfigInspection {
   configPath?: string
   configExists: boolean
   connected: boolean
+  keyFingerprint?: string
   error?: string
 }
 
+/** 兼容 JSON 与 TOML 两种写法，只取值的末 4 位用于展示 */
+const TOKEN_VALUE_PATTERN = /ANTHROPIC_AUTH_TOKEN["']?\s*[:=]\s*["']([^"']+)["']/
+
 /**
- * 只判断"文件是否存在"和"受管键是否出现"，不解析、不记录、不回传任何键值。
+ * 只判断"文件是否存在""受管键是否出现"，并额外取密钥末 4 位作为指纹。
+ * 完整键值不离开本函数：不写日志、不进 IPC 返回值、不进渲染层。
  */
 async function inspectConfig(files: string[], managedKeys: string[]): Promise<ConfigInspection> {
   if (files.length === 0) {
@@ -89,10 +94,13 @@ async function inspectConfig(files: string[], managedKeys: string[]): Promise<Co
 
   try {
     const text = await readFile(existing, 'utf8')
+    const connected = managedKeys.some((key) => text.includes(key))
+    const keyFingerprint = connected ? TOKEN_VALUE_PATTERN.exec(text)?.[1]?.slice(-4) : undefined
     return {
       configPath: existing,
       configExists: true,
-      connected: managedKeys.some((key) => text.includes(key))
+      connected,
+      keyFingerprint
     }
   } catch (error) {
     return {
@@ -133,6 +141,7 @@ async function detectTarget(target: LocalTarget): Promise<LocalAppState> {
     configPath: config.configPath,
     configExists: config.configExists,
     connected: config.connected,
+    keyFingerprint: config.keyFingerprint,
     error: error ?? config.error
   }
 }

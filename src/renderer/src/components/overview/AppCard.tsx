@@ -50,7 +50,7 @@ function ClaudeCodeGlyph() {
   )
 }
 
-function AppGlyph({ id }: { id: AppInfo['id'] }) {
+export function AppGlyph({ id }: { id: AppInfo['id'] }) {
   if (id === 'chatgpt') return <ChatGptGlyph />
   if (id === 'claude-code') return <ClaudeCodeGlyph />
   return <ClaudeGlyph />
