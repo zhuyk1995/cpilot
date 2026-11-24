@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
+import { detectLocal } from './local/detect'
 
 const isMac = process.platform === 'darwin'
 let mainWindow: BrowserWindow | null = null
@@ -72,6 +73,17 @@ ipcMain.on('win:maximize', () => {
 ipcMain.on('win:close', () => {
   log('[ipc] close')
   mainWindow?.close()
+})
+
+/** 只读探测本机已安装的应用，不写盘、不启动进程 */
+ipcMain.handle('local:detect', async () => {
+  const report = await detectLocal()
+  log(
+    '[ipc] local:detect',
+    `${report.durationMs}ms`,
+    report.apps.map((item) => `${item.id}=${item.installed ? (item.version ?? 'installed') : 'missing'}`).join(' ')
+  )
+  return report
 })
 
 app.whenReady().then(() => {

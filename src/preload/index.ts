@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { LocalReport } from '../shared/local'
 
 const api = {
   platform: process.platform,
+  local: {
+    /** 只读探测本机安装情况，返回结构化报告 */
+    detect: (): Promise<LocalReport> => ipcRenderer.invoke('local:detect')
+  },
   win: {
     minimize: (): void => ipcRenderer.send('win:minimize'),
     maximize: (): void => ipcRenderer.send('win:maximize'),

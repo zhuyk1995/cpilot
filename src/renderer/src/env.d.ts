@@ -1,3 +1,5 @@
+import type { LocalReport } from '@shared/local'
+
 export {}
 
 export interface CpilotWindowApi {
@@ -7,9 +9,14 @@ export interface CpilotWindowApi {
   onMaximizedChange: (callback: (maximized: boolean) => void) => () => void
 }
 
+export interface CpilotLocalApi {
+  detect: () => Promise<LocalReport>
+}
+
 export interface CpilotApi {
   platform: string
   win: CpilotWindowApi
+  local: CpilotLocalApi
 }
 
 declare global {

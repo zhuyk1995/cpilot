@@ -1,5 +1,6 @@
 ﻿import { ArrowUpRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import type { LocalAppState } from '@shared/local'
 import type { AppInfo } from '../../types'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -55,8 +56,26 @@ function AppGlyph({ id }: { id: AppInfo['id'] }) {
   return <ClaudeGlyph />
 }
 
-export function AppCard({ app }: { app: AppInfo }) {
+export function AppCard({
+  app,
+  state,
+  loading = false
+}: {
+  app: AppInfo
+  state?: LocalAppState
+  loading?: boolean
+}) {
   const navigate = useNavigate()
+
+  const status = (() => {
+    if (!state) {
+      return { dot: 'bg-[#D8D2C6]', text: loading ? '检测中…' : '状态未知' }
+    }
+    if (!state.installed) {
+      return { dot: 'bg-[#C9C2B6]', text: '未安装' }
+    }
+    return { dot: 'bg-teal', text: state.version ? `已就绪 · ${state.version}` : '已就绪' }
+  })()
 
   return (
     <Card className="flex items-center gap-4 px-5 py-[18px] transition-shadow hover:shadow-card-hover">
@@ -64,9 +83,12 @@ export function AppCard({ app }: { app: AppInfo }) {
 
       <div className="min-w-0 flex-1">
         <div className="text-[17px] font-semibold tracking-tight text-ink">{app.name}</div>
-        <div className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted">
-          <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-teal" />
-          <span className="truncate">已就绪 · {app.version}</span>
+        <div
+          className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted"
+          title={state?.binaryPath ?? state?.error ?? undefined}
+        >
+          <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${status.dot}`} />
+          <span className="truncate">{status.text}</span>
         </div>
       </div>
 
