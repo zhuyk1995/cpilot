@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    Inter, "Helvetica Neue", Arial, sans-serif;
+
+  --color-canvas: #f5f2ec;
+  --color-card: #ffffff;
+  --color-cream: #fbf9f5;
+  --color-line: #eae4da;
+  --color-line-soft: #f0ebe2;
+  --color-ink: #14120f;
+  --color-ink-2: #5f594f;
+  --color-muted: #7a7368;
+  --color-muted-2: #a39b8f;
+  --color-orange: #c25a31;
+  --color-teal: #2e9e7e;
+  --color-teal-dark: #3d7a6b;
+  --color-track: #efeae1;
+
+  --radius-card: 18px;
+  --radius-panel: 20px;
+
+  --shadow-card: 0 1px 2px rgba(20, 18, 15, 0.04), 0 10px 30px -22px rgba(20, 18, 15, 0.22);
+  --shadow-card-hover: 0 1px 2px rgba(20, 18, 15, 0.05), 0 14px 38px -22px rgba(20, 18, 15, 0.28);
+  --shadow-float: 0 2px 6px rgba(20, 18, 15, 0.05), 0 24px 60px -30px rgba(20, 18, 15, 0.35);
+  --shadow-seg: 0 1px 3px rgba(20, 18, 15, 0.1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+  }
+
+  input {
+    user-select: text;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #dcd5c9;
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #c9c0b1;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  .drag {
+    -webkit-app-region: drag;
+  }
+
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 220ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}

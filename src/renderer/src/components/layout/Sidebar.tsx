@@ -1,0 +1,62 @@
+import type { ComponentType } from 'react'
+import { NavLink } from 'react-router-dom'
+import { LayoutDashboard, Sparkles, MessageCircle, SquareTerminal, Settings } from 'lucide-react'
+import { account, apps } from '../../data/mock'
+import { cn } from '../../lib/format'
+
+interface NavItem {
+  to: string
+  label: string
+  icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
+  tone?: 'orange'
+  hasStatus?: boolean
+}
+
+const NAV: NavItem[] = [
+  { to: '/overview', label: '概览', icon: LayoutDashboard },
+  { to: '/apps/claude', label: 'Claude', icon: Sparkles, tone: 'orange', hasStatus: true },
+  { to: '/apps/chatgpt', label: 'ChatGPT', icon: MessageCircle, hasStatus: true },
+  { to: '/apps/claude-code', label: 'Claude Code', icon: SquareTerminal, hasStatus: true },
+  { to: '/settings', label: '设置', icon: Settings }
+]
+
+export function Sidebar() {
+  const readyIds = new Set<string>(apps.filter((app) => app.ready).map((app) => app.id))
+
+  return (
+    <aside className="flex w-[240px] shrink-0 flex-col border-r border-line/70 px-6 pb-3 pt-3">
+      <nav className="flex flex-col gap-1">
+        {NAV.map((item) => {
+          const Icon = item.icon
+          const appId = item.to.replace('/apps/', '')
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                cn(
+                  'flex h-10 w-[180px] items-center gap-3 rounded-xl px-3 text-[13.5px] transition-colors',
+                  isActive
+                    ? 'bg-card font-semibold text-ink shadow-card'
+                    : 'font-medium text-ink-2 hover:bg-white/60'
+                )
+              }
+            >
+              <Icon
+                size={16}
+                strokeWidth={1.7}
+                className={item.tone === 'orange' ? 'text-orange' : 'text-current'}
+              />
+              <span className="truncate">{item.label}</span>
+              {item.hasStatus && readyIds.has(appId) ? (
+                <span className="ml-auto h-[6px] w-[6px] rounded-full bg-teal" />
+              ) : null}
+            </NavLink>
+          )
+        })}
+      </nav>
+
+      <div className="mt-auto w-[180px] truncate px-3 pb-1 text-[12px] text-muted">{account.email}</div>
+    </aside>
+  )
+}
