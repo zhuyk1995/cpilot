@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { PageShell } from '../components/layout/PageShell'
@@ -33,8 +33,55 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const [autoStart, setAutoStart] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [info, setInfo] = useState({ version: release.current, deviceId: device.id, logDir: '' })
 
-  const hasUpdate = release.latest !== release.current
+  const hasUpdate = release.latest !== info.version
+
+  // 真实数据：版本、设备编号、日志目录、自启状态；浏览器预览时退回 mock
+  useEffect(() => {
+    const api = window.cpilot?.app
+    if (!api) return
+
+    void api
+      .settings()
+      .then((settings) => {
+        setAutoStart(settings.autoStart)
+        setInfo({
+          version: settings.version,
+          deviceId: settings.device.id,
+          logDir: settings.logDir
+        })
+      })
+      .catch((error: unknown) => console.warn('[renderer] read settings failed', error))
+  }, [])
+
+  const handleAutoStart = (next: boolean): void => {
+    setAutoStart(next)
+    const api = window.cpilot?.app
+    if (!api) return
+    void api
+      .setAutoStart(next)
+      .then((applied) => setAutoStart(applied))
+      .catch(() => setAutoStart(!next))
+  }
+
+  const handleOpenLogs = (): void => {
+    const api = window.cpilot?.app
+    if (!api) {
+      console.log('[renderer] open logs (no bridge)', info.logDir)
+      return
+    }
+    void api.openLogs().catch((error: unknown) => console.warn('[renderer] open logs failed', error))
+  }
+
+  const handleQuit = (): void => {
+    const api = window.cpilot?.app
+    if (api) {
+      api.quit()
+      return
+    }
+    navigate('/login', { state: { toast: '已退出。' } })
+  }
 
   const handleLogout = () => {
     console.log('[renderer] logout')
@@ -45,7 +92,7 @@ export function SettingsPage() {
 
   const handleCopyDeviceId = async () => {
     try {
-      await navigator.clipboard.writeText(device.id)
+      await navigator.clipboard.writeText(info.deviceId)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
     } catch {
@@ -81,7 +128,7 @@ export function SettingsPage() {
         <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
           <Row label="版本">
             <div className="flex items-center justify-end gap-2">
-              <span className="font-mono text-[12.5px]">{release.current}</span>
+              <span className="font-mono text-[12.5px]">{info.version}</span>
               {hasUpdate && (
                 <button
                   type="button"
@@ -95,7 +142,7 @@ export function SettingsPage() {
           </Row>
           <Row label="开机时自动启动">
             <div className="flex flex-col items-end gap-1">
-              <Toggle on={autoStart} onChange={setAutoStart} label="开机时自动启动" />
+              <Toggle on={autoStart} onChange={handleAutoStart} label="开机时自动启动" />
               <span className="text-[11.5px] text-muted-2">启动后只显示在系统托盘，不打开主窗口。</span>
             </div>
           </Row>
@@ -119,7 +166,7 @@ export function SettingsPage() {
             <Button variant="outline" size="sm" onClick={() => console.log('[renderer] upload diagnostics')}>
               上传诊断信息
             </Button>
-            <Button variant="outline" size="sm" onClick={() => console.log('[renderer] open log dir')}>
+            <Button variant="outline" size="sm" onClick={handleOpenLogs}>
               打开日志文件夹
             </Button>
           </div>
@@ -155,7 +202,7 @@ export function SettingsPage() {
             <div className="flex items-start justify-between gap-6">
               <span className="shrink-0 text-[13px] text-muted">设备编号</span>
               <div className="flex min-w-0 items-center justify-end gap-3">
-                <span className="truncate font-mono text-[12px] text-ink-2">{device.id}</span>
+                <span className="truncate font-mono text-[12px] text-ink-2">{info.deviceId}</span>
                 <Button variant="outline" size="sm" onClick={handleCopyDeviceId}>
                   {copied ? '已复制' : '复制'}
                 </Button>
@@ -221,7 +268,7 @@ export function SettingsPage() {
             >
               访问平台官网
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleLogout}>
+            <Button variant="ghost" size="sm" onClick={handleQuit}>
               退出 {BRAND.product}
             </Button>
           </div>
