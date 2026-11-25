@@ -43,7 +43,8 @@ const api = {
       ipcRenderer.invoke('auth:status'),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
-    logout: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:logout')
+    logout: (): Promise<{ ok: boolean; reverted?: string[]; failed?: string[] }> =>
+      ipcRenderer.invoke('auth:logout')
   },
   vault: {
     status: (): Promise<VaultStatus> => ipcRenderer.invoke('vault:status'),

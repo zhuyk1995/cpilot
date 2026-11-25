@@ -53,7 +53,7 @@ export interface CpilotApiGroup {
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
   start: () => Promise<{ ok: boolean; code?: string; message?: string }>
-  logout: () => Promise<{ ok: boolean }>
+  logout: () => Promise<{ ok: boolean; reverted?: string[]; failed?: string[] }>
 }
 
 export interface CpilotVaultApi {

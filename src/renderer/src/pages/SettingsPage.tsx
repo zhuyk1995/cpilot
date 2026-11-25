@@ -92,14 +92,30 @@ export function SettingsPage() {
       return
     }
     setConfirmLogout(false)
-    handleLogout()
+    void handleLogout()
   }
 
-  const handleLogout = (): void => {
+  /** 退出 = 撤销各应用配置 + 清本地密钥 + 清令牌 */
+  const handleLogout = async (): Promise<void> => {
     const auth = window.cpilot?.auth
-    void auth?.logout().catch(() => undefined)
+    let detail = ''
+
+    if (auth) {
+      try {
+        const result = await auth.logout()
+        const reverted = result.reverted?.length ?? 0
+        const failed = result.failed?.length ?? 0
+        if (reverted > 0) detail += `已恢复 ${reverted} 个应用的接入配置。`
+        if (failed > 0) detail += `有 ${failed} 个应用恢复失败，请到对应详情页手动「恢复」。`
+      } catch {
+        console.warn('[renderer] logout failed')
+      }
+    }
+
     navigate('/login', {
-      state: { toast: '已退出登录。各应用中的接入配置需要手动恢复，专用密钥请到平台官网撤销。' }
+      state: {
+        toast: `已退出登录。${detail}本地专用密钥已删除；如需撤销平台侧密钥，请到官网操作。`
+      }
     })
   }
 

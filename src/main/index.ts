@@ -301,10 +301,32 @@ async function registerIpc(): Promise<void> {
     }
   })
 
+  /**
+   * 退出登录 = 撤销配置 + 清本地密钥 + 清令牌。
+   * 远端密钥无法删除（个人账户只有一个主 Key，只有 rotate），文案里引导用户去官网处理。
+   */
   ipcMain.handle('auth:logout', async () => {
+    const layout = layoutFor(userDataDir)
+    const entries = await readManifest(layout.manifestPath)
+    const reverted: string[] = []
+    const failed: string[] = []
+    const seen = new Set<string>()
+
+    // 每个目标只撤最近一次备份，避免把更早的历史状态盖回来
+    for (const entry of [...entries].reverse()) {
+      if (seen.has(entry.targetId)) continue
+      seen.add(entry.targetId)
+
+      const result = await revertBackup({ userDataDir, backupId: entry.backupId })
+      if (result.ok) reverted.push(entry.targetId)
+      else failed.push(entry.targetId)
+    }
+
+    await clearApiKey(userDataDir)
     await clearAuth(userDataDir)
-    log('ipc', 'auth:logout')
-    return { ok: true }
+    log('ipc', 'auth:logout', { reverted, failed })
+
+    return { ok: true, reverted, failed }
   })
 
   ipcMain.handle('auth:start', async () => {
