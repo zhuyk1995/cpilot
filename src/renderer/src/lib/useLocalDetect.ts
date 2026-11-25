@@ -36,5 +36,24 @@ export function useLocalDetect(): LocalDetectResult {
     redetect()
   }, [redetect])
 
+  // 外部可能直接改配置文件：窗口重新获得焦点时补一次探测（800ms 去抖）
+  useEffect(() => {
+    let timer: number | undefined
+
+    const onFocus = (): void => {
+      if (timer !== undefined) return
+      timer = window.setTimeout(() => {
+        timer = undefined
+        redetect()
+      }, 800)
+    }
+
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [redetect])
+
   return { apps, loading: apps === null, redetect }
 }

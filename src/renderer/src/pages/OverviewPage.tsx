@@ -18,6 +18,43 @@ import { useLocalDetect } from '../lib/useLocalDetect'
 import { useModelCatalog } from '../lib/useModelCatalog'
 import type { AppFilter } from '../types'
 
+/** 加载骨架：保持与真实内容一致的版式，避免数据回来时整页跳动 */
+function LoadingSkeleton() {
+  const block = 'animate-pulse rounded bg-[#EFEAE1]'
+
+  return (
+    <div className="mt-6 space-y-6">
+      <div className="grid grid-cols-4 divide-x divide-line-soft rounded-card border border-line bg-card">
+        {[0, 1, 2, 3].map((index) => (
+          <div key={index} className="px-5 py-5">
+            <div className={`${block} h-3 w-16`} />
+            <div className={`${block} mt-3 h-6 w-28`} />
+            <div className={`${block} mt-3 h-2.5 w-20`} />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-[2fr_1fr] gap-5">
+        <div className="rounded-card border border-line bg-card px-5 py-5">
+          <div className={`${block} h-3.5 w-24`} />
+          <div className={`${block} mt-5 h-[200px] w-full`} />
+        </div>
+        <div className="rounded-card border border-line bg-card px-5 py-5">
+          <div className={`${block} h-3.5 w-24`} />
+          <div className="mt-6 space-y-4">
+            {[0, 1, 2].map((index) => (
+              <div key={index}>
+                <div className={`${block} h-3 w-32`} />
+                <div className={`${block} mt-2 h-1.5 w-full`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Placeholder({
   title,
   description,
@@ -123,12 +160,7 @@ export function OverviewPage() {
         </div>
       </section>
 
-      {state.status === 'loading' && (
-        <Placeholder
-          title="正在加载用量…"
-          description="会同时拉取余额、今日与本月消耗、30 天趋势、模型分布和最近请求。"
-        />
-      )}
+      {state.status === 'loading' && <LoadingSkeleton />}
 
       {state.status === 'unauthenticated' && (
         <Placeholder

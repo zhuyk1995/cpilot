@@ -33,6 +33,7 @@ export function SettingsPage() {
   const navigate = useNavigate()
   const [autoStart, setAutoStart] = useState(true)
   const [copied, setCopied] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const [info, setInfo] = useState({ version: release.current, deviceId: device.id, logDir: '' })
 
   const hasUpdate = release.latest !== info.version
@@ -83,6 +84,17 @@ export function SettingsPage() {
     navigate('/login', { state: { toast: '已退出。' } })
   }
 
+  /** 首次点击只切到确认态，避免误触直接退出 */
+  const requestLogout = (): void => {
+    if (!confirmLogout) {
+      setConfirmLogout(true)
+      window.setTimeout(() => setConfirmLogout(false), 5000)
+      return
+    }
+    setConfirmLogout(false)
+    handleLogout()
+  }
+
   const handleLogout = (): void => {
     const auth = window.cpilot?.auth
     void auth?.logout().catch(() => undefined)
@@ -112,8 +124,8 @@ export function SettingsPage() {
           <Row label="邮箱">
             <div className="flex items-center justify-end gap-4">
               <span className="truncate">{account.email}</span>
-              <Button variant="outline" size="sm" onClick={handleLogout}>
-                退出登录
+              <Button variant="outline" size="sm" onClick={requestLogout}>
+                {confirmLogout ? '确认退出？' : '退出登录'}
               </Button>
             </div>
           </Row>
