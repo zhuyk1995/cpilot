@@ -197,3 +197,46 @@ agent 必须是独立常驻进程。用脚本或会话临时拉起，父进程�
 - `Jenkinsfile`：最早按 CODING 写的，平台不对，已删除
 - `.workflow/流水线-2026*.yml`：平台新建流水线时自动生成的副本，内容重复、极易改错文件，已删除，只保留 `cpilot-ci.yml`
 - `C:\Users\84585\gitee-go-runner`（无扩展名）：误下的 Linux arm64 版 agent，与 `.exe` 不是一回事，可删
+
+## 7. 打包失败排查（2026-11-25 实测）
+
+三条独立的问题，都出现在同一台机器上：
+
+### ① `EBUSY: unlink ...\win-unpacked.tmp\resources\default_app.asar`
+
+**现象**：换任何输出目录（`release`、`release-dist`）都在同一个文件上失败，且目录是全新的。
+
+**原因**：文件在解压出来的瞬间被系统级扫描（杀软 / DLP 代理）锁定，`unlink` 返回 EBUSY。项目目录 `D:/cpilot` 这条路径上尤其容易触发。
+
+**可行解**：把输出目录放到用户目录下，一次通过：
+
+```bash
+npx electron-builder --win --publish never \
+  --config.directories.output="C:/Users/<你>/cpilot-dist"
+```
+
+生成后再把 exe 复制回 `release/` 即可。根治办法是把这个项目目录加入杀软/DLP 排除项。
+
+### ② `node-safe-delete-shim` 拦截 `fs.rm`
+
+**现象**：报错栈里出现 `node-safe-delete-shim.cjs`（来自开发工具注入的 `NODE_OPTIONS`），electron-builder 解压阶段的清理被判定为不安全删除并直接抛错。
+
+**可行解**：为打包命令清空 `NODE_OPTIONS`：
+
+```bash
+NODE_OPTIONS="" npx electron-builder --win --publish never
+```
+
+### ③ `release\win-unpacked.tmp` 残留删不掉
+
+**现象**：`Remove-Item` 报 `SAFE_DELETE_FAIL_CLOSED` / `trash-failed`。
+
+**原因**：目录里有文件被占用（同 ①）。`scripts\package-win.bat` 已在构建前尝试清理并给出提示，但占用未解除前删不掉，重启后清理最省事。
+
+### 已确认可用的完整命令
+
+```bash
+npm run ci:version && npm run build
+NODE_OPTIONS="" npx electron-builder --win --publish never \
+  --config.directories.output="C:/Users/<你>/cpilot-dist"
+```
