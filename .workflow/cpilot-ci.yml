@@ -18,15 +18,16 @@ stages:
       - step: build@nodejs
         name: node_build
         displayName: Node 编译（Gitee 托管节点）
-        # 只能用托管节点目录里存在的版本（standard/node/<版本>）；22 不存在，先取 20
+        # 临时：探测托管节点里的 Node 环境（standard/node/20 与 22 都不存在）
         nodeVersion: 20
         commands:
-          - set -e
-          - node -v && npm -v
-          - npm config set registry https://registry.npmmirror.com
-          - npm config set electron_mirror https://npmmirror.com/mirrors/electron/
-          - npm ci --no-audit --no-fund
-          - npm run build
+          - echo "--- whoami / PATH ---"; whoami; echo "PATH=$PATH"
+          - echo "--- /opt ---"; ls /opt
+          - echo "--- /usr/local ---"; ls /usr/local
+          - echo "--- which ---"; for c in node npm npx pnpm yarn; do printf "%s -> " "$c"; command -v "$c" || echo MISSING; done
+          - echo "--- pnpm 版本（能跑说明 node 在某处）---"; pnpm --version || true
+          - echo "--- 搜索 node 可执行文件 ---"; find / -maxdepth 4 -type f -name node 2>/dev/null | head -10
+          - echo "--- nvm / node 目录 ---"; ls -d /root/.nvm /usr/local/nvm /opt/nvm /usr/local/node* /opt/node* 2>/dev/null || true
         # 复用 npm 缓存，二次构建明显更快
         caches:
           - ~/.npm
