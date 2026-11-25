@@ -12,7 +12,7 @@
   --color-ink: #14120f;
   --color-ink-2: #5f594f;
   --color-muted: #7a7368;
-  --color-muted-2: #a39b8f;
+  --color-muted-2: #8c8578;
   --color-orange: #c25a31;
   --color-teal: #2e9e7e;
   --color-teal-dark: #3d7a6b;
@@ -41,11 +41,24 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* 中文正文需要更松的行高，否则长段文字发闷 */
+    line-height: 1.6;
     user-select: none;
   }
 
-  input {
+  input,
+  textarea {
     user-select: text;
+  }
+
+  /* 统一焦点环：键盘可达性，与主色一致 */
+  :focus-visible {
+    outline: 2px solid rgba(194, 90, 49, 0.35);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: rgba(194, 90, 49, 0.16);
   }
 
   ::-webkit-scrollbar {

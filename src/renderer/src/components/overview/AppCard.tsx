@@ -82,9 +82,9 @@ export function AppCard({
       <AppGlyph id={app.id} />
 
       <div className="min-w-0 flex-1">
-        <div className="text-[17px] font-semibold tracking-tight text-ink">{app.name}</div>
+        <div className="text-[16px] font-semibold tracking-tight text-ink">{app.name}</div>
         <div
-          className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted"
+          className="mt-1 flex items-center gap-1.5 text-[12px] text-muted"
           title={state?.binaryPath ?? state?.error ?? undefined}
         >
           <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${status.dot}`} />

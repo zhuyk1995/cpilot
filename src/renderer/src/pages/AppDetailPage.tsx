@@ -42,7 +42,7 @@ function StatusRow({
       </span>
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-ink">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
           <span>{title}</span>
           {badge && (
             <span className="rounded-[5px] border border-line px-[6px] py-[1px] text-[11px] font-normal text-muted-2">
@@ -79,7 +79,7 @@ function ActionRow({
   return (
     <div className="flex items-center gap-4 px-5 py-[18px]">
       <div className="min-w-0 flex-1">
-        <div className="text-[13.5px] font-medium text-ink">{title}</div>
+        <div className="text-[13px] font-medium text-ink">{title}</div>
         <div className="mt-1 text-[12px] leading-relaxed text-muted">{desc}</div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -219,7 +219,7 @@ export function AppDetailPage() {
 
         <div className="min-w-0 flex-1">
           <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
-          <div className="mt-1.5 flex items-center gap-3 text-[12.5px] text-muted">
+          <div className="mt-1.5 flex items-center gap-3 text-[12px] text-muted">
             <span className="flex items-center gap-1.5">
               <span className={dotClass} />
               {statusText}
@@ -298,7 +298,7 @@ export function AppDetailPage() {
           title={targetName}
           badge="平台版本"
           right={installed ? `已安装 · ${access.platformVersion}` : '未检测到'}
-          desc={state?.binaryPath ? <span className="font-mono text-[11.5px] break-all">{state.binaryPath}</span> : undefined}
+          desc={state?.binaryPath ? <span className="font-mono text-[11px] break-all">{state.binaryPath}</span> : undefined}
         />
 
         {appOptions[app.id].map((option) => {
@@ -339,7 +339,7 @@ export function AppDetailPage() {
           >
             <div className="mt-2.5 space-y-1.5">
               <ProgressBar percent={install.subTask.percent} />
-              <div className="text-[11.5px] text-muted-2">
+              <div className="text-[11px] text-muted-2">
                 {paused ? '已暂停，点上方「继续安装」恢复下载' : install.subTask.detail}
               </div>
             </div>
@@ -407,7 +407,7 @@ export function AppDetailPage() {
         <Button variant="ghost" size="sm" onClick={() => navigate('/overview')}>
           返回概览
         </Button>
-        {state?.error && <span className="text-[11.5px] text-muted-2">探测提示：{state.error}</span>}
+        {state?.error && <span className="text-[11px] text-muted-2">探测提示：{state.error}</span>}
       </div>
     </PageShell>
   )

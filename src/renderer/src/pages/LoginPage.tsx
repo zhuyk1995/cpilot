@@ -60,7 +60,7 @@ export function LoginPage() {
             CLAUDE · CHATGPT · CLAUDE CODE
           </p>
 
-          <h1 className="mt-5 text-[54px] font-extrabold leading-[1.07] tracking-[-0.02em] text-ink">
+          <h1 className="mt-5 text-[48px] font-extrabold leading-[1.07] tracking-[-0.02em] text-ink">
             一次登录，
             <br />
             完成全部应用的
@@ -79,7 +79,7 @@ export function LoginPage() {
             <h2 className="text-[20px] font-bold tracking-tight">
               登录 {BRAND.platformName} 账号
             </h2>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
               请使用 {BRAND.platformDomain} 的注册邮箱和密码登录。
             </p>
 

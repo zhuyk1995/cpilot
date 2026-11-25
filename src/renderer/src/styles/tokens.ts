@@ -7,7 +7,7 @@ export const palette = {
   ink: '#14120F',
   ink2: '#5F594F',
   muted: '#7A7368',
-  muted2: '#A39B8F',
+  muted2: '#8C8578',
   orange: '#C25A31',
   teal: '#2E9E7E',
   tealDark: '#3D7A6B',

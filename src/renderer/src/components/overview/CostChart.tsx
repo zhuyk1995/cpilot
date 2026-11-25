@@ -26,7 +26,7 @@ export function CostChart({ series, total }: { series: CostPoint[]; total: numbe
       </div>
 
       <div className="mt-6 flex gap-3">
-        <div className="relative h-[200px] w-11 shrink-0 text-[10.5px] text-muted-2">
+        <div className="relative h-[200px] w-11 shrink-0 text-[11px] text-muted-2">
           {GRID_LINES.map((value) => (
             <span
               key={value}

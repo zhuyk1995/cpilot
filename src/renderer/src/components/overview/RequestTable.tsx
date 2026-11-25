@@ -17,7 +17,7 @@ const FILTER_LABEL: Record<AppFilter, string> = {
   'claude-code': 'Claude Code'
 }
 
-const HEAD_CELL = 'py-2.5 text-[11.5px] font-normal text-muted-2'
+const HEAD_CELL = 'py-2.5 text-[11px] font-normal text-muted-2'
 
 /** 最近请求明细：概览页底部通栏表格 */
 export function RequestTable({ requests, filter, catalog }: RequestTableProps) {
@@ -35,7 +35,7 @@ export function RequestTable({ requests, filter, catalog }: RequestTableProps) {
         </div>
       </div>
 
-      <table className="w-full border-collapse text-[12.5px]">
+      <table className="w-full border-collapse text-[12px]">
         <thead>
           <tr className="border-y border-line-soft">
             <th className={`${HEAD_CELL} pl-5 text-left`}>时间</th>
@@ -48,7 +48,7 @@ export function RequestTable({ requests, filter, catalog }: RequestTableProps) {
         </thead>
         <tbody>
           {requests.map((request) => (
-            <tr key={request.id} className="border-b border-line-soft last:border-0">
+            <tr key={request.id} className="border-b border-line-soft transition-colors last:border-0 hover:bg-[#FBF9F5]">
               <td className="py-2.5 pl-5 text-muted tabular">{formatClock(request.time)}</td>
               <td className="max-w-[240px] truncate py-2.5 pr-4 text-ink-2" title={request.model}>
                 {displayModelName(request.model, catalog)}

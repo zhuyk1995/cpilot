@@ -28,7 +28,7 @@ export function ModelDistribution({
               <span className="truncate text-[13px] text-ink-2" title={model.name}>
                 {displayModelName(model.name, catalog)}
               </span>
-              <span className="shrink-0 text-[12.5px] text-muted tabular">{formatCredits(model.amount)}</span>
+              <span className="shrink-0 text-[12px] text-muted tabular">{formatCredits(model.amount)}</span>
             </div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-track">
               <div

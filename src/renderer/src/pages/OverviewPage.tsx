@@ -32,7 +32,7 @@ function Placeholder({
   return (
     <Card className="mt-6 flex flex-col items-start gap-3 px-6 py-7">
       <div className="text-[14px] font-semibold text-ink">{title}</div>
-      <div className="max-w-[560px] text-[12.5px] leading-relaxed text-muted">{description}</div>
+      <div className="max-w-[560px] text-[12px] leading-relaxed text-muted">{description}</div>
       {actionLabel && onAction && (
         <Button variant="outline" size="sm" onClick={onAction}>
           {actionLabel}
@@ -89,7 +89,7 @@ export function OverviewPage() {
           <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-2">
             {account.name} · {account.plan}
           </div>
-          <div className="mt-2 text-[46px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
+          <div className="mt-2 text-[44px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
             {data
               ? data.balance.toLocaleString('en-US', {
                   minimumFractionDigits: 2,
@@ -98,7 +98,7 @@ export function OverviewPage() {
               : '—'}
             <span className="ml-2 text-[16px] font-medium text-muted">积分</span>
           </div>
-          <div className="mt-2.5 text-[12.5px] text-muted">可用余额</div>
+          <div className="mt-2.5 text-[12px] text-muted">可用余额</div>
         </div>
 
         <div className="flex flex-col items-end gap-2.5 pb-1">
@@ -115,7 +115,7 @@ export function OverviewPage() {
           <button
             type="button"
             onClick={handleRefresh}
-            className="flex items-center gap-1.5 text-[11.5px] text-muted-2 transition-colors hover:text-ink-2"
+            className="flex items-center gap-1.5 text-[11px] text-muted-2 transition-colors hover:text-ink-2"
           >
             <RefreshCw size={12} strokeWidth={1.9} />
             {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}

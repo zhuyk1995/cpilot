@@ -42,7 +42,7 @@ export function Sidebar() {
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'flex h-10 w-[180px] items-center gap-3 rounded-xl px-3 text-[13.5px] transition-colors',
+                  'flex h-10 w-[180px] items-center gap-3 rounded-xl px-3 text-[13px] transition-colors',
                   isActive
                     ? 'bg-card font-semibold text-ink shadow-card'
                     : 'font-medium text-ink-2 hover:bg-white/60'

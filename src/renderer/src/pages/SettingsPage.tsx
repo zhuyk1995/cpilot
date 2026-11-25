@@ -26,7 +26,7 @@ function Row({
 }
 
 function Paragraph({ children }: { children: React.ReactNode }) {
-  return <div className="text-[12.5px] leading-relaxed text-muted">{children}</div>
+  return <div className="text-[12px] leading-relaxed text-muted">{children}</div>
 }
 
 export function SettingsPage() {
@@ -129,12 +129,12 @@ export function SettingsPage() {
         <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
           <Row label="版本">
             <div className="flex items-center justify-end gap-2">
-              <span className="font-mono text-[12.5px]">{info.version}</span>
+              <span className="font-mono text-[12px]">{info.version}</span>
               {hasUpdate && (
                 <button
                   type="button"
                   onClick={() => console.log('[renderer] check update')}
-                  className="text-[12.5px] text-[#C0392B] underline decoration-[#C0392B]/40 underline-offset-2 transition-opacity hover:opacity-70"
+                  className="text-[12px] text-[#C0392B] underline decoration-[#C0392B]/40 underline-offset-2 transition-opacity hover:opacity-70"
                 >
                   更新至 {release.latest}
                 </button>
@@ -144,7 +144,7 @@ export function SettingsPage() {
           <Row label="开机时自动启动">
             <div className="flex flex-col items-end gap-1">
               <Toggle on={autoStart} onChange={handleAutoStart} label="开机时自动启动" />
-              <span className="text-[11.5px] text-muted-2">启动后只显示在系统托盘，不打开主窗口。</span>
+              <span className="text-[11px] text-muted-2">启动后只显示在系统托盘，不打开主窗口。</span>
             </div>
           </Row>
           <div className="py-3.5">
@@ -209,7 +209,7 @@ export function SettingsPage() {
                 </Button>
               </div>
             </div>
-            <p className="mt-1 text-right text-[11.5px] text-muted-2">联系客服或申请删除数据时提供</p>
+            <p className="mt-1 text-right text-[11px] text-muted-2">联系客服或申请删除数据时提供</p>
           </div>
 
           <Row label="最近一次上传诊断信息">
@@ -227,7 +227,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => console.log('[renderer] open privacy policy')}
-              className="flex items-center gap-1 text-[12.5px] text-ink-2 transition-opacity hover:opacity-70"
+              className="flex items-center gap-1 text-[12px] text-ink-2 transition-opacity hover:opacity-70"
             >
               查看隐私说明
               <ExternalLink size={12} strokeWidth={2} />
@@ -240,7 +240,7 @@ export function SettingsPage() {
       <section className="mt-8 max-w-[760px]">
         <h2 className="text-[15px] font-semibold text-ink">卸载</h2>
         <Card className="mt-3 px-5 py-4">
-          <p className="text-[12.5px] leading-relaxed text-muted">
+          <p className="text-[12px] leading-relaxed text-muted">
             如果只想卸载某个应用，或关闭中文界面、删除 Cowork
             文件，请到左侧对应的应用页面操作。这里用于卸载 {BRAND.product}，卸载时可以选择同时移除它安装的应用和接入配置。
           </p>
@@ -256,7 +256,7 @@ export function SettingsPage() {
       <section className="mt-8 max-w-[760px]">
         <h2 className="text-[15px] font-semibold text-ink">关于</h2>
         <Card className="mt-3 px-5 py-4">
-          <p className="text-[12.5px] leading-relaxed text-muted">
+          <p className="text-[12px] leading-relaxed text-muted">
             {BRAND.product} 由 {BRAND.platformName} 提供，用于安装和配置 Claude、ChatGPT 与 Claude
             Code。账号、充值与客服请访问平台官网。
           </p>
