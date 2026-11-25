@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router-dom'
 import { LayoutDashboard, Sparkles, MessageCircle, SquareTerminal, Settings } from 'lucide-react'
-import { account, apps } from '../../data/mock'
+import { account, apps, installTasks } from '../../data/mock'
 import { cn } from '../../lib/format'
 
 interface NavItem {
@@ -22,6 +22,11 @@ const NAV: NavItem[] = [
 
 export function Sidebar() {
   const readyIds = new Set<string>(apps.filter((app) => app.ready).map((app) => app.id))
+  const installingIds = new Set<string>(
+    Object.entries(installTasks)
+      .filter(([, task]) => task?.active)
+      .map(([id]) => id)
+  )
 
   return (
     <aside className="flex w-[240px] shrink-0 flex-col border-r border-line/70 px-6 pb-3 pt-3">
@@ -48,9 +53,17 @@ export function Sidebar() {
                 className={item.tone === 'orange' ? 'text-orange' : 'text-current'}
               />
               <span className="truncate">{item.label}</span>
-              {item.hasStatus && readyIds.has(appId) ? (
-                <span className="ml-auto h-[6px] w-[6px] rounded-full bg-teal" />
-              ) : null}
+              {item.hasStatus &&
+                (installingIds.has(appId) ? (
+                  <span
+                    className="ml-auto h-[7px] w-[7px] rounded-full border-[1.5px] border-orange"
+                    title="正在安装"
+                  />
+                ) : readyIds.has(appId) ? (
+                  <span className="ml-auto h-[6px] w-[6px] rounded-full bg-teal" title="已就绪" />
+                ) : (
+                  <span className="ml-auto h-[6px] w-[6px] rounded-full bg-[#C9C2B6]" title="未安装" />
+                ))}
             </NavLink>
           )
         })}
