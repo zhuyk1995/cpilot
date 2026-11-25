@@ -1,4 +1,15 @@
-import type { Account, AppInfo, CostPoint, ModelCost, OverviewData, Scope } from '../types'
+import type {
+  Account,
+  AppAccessInfo,
+  AppId,
+  AppInfo,
+  CostPoint,
+  InstallTask,
+  ModelCost,
+  OverviewData,
+  Scope
+} from '../types'
+import { BRAND } from '../brand'
 
 /**
  * 一期静态 UI 的唯一数据出口。
@@ -38,6 +49,58 @@ export const apps: AppInfo[] = [
 
 /** 概览页展示的桌面应用卡（与参考界面一致：Claude 通过侧边栏进入，不在概览展示） */
 export const dashboardApps: AppInfo[] = apps.filter((app) => app.id !== 'claude')
+
+/** 密钥命名规则：CPilot · <应用> · <设备名> · <设备指纹前 6 位> */
+function keyName(appLabel: string): string {
+  return `${BRAND.product} · ${appLabel} · ${device.name} · ${device.id.slice(0, 6)}`
+}
+
+export const appAccess: Record<AppId, AppAccessInfo> = {
+  claude: {
+    configured: true,
+    group: 'Claude-1',
+    multiplier: 1,
+    keyName: keyName('Claude'),
+    keyTail: '6bc1',
+    model: 'Claude Opus 5.5',
+    platformVersion: '4.23118.1'
+  },
+  chatgpt: {
+    configured: true,
+    group: 'GPT',
+    multiplier: 1,
+    keyName: keyName('ChatGPT'),
+    keyTail: '1b1e',
+    model: 'GPT-6.1 Sol',
+    platformVersion: '26.1007.2314'
+  },
+  'claude-code': {
+    configured: true,
+    group: 'Claude-1',
+    multiplier: 1,
+    keyName: keyName('Claude Code'),
+    keyTail: 'b421',
+    model: 'Claude Opus 5.5',
+    platformVersion: '2.1.328'
+  }
+}
+
+/** 安装任务：目前只有 Claude 处于「下载 Cowork 文件」阶段 */
+export const installTasks: Partial<Record<AppId, InstallTask>> = {
+  claude: {
+    active: true,
+    stage: '正在下载 Cowork 文件',
+    progress: 51,
+    banner:
+      'Claude、ChatGPT、Claude Code 已安装完成，可以使用。Cowork 文件约 2GB，下载完成后会自动重新打开 Claude，在此期间可以先使用其他应用。',
+    subTask: {
+      label: 'Cowork 文件',
+      percent: 18,
+      detail: '正在下载第 1/5 个 Cowork 文件: 362MB/1.90GB · 16.6MB/s · 约 2 分钟',
+      note: '需下载约 2GB，下载后自动预解压，另需约 8GB，请预留约 12GB 磁盘空间'
+    }
+  }
+}
 
 const DAYS = [1.2, 0.8, 1.6, 0.6, 2.4, 1.1, 0.9, 1.4, 0.7, 1.9, 1.3, 0.9, 2.1, 1.0, 0.8, 1.5, 1.2, 0.7, 1.8, 1.1, 0.9, 1.6, 1.2, 0.8, 1.4, 1138.6, 0.9, 1.1, 0.7, 1.3, 0.8]
 

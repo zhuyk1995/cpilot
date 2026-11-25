@@ -3,10 +3,12 @@ import { Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/overview/AppCard'
+import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Toggle } from '../components/ui/Toggle'
-import { apps } from '../data/mock'
+import { BRAND } from '../brand'
+import { appAccess, apps, installTasks } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
 
 function StatusRow({
@@ -97,15 +99,25 @@ export function AppDetailPage() {
   const version = state?.version
   const isCli = app.id === 'claude-code'
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
+  const access = appAccess[app.id]
+  const install = installTasks[app.id]
+  const installing = Boolean(install?.active)
+  const installingOther = apps.find((item) => item.id !== app.id && installTasks[item.id]?.active)
 
-  const statusText = loading
-    ? '检测中…'
-    : installed
-      ? version
-        ? `已就绪 · ${version}`
-        : '已就绪'
-      : '未安装'
-  const dotClass = loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'
+  const statusText = installing
+    ? `正在安装 · ${install?.stage} · 总进度 ${install?.progress}%`
+    : loading
+      ? '检测中…'
+      : installed
+        ? version
+          ? `已就绪 · ${version}`
+          : '已就绪'
+        : '未安装'
+
+  // 安装中用空心橙圈，已安装用实心绿点，未安装用灰点
+  const dotClass = installing
+    ? 'h-[7px] w-[7px] rounded-full border-[1.5px] border-orange bg-transparent'
+    : `h-[6px] w-[6px] rounded-full ${loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'}`
 
   return (
     <PageShell>
@@ -116,7 +128,7 @@ export function AppDetailPage() {
           <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
           <div className="mt-1.5 flex items-center gap-3 text-[12.5px] text-muted">
             <span className="flex items-center gap-1.5">
-              <span className={`h-[6px] w-[6px] rounded-full ${dotClass}`} />
+              <span className={dotClass} />
               {statusText}
             </span>
             <button
@@ -130,31 +142,39 @@ export function AppDetailPage() {
           </div>
         </div>
 
-        <Button
-          className="mt-1"
-          iconRight={<span className="text-[13px] leading-none">↗</span>}
-          onClick={() => console.log('[renderer] open app', app.id)}
-        >
-          打开
-        </Button>
+        {!installing && (
+          <Button
+            className="mt-1"
+            iconRight={<span className="text-[13px] leading-none">↗</span>}
+            onClick={() => console.log('[renderer] open app', app.id)}
+          >
+            打开
+          </Button>
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
         <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[11px] text-muted-2">
-          本机安装
+          平台版本
         </span>
         <span className="text-ink-2">
-          {targetName}
-          {version ? ` ${version}` : ''}
+          {targetName} {access.platformVersion}
         </span>
         <span
           className={`rounded-[5px] border px-[7px] py-[2px] text-[11px] ${
             connected ? 'border-line text-ink-2' : 'border-line text-muted-2'
           }`}
         >
-          {connected ? `已接入 · 尾号 ${state?.keyFingerprint ?? '未知'}` : '未接入'}
+          {connected ? `已接入 ${BRAND.platformName}` : '未接入'}
         </span>
       </div>
+
+      {installing && install?.banner && <Banner className="mt-4 max-w-[720px]">{install.banner}</Banner>}
+      {!installing && installingOther && (
+        <Banner className="mt-4 max-w-[720px]">
+          {installingOther.name} 正在安装，完成后即可操作本页。
+        </Banner>
+      )}
 
       <h2 className="mt-8 text-[15px] font-semibold text-ink">安装状态</h2>
 
