@@ -34,6 +34,8 @@ stages:
           - export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
           - npm ci --no-audit --no-fund
           - npm run build
+          # 写盘协议单测：连写幂等、原子替换、索引损坏显式失败
+          - npm test
         # 复用 npm 缓存，二次构建明显更快
         caches:
           - ~/.npm
