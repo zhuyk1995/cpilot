@@ -78,7 +78,9 @@ stages:
       name: build_mac
       displayName: macOS 安装包
       strategy: naturally
-      trigger: auto
+      # 暂无 Mac 构建机，先设为手动触发：不影响合并 main 时出 Windows 包。
+      # 接入 mac-builder 主机组后，把下面改成 auto 即可恢复「合并即出双端包」。
+      trigger: manual
       steps:
         - step: shell@agent
           name: mac_package
