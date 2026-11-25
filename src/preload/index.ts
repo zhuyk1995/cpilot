@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ModelCatalogResult } from '../shared/api'
+import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import type {
   ApplyOutcome,
   AppSettings,
@@ -32,7 +32,10 @@ const api = {
   },
   api: {
     /** 模型价目表（匿名接口，不需要登录） */
-    models: (): Promise<ModelCatalogResult> => ipcRenderer.invoke('api:models')
+    models: (): Promise<ModelCatalogResult> => ipcRenderer.invoke('api:models'),
+    /** 概览数据：余额 / 用量 / 趋势 / 模型分布 / 最近请求 */
+    dashboard: (payload?: { sourceApp?: string }): Promise<DashboardResult> =>
+      ipcRenderer.invoke('api:dashboard', payload ?? {})
   },
   auth: {
     status: (): Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }> =>

@@ -36,3 +36,30 @@ export function formatUSDFlexible(value: number): string {
   if (value < 1) return `$${value.toFixed(3)}`
   return formatUSD(value)
 }
+/** Token 数量按中文习惯换算：亿 / 万 */
+export function formatTokenCount(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0'
+  if (value >= 1e8) return `${(value / 1e8).toFixed(2)} 亿`
+  if (value >= 1e4) return `${(value / 1e4).toFixed(0)} 万`
+  return formatInt(Math.round(value))
+}
+
+/** ISO 时间 → 本地 HH:mm:ss（列表用） */
+export function formatClock(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+/** ISO 时间 → 本地 MM-DD HH:mm */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  })
+}

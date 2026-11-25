@@ -8,7 +8,7 @@ import type {
   PrefsSnapshot,
   RevertOutcome
 } from '@shared/local'
-import type { ModelCatalogResult } from '@shared/api'
+import type { DashboardResult, ModelCatalogResult } from '@shared/api'
 
 export {}
 
@@ -46,6 +46,7 @@ export interface CpilotPrefsApi {
 
 export interface CpilotApiGroup {
   models: () => Promise<ModelCatalogResult>
+  dashboard: (payload?: { sourceApp?: string }) => Promise<DashboardResult>
 }
 
 export interface CpilotAuthApi {

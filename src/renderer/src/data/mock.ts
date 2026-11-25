@@ -1,3 +1,4 @@
+import type { DashboardData } from '@shared/api'
 import type {
   Account,
   AppAccessInfo,
@@ -7,7 +8,6 @@ import type {
   CostPoint,
   InstallTask,
   ModelCost,
-  OverviewData,
   RequestRecord,
   AppFilter
 } from '../types'
@@ -197,25 +197,22 @@ function requestsFor(filter: AppFilter): RequestRecord[] {
   )
 }
 
-export function getMockOverview(filter: AppFilter, updatedAt = '16:12'): OverviewData {
+/** 仅用于浏览器预览（无主进程桥接）；真实数据走 api:dashboard */
+export function getMockOverview(filter: AppFilter): DashboardData {
   const share = percentageOf(filter)
   const monthCost = Number((1173.88 * share).toFixed(2))
   const todayCost = Number((73.89 * share).toFixed(2))
 
   return {
-    usage: {
-      balance: 3826.12,
-      todayCost,
-      todayRequests: Math.round(866 * share),
-      monthCost,
-      monthRequests: Math.round(11865 * share),
-      monthDaysLeft: 78,
-      todayTokens: '2.41 亿',
-      totalCost: monthCost,
-      totalTokens: '33.3 亿 Token',
-      totalRequests: Math.round(11865 * share),
-      updatedAt
-    },
+    balance: 3826.12,
+    todayCost,
+    todayRequests: Math.round(866 * share),
+    todayTokens: Math.round(241_000_000 * share),
+    monthCost,
+    monthRequests: Math.round(11865 * share),
+    monthDaysLeft: 78,
+    totalCost: monthCost,
+    updatedAt: new Date().toISOString(),
     models: modelsFor(filter),
     costSeries: toSeries(DAYS.map((value) => Number((value * share).toFixed(2)))),
     costTotal: monthCost,

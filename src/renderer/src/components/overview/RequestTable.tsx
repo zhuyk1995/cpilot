@@ -1,6 +1,6 @@
 import { displayModelName, type ModelCatalog } from '@shared/api'
 import type { AppFilter, RequestRecord } from '../../types'
-import { formatCredits, formatInt } from '../../lib/format'
+import { formatClock, formatCredits, formatInt } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 
@@ -49,7 +49,7 @@ export function RequestTable({ requests, filter, catalog }: RequestTableProps) {
         <tbody>
           {requests.map((request) => (
             <tr key={request.id} className="border-b border-line-soft last:border-0">
-              <td className="py-2.5 pl-5 text-muted tabular">{request.time}</td>
+              <td className="py-2.5 pl-5 text-muted tabular">{formatClock(request.time)}</td>
               <td className="max-w-[240px] truncate py-2.5 pr-4 text-ink-2" title={request.model}>
                 {displayModelName(request.model, catalog)}
               </td>
