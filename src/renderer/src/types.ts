@@ -46,6 +46,14 @@ export interface AppAccessInfo {
   platformVersion: string
 }
 
+/** 可选增强项：中文界面、插件市场等，按应用配置 */
+export interface AppOption {
+  id: string
+  label: string
+  desc: string
+  on: boolean
+}
+
 export interface UsageSnapshot {
   balance: number
   todayCost: number

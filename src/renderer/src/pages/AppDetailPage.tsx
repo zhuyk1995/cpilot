@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -6,9 +7,10 @@ import { AppGlyph } from '../components/overview/AppCard'
 import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { DefinitionList } from '../components/ui/DefinitionList'
 import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
-import { appAccess, apps, installTasks } from '../data/mock'
+import { appAccess, appOptions, apps, installTasks } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
 
 function StatusRow({
@@ -89,6 +91,7 @@ export function AppDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { apps: localApps, loading, redetect } = useLocalDetect()
+  const [optionState, setOptionState] = useState<Record<string, boolean>>({})
   const app = apps.find((item) => item.id === id)
 
   if (!app) return <Navigate to="/overview" replace />
@@ -182,31 +185,55 @@ export function AppDetailPage() {
         <StatusRow
           done={connected}
           title="专用密钥与接入配置"
-          right={connected ? `已配置 · 密钥尾号 ${state?.keyFingerprint ?? '未知'}` : '未配置'}
-          desc={
-            connected ? (
-              <span className="font-mono text-[11.5px] break-all">{state?.configPath}</span>
-            ) : (
-              '尚未在本机配置文件中找到受管键 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN。'
-            )
-          }
-        />
+          right={connected ? `已配置 · 密钥尾号 ${access.keyTail}` : '未配置'}
+        >
+          {connected ? (
+            <DefinitionList
+              className="mt-2.5 max-w-[420px]"
+              items={[
+                { label: '分组', value: `${access.group}（倍率 ${access.multiplier}）` },
+                { label: '密钥名称', value: access.keyName, mono: true },
+                { label: '默认模型', value: access.model }
+              ]}
+            />
+          ) : (
+            <div className="mt-1 text-[12px] leading-relaxed text-muted">
+              尚未在本机配置文件中找到受管键 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN。
+            </div>
+          )}
+        </StatusRow>
 
         <StatusRow
           done={installed}
           title={targetName}
-          badge={installed ? '本机版本' : undefined}
-          right={installed ? `已安装${version ? ` · ${version}` : ''}` : '未检测到'}
+          badge="平台版本"
+          right={installed ? `已安装 · ${access.platformVersion}` : '未检测到'}
           desc={state?.binaryPath ? <span className="font-mono text-[11.5px] break-all">{state.binaryPath}</span> : undefined}
         />
 
-        <StatusRow
-          done={false}
-          title="中文界面"
-          badge="可选"
-          desc="通过创建指向中文界面的快捷方式实现，不修改应用本体。"
-          right={<Toggle on={false} disabled label="中文界面" />}
-        />
+        {appOptions[app.id].map((option) => {
+          const optionKey = `${app.id}:${option.id}`
+          const on = optionState[optionKey] ?? option.on
+
+          return (
+            <StatusRow
+              key={option.id}
+              done={on}
+              title={option.label}
+              badge="可选"
+              desc={option.desc}
+              right={
+                <Toggle
+                  on={on}
+                  label={option.label}
+                  onChange={(next) =>
+                    setOptionState((prev) => ({ ...prev, [optionKey]: next }))
+                  }
+                />
+              }
+            />
+          )
+        })}
       </Card>
 
       <p className="mt-3 max-w-[620px] text-[12px] leading-relaxed text-muted-2">

@@ -3,6 +3,7 @@ import type {
   AppAccessInfo,
   AppId,
   AppInfo,
+  AppOption,
   CostPoint,
   InstallTask,
   ModelCost,
@@ -83,6 +84,39 @@ export const appAccess: Record<AppId, AppAccessInfo> = {
     model: 'Claude Opus 5.5',
     platformVersion: '2.1.328'
   }
+}
+
+/** 可选项按应用配置，不是所有应用都有全部开关 */
+export const appOptions: Record<AppId, AppOption[]> = {
+  claude: [
+    {
+      id: 'zh-ui',
+      label: '中文界面',
+      desc: '通过创建指向中文界面的快捷方式实现，不修改应用本体。Claude 更新后会自动恢复。',
+      on: false
+    },
+    {
+      id: 'plugin-market',
+      label: '插件市场',
+      desc: '约 120 个插件 · 19MB · 1~2 分钟。开启后第一次新建会话可能多等约 1 分钟。',
+      on: false
+    },
+    {
+      id: 'plugin-market-full',
+      label: '官方插件市场（完整）',
+      desc: '约 300 个插件 · 65MB · 几分钟。与插件市场一并开启。',
+      on: false
+    }
+  ],
+  chatgpt: [
+    {
+      id: 'zh-ui',
+      label: '中文界面',
+      desc: '已在桌面创建「ChatGPT 中文版」快捷方式，不修改应用本体。',
+      on: true
+    }
+  ],
+  'claude-code': []
 }
 
 /** 安装任务：目前只有 Claude 处于「下载 Cowork 文件」阶段 */
