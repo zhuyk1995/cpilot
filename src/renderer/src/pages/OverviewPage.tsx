@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { PageShell } from '../components/layout/PageShell'
 import { AppCard } from '../components/overview/AppCard'
@@ -23,6 +23,19 @@ export function OverviewPage() {
   const [updatedAt, setUpdatedAt] = useState('16:12')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
   const data = getMockOverview(scope, updatedAt)
+  const [hiddenApps, setHiddenApps] = useState<string[]>([])
+
+  // 停用的应用从概览移除（仍保留在侧边栏，可进入详情页重新启用）
+  useEffect(() => {
+    const api = window.cpilot?.prefs
+    if (!api) return
+    void api
+      .read()
+      .then((prefs) => setHiddenApps(prefs.disabled))
+      .catch(() => setHiddenApps([]))
+  }, [])
+
+  const visibleApps = dashboardApps.filter((app) => !hiddenApps.includes(app.id))
 
   const handleRefresh = () => {
     const next = nowLabel()
@@ -36,7 +49,7 @@ export function OverviewPage() {
       <h1 className="text-[30px] font-bold tracking-[-0.01em] text-ink">概览</h1>
 
       <div className="mt-5 grid grid-cols-2 gap-5">
-        {dashboardApps.map((app) => (
+        {visibleApps.map((app) => (
           <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
         ))}
       </div>

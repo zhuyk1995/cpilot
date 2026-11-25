@@ -6,6 +6,7 @@ import type {
   AppSettings,
   BackupSummary,
   LocalTargetId,
+  PrefsSnapshot,
   RevertOutcome
 } from '../shared/local'
 import { applyTargets } from './local/apply'
@@ -13,6 +14,7 @@ import { getOrCreateDeviceId } from './local/device'
 import { detectLocal } from './local/detect'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
+import { readPrefs, setDisabled, setOption } from './local/prefs'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
 
@@ -218,6 +220,29 @@ async function registerIpc(): Promise<void> {
             changedLines: diff.lines.length
           }))
       }
+    }
+  )
+
+  ipcMain.handle('prefs:read', async (): Promise<PrefsSnapshot> => {
+    const prefs = await readPrefs(userDataDir)
+    return { options: prefs.options, disabled: prefs.disabled }
+  })
+
+  ipcMain.handle(
+    'prefs:set-option',
+    async (_event, payload: { appId: string; optionId: string; value: boolean }) => {
+      const prefs = await setOption(userDataDir, payload.appId, payload.optionId, payload.value)
+      log('ipc', 'prefs:set-option', payload.appId, payload.optionId, payload.value)
+      return { options: prefs.options, disabled: prefs.disabled }
+    }
+  )
+
+  ipcMain.handle(
+    'prefs:set-disabled',
+    async (_event, payload: { appId: string; disabled: boolean }) => {
+      const prefs = await setDisabled(userDataDir, payload.appId, payload.disabled)
+      log('ipc', 'prefs:set-disabled', payload.appId, payload.disabled)
+      return { options: prefs.options, disabled: prefs.disabled }
     }
   )
 

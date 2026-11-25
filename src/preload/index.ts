@@ -6,6 +6,7 @@ import type {
   DeviceInfo,
   LocalReport,
   LocalTargetId,
+  PrefsSnapshot,
   RevertOutcome
 } from '../shared/local'
 
@@ -27,6 +28,16 @@ const api = {
     /** 按备份撤销 */
     revert: (backupId: string): Promise<RevertOutcome> =>
       ipcRenderer.invoke('local:revert', backupId)
+  },
+  prefs: {
+    read: (): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:read'),
+    setOption: (payload: {
+      appId: string
+      optionId: string
+      value: boolean
+    }): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:set-option', payload),
+    setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
+      ipcRenderer.invoke('prefs:set-disabled', payload)
   },
   app: {
     settings: (): Promise<AppSettings> => ipcRenderer.invoke('app:settings'),

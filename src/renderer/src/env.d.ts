@@ -5,6 +5,7 @@ import type {
   DeviceInfo,
   LocalReport,
   LocalTargetId,
+  PrefsSnapshot,
   RevertOutcome
 } from '@shared/local'
 
@@ -36,11 +37,18 @@ export interface CpilotAppApi {
   quit: () => void
 }
 
+export interface CpilotPrefsApi {
+  read: () => Promise<PrefsSnapshot>
+  setOption: (payload: { appId: string; optionId: string; value: boolean }) => Promise<PrefsSnapshot>
+  setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
+}
+
 export interface CpilotApi {
   platform: string
   win: CpilotWindowApi
   local: CpilotLocalApi
   app: CpilotAppApi
+  prefs: CpilotPrefsApi
 }
 
 declare global {

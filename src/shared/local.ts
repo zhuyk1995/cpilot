@@ -80,3 +80,9 @@ export interface RevertOutcome {
   alreadyRestored?: boolean
   message?: string
 }
+
+/** 界面偏好快照：可选项开关与停用列表 */
+export interface PrefsSnapshot {
+  options: Record<string, Record<string, boolean>>
+  disabled: string[]
+}

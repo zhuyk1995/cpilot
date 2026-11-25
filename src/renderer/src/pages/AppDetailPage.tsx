@@ -100,7 +100,31 @@ export function AppDetailPage() {
   const [paused, setPaused] = useState(false)
   const [backup, setBackup] = useState<{ backupId: string; createdAt: string } | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
+  const [disabled, setDisabled] = useState(false)
   const app = apps.find((item) => item.id === id)
+
+  // 读取界面偏好：可选项开关与停用状态
+  useEffect(() => {
+    const api = window.cpilot?.prefs
+    if (!api || !app) return
+
+    void api
+      .read()
+      .then((prefs) => {
+        setDisabled(prefs.disabled.includes(app.id))
+        const own = prefs.options[app.id]
+        if (own) {
+          setOptionState((prev) => {
+            const next = { ...prev }
+            for (const [optionId, value] of Object.entries(own)) {
+              next[`${app.id}:${optionId}`] = value
+            }
+            return next
+          })
+        }
+      })
+      .catch(() => undefined)
+  }, [app])
 
   // 读取本目标最近一次备份，决定「恢复」是否可用
   useEffect(() => {
@@ -135,6 +159,21 @@ export function AppDetailPage() {
     if (result.ok) {
       redetect()
       setBackup(null)
+    }
+  }
+
+  const handleToggleDisabled = async (): Promise<void> => {
+    const api = window.cpilot?.prefs
+    const next = !disabled
+    setDisabled(next)
+    if (!api) return
+
+    try {
+      await api.setDisabled({ appId: app.id, disabled: next })
+      setActionMessage(next ? '已停用，将从概览中隐藏。' : '已恢复管理。')
+    } catch {
+      setDisabled(!next)
+      setActionMessage('操作失败，请查看日志。')
     }
   }
 
@@ -277,9 +316,14 @@ export function AppDetailPage() {
                 <Toggle
                   on={on}
                   label={option.label}
-                  onChange={(next) =>
+                  onChange={(next) => {
                     setOptionState((prev) => ({ ...prev, [optionKey]: next }))
-                  }
+                    const api = window.cpilot?.prefs
+                    if (!api) return
+                    void api
+                      .setOption({ appId: app.id, optionId: option.id, value: next })
+                      .catch(() => setOptionState((prev) => ({ ...prev, [optionKey]: !next })))
+                  }}
                 />
               }
             />
@@ -344,11 +388,14 @@ export function AppDetailPage() {
           hint="待接入"
         />
         <ActionRow
-          title={`停用 ${app.name}`}
-          desc="不卸载应用，仅停止由本产品管理，并从概览中隐藏。之后可随时恢复管理。"
-          action="停用"
-          disabled
-          hint="待接入"
+          title={`${disabled ? '启用' : '停用'} ${app.name}`}
+          desc={
+            disabled
+              ? '恢复由本产品管理，并重新出现在概览中。'
+              : '不卸载应用，仅停止由本产品管理，并从概览中隐藏。之后可随时恢复管理。'
+          }
+          action={disabled ? '启用' : '停用'}
+          onAction={() => void handleToggleDisabled()}
         />
       </Card>
 
