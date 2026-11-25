@@ -63,13 +63,15 @@ function ActionRow({
   desc,
   action,
   disabled,
-  hint
+  hint,
+  variant = 'outline'
 }: {
   title: string
   desc: string
   action: string
-  disabled: boolean
+  disabled?: boolean
   hint?: string
+  variant?: 'outline' | 'danger'
 }) {
   return (
     <div className="flex items-center gap-4 px-5 py-[18px]">
@@ -79,7 +81,7 @@ function ActionRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {hint && <span className="text-[11px] text-muted-2">{hint}</span>}
-        <Button variant="outline" size="sm" disabled={disabled}>
+        <Button variant={variant} size="sm" disabled={disabled}>
           {action}
         </Button>
       </div>
@@ -256,6 +258,21 @@ export function AppDetailPage() {
           title={`重新安装 ${app.name}`}
           desc="卸载当前版本并安装平台提供的最新版本，用于更新本机应用。专用密钥和接入配置保持不变。"
           action="重新安装"
+          disabled
+          hint="待接入"
+        />
+        <ActionRow
+          title={`卸载 ${targetName}`}
+          desc={`卸载本机安装的 ${targetName}。对话记录与设置默认保留，可在确认时选择一并删除。账号余额与专用密钥不受影响。`}
+          action="卸载"
+          variant="danger"
+          disabled
+          hint="待接入"
+        />
+        <ActionRow
+          title={`停用 ${app.name}`}
+          desc="不卸载应用，仅停止由本产品管理，并从概览中隐藏。之后可随时恢复管理。"
+          action="停用"
           disabled
           hint="待接入"
         />
