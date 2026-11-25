@@ -1,0 +1,151 @@
+# API ↔ 界面映射（2026-11-25）
+
+> 依据：`api-reference.md`（`main` @ `495c439`）。
+> 目的：先把「界面每个数字/状态从哪个接口哪个字段来」钉死，再动代码。
+> 需求编号见 `docs/05`，任务编号见 `docs/03`。
+
+## 0. 结论先行：4 个必须先决策的冲突
+
+| # | 冲突 | 现状 | 影响 |
+| --- | --- | --- | --- |
+| **C1** | **币种与单位** | UI 显示 USD（`$3,826.12`），API 只有积分（1 积分 = ¥1）+ `*Micro` 整数 | 所有金额展示、图表、请求明细 |
+| **C2** | **「此电脑 / 整个账号」** | API 按 keyId / sourceApp / app 归因，**没有设备维度**；个人账户只有一把主 Key、一个积分池 | F-02 双 scope 直接落不了地 |
+| **C3** | **「分组（倍率 1）」** | C 端 API 没有分组概念，只有模型级 `discount_ratio` 和全局 `creditsPerUsd` | 详情页接入配置四字段要改 |
+| **C4** | **桌面端登录** | Keycloak 授权码 + PKCE，`redirect_uri` 白名单是 `https://account.callfansai.com/*` | Electron 拿不到回调，登录接不通 |
+
+其余可对齐的部分都列在下面。
+
+## 1. 单位换算（全局规则）
+
+```ts
+const microToCredit = (micro: number) => micro / 1_000_000   // 1 积分 = 1e6 micro
+const creditToYuan = (credit: number) => credit              // 1 积分 = ¥1
+// 反向：一次调用的积分 = ceil(USD × creditsPerUsd(7.2) × 折扣 × 1e6) micro
+```
+
+界面改动：**把所有 `$` 换成「积分」或 `¥`**，`formatUSD` → `formatCredits`。
+
+## 2. 概览页映射
+
+| 界面元素 | 接口 | 字段 / 换算 | 备注 |
+| --- | --- | --- | --- |
+| 余额 `$3,826.12` | `GET /api/v1/consumer/entitlements` | `availableMicro / 1e6` | 可花费额度；`budgetMicro` 是网关放行口径（已扣安全边际 2 积分） |
+| 更新于 15:06 | 同上 | `asOf` | 或本地请求时间 |
+| 今日费用 | `GET /api/v1/consumer/usage` | `costMicro / 1e6`，`from=今日0点(Asia/Shanghai)&to=now&bucket=hour` | **必须按 Asia/Shanghai 自然日**，不能用本机时区 |
+| 今日请求数 | 同上 | `requests` | — |
+| 今日 Token | 同上 | `promptTokens + completionTokens` | **`cachedTokens` 已含在 `promptTokens` 内**，不能再加 |
+| 本月费用 | 同上 | `costMicro / 1e6`，`from=本月1日` | — |
+| 本月请求数 | 同上 | `requests` | — |
+| 余额约可用 N 天 | 计算 | `availableMicro / (本月costMicro / 已过天数)` | 与参考产品口径一致 |
+| 累计费用 | `GET /api/v1/consumer/entitlements/balance` | `consumedMicro / 1e6` | 比按窗口查 usage 更准 |
+| 累计 Token / 累计请求数 | **无** | — | ⚠️ `usage` 窗口上限 400 天，没有累计接口 |
+| 30 天趋势 | `GET /api/v1/consumer/usage` | `bucket=day&from=to-30d`，取 `series[0].points[]` 的 `start` + `costMicro` | 合计用响应的 `costMicro` |
+| 模型费用分布 | 同上 | `groupBy=model`，`series[].label` + `costMicro` | `label` 是模型 id（如 `gpt-image-2.5-flare`），友好名要用 `/public/models` 的 `family` 映射 |
+| 最近请求 12 条 | `GET /api/v1/consumer/usage/logs` | `limit=12`，`items[]` | 字段完全够用，见下表 |
+
+### 请求明细字段对照
+
+| 表格列 | API 字段 | 说明 |
+| --- | --- | --- |
+| 时间 | `occurredAt` | ISO Instant，需按 Asia/Shanghai 渲染 |
+| 模型 | `model` | 原始 id |
+| 输入 | `promptTokens` | — |
+| 输出 | `completionTokens` | — |
+| 缓存 | `cachedTokens` | 含在 prompt 内，仅展示 |
+| 费用 | `costMicro / 1e6` | 平台账口径（含折扣，未扣核销） |
+
+可选列（现在 UI 没有，但接口给了）：`status`、`keyAlias`、`sourceApp`、`callType`、`upstream`。
+
+## 3. 详情页映射
+
+| 界面元素 | 接口 | 字段 | 备注 |
+| --- | --- | --- | --- |
+| 应用是否安装 / 版本 | 本地探测（已有） | — | 不依赖 API |
+| 「已接入」状态 | 本地读配置（已有） | — | 键名是否存在 |
+| **密钥尾号** | `GET /api/v1/consumer/api-key` | `hint`（后 4 位） | 与本地读到的末 4 位应一致，可互相校验 |
+| **密钥明文**（写入配置用） | `POST /api/v1/consumer/api-key/reveal` | `key` | 首次调用自动生成；写到 `ANTHROPIC_AUTH_TOKEN` |
+| 密钥是否已存在 | 同上 | `exists`、`keyId` | — |
+| **分组（倍率 1）** | **无对应** | — | ⚠️ C3：只能改用 `discount_ratio` 或干脆去掉 |
+| **密钥名称** | **无对应** | — | ⚠️ C4 相关：主 Key 没有 name 字段，成员 Key 才有 |
+| 默认模型 | `GET /api/v1/public/models` | `models[].id` / `family` | 匿名可查，可用于下拉 |
+| 接入探活（F-11） | `GET /api/v1/consumer/me` 或 `/app/me` | 401 / 403 `account_disabled` / 409 `billing_account_provisioning` | 见 §5 错误码 |
+| 重新安装 / 卸载应用 | **无对应** | — | 需平台包分发（D8），接口文档未覆盖 |
+| 安装进度 / Cowork | **无对应** | — | 同上 |
+
+### 可选的接入方式（关键）
+
+文档里个人账户是「一把主 Key、可 reveal」，**没有任何按设备签发**的接口：
+
+```
+GET  /api/v1/consumer/api-key          → 元数据（hint 后4位）
+POST /api/v1/consumer/api-key/reveal   → 明文（首次生成）
+POST /api/v1/consumer/api-key/rotate   → 轮换，旧 Key 立即失效
+POST /api/v1/consumer/llm-keys         → 兼容旧客户端，deviceId 参数被忽略
+```
+
+所以「每个应用一把独立密钥」（参考产品里 Claude / ChatGPT / Claude Code 三个不同尾号）**在我们平台做不到**，除非改后端或改用成员 Key（最多 20 把，但只能账户中心令牌管理）。
+
+## 4. 设置页映射
+
+| 界面元素 | 接口 | 字段 |
+| --- | --- | --- |
+| 邮箱 | `GET /api/v1/consumer/me` | `email` 或 `phone`（可能为 null） |
+| 平台域名 | 配置写死 | `callfansai.com` |
+| 设备编号 | 本地 `device.json`（已有） | **注意**：API 的 `X-Device-Fingerprint` 只存 HMAC 哈希，不返回 |
+| 退出登录 | Keycloak `revoke` + 本地清理 | 见 §0.2 令牌寿命 |
+| 版本 / 更新 | 无接口 | 需自建版本清单 |
+| 开机自启 / 托盘 / 日志 | 本地（已实现） | — |
+| 诊断上传 | 无接口 | 需另行约定 |
+| 退出登录后的配置清理 | 本地 revert（已实现） | — |
+
+## 5. 错误码 → 界面文案（F-11 探活要用的分支）
+
+| code | HTTP | 界面应显示 |
+| --- | --- | --- |
+| `consumer_scope` | 403 | 令牌类型不对（不该出现，属实现 bug） |
+| `account_disabled` | 403 | 账号已停用，请联系客服 |
+| `billing_account_provisioning` | 409 | 权益账户正在开通，稍后重试（**可自动重试**） |
+| `billing_account_inactive` | 409 | 计费账户不可用 |
+| `catalog_unavailable` | 503 | 模型价目暂时不可用 |
+| `billing_unavailable` | 502/503 | 计费服务不可用，稍后重试 |
+| `too_many_requests` | 429 | 操作过于频繁，消息里带等待秒数 |
+| `consent_required` | 400 | 未勾选条款（注册流程用） |
+
+客户端约定：**按 `code` 分支，不按 `message`**（文档明确 message 会改词）。
+
+## 6. 限流对 UI 的约束
+
+| 场景 | 限额 | UI 要注意 |
+| --- | --- | --- |
+| 取 / 查看 / 轮换 Key | 10 次/分钟/用户 | 「接入」按钮必须防连点；reveal 不要自动重试 |
+| 验证码校验 | 20 次/分钟 | 登录页倒计时 |
+| 用量 / 日志 | 未见明确限制 | 仍应做 30~60 秒缓存，避免切 scope 时打爆 |
+
+## 7. 实施顺序建议（4 个 Wave 3 子阶段）
+
+```
+3.1 只读展示（不阻塞登录）
+    /public/models 匿名       → 模型下拉、友好名映射
+    单位改造 USD → 积分        ← 先做，所有后续依赖它
+
+3.2 登录打通（阻塞点 C4）
+    Keycloak PKCE + 桌面回调方案
+
+3.3 账务与用量（依赖登录）
+    entitlements → 余额 / 累计
+    usage        → 今日/本月/趋势/模型分布
+    usage/logs   → 最近请求
+
+3.4 接入（依赖 3.2 + C2/C3/C4 决策）
+    api-key/reveal → 写入配置（复用已完成的 apply 编排）
+```
+
+## 8. 明确不要做的
+
+| 不做 | 原因 |
+| --- | --- |
+| 按设备区分用量 | API 无设备维度（C2），本地也无法统计调用 |
+| 按应用区分密钥 | 个人账户只有一把主 Key（C4） |
+| 前端自己算扣费 | `costMicro` 是平台账口径，前端重算必然对不上 |
+| 用 `message` 做分支 | 文档明确 message 会改词，只认 `code` |
+| 把 `cachedTokens` 加进今日 Token | 它已包含在 `promptTokens` 里，重复加会翻倍 |
