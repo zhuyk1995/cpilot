@@ -18,16 +18,20 @@ stages:
       - step: build@nodejs
         name: node_build
         displayName: Node 编译（Gitee 托管节点）
-        # 临时：探测托管节点里的 Node 环境（standard/node/20 与 22 都不存在）
+        # 托管镜像里没有 Node（/mnt/pipeline-tools/standard 下只有 pnpm、yarn），
+        # ptk ensure 对 20/22 都失败，因此改为自己下载 Node 官方二进制并注入 PATH。
         nodeVersion: 20
         commands:
-          - echo "--- whoami / PATH ---"; whoami; echo "PATH=$PATH"
-          - echo "--- /opt ---"; ls /opt
-          - echo "--- /usr/local ---"; ls /usr/local
-          - echo "--- which ---"; for c in node npm npx pnpm yarn; do printf "%s -> " "$c"; command -v "$c" || echo MISSING; done
-          - echo "--- pnpm 版本（能跑说明 node 在某处）---"; pnpm --version || true
-          - echo "--- 搜索 node 可执行文件 ---"; find / -maxdepth 4 -type f -name node 2>/dev/null | head -10
-          - echo "--- nvm / node 目录 ---"; ls -d /root/.nvm /usr/local/nvm /opt/nvm /usr/local/node* /opt/node* 2>/dev/null || true
+          - set -e
+          - echo "[bootstrap] 下载 Node v22.14.0"
+          - curl -fsSL https://npmmirror.com/mirrors/node/v22.14.0/node-v22.14.0-linux-x64.tar.gz -o /tmp/node.tar.gz || curl -fsSL https://npmmirror.com/mirrors/node/v20.19.0/node-v20.19.0-linux-x64.tar.gz -o /tmp/node.tar.gz
+          - mkdir -p /opt/node && tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1
+          - export PATH=/opt/node/bin:$PATH
+          - node -v && npm -v
+          - npm config set registry https://registry.npmmirror.com
+          - npm config set electron_mirror https://npmmirror.com/mirrors/electron/
+          - npm ci --no-audit --no-fund
+          - npm run build
         # 复用 npm 缓存，二次构建明显更快
         caches:
           - ~/.npm
