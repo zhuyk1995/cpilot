@@ -95,6 +95,20 @@ export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-b
 
 只写 `artifacts` 时，`产出暂存` 那步会打绿勾，但「制品库」页面里什么都看不到——这是两个不同的地方。
 
+**制品库入口不在仓库左侧导航里**（那排只有 概览/代码/代码评审/…/报表/仓库设置）。找它：
+
+1. Gitee Go 主页面顶部 tab：`流水线` / `制品库` / `计费`
+2. 或流水线详情页右上「制品库管理」
+
+上传成功的判据是日志里这两行，跟界面有没有入口无关：
+
+```
+Artifact repo: "default"
+Artifact cpilot-out uploaded successfully!
+```
+
+如果几处都找不到，是当前套餐未开通制品库视图——上传依然生效，只是没有下载界面，不影响流水线。
+
 另外注意：`out/` 是**编译产物**（JS/HTML），不是安装包。安装包需要 electron-builder 在 Windows 上打，CI 里产不出来。
 
 ## 2. Windows 安装包（本地，一键）
