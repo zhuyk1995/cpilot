@@ -29,7 +29,9 @@ stages:
           - export PATH=/opt/node/bin:$PATH
           - node -v && npm -v
           - npm config set registry https://registry.npmmirror.com
-          - npm config set electron_mirror https://npmmirror.com/mirrors/electron/
+          # npm 10 不接受 npm config set 写自定义 key，镜像改用环境变量（electron 安装脚本读这个）
+          - export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
+          - export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
           - npm ci --no-audit --no-fund
           - npm run build
         # 复用 npm 缓存，二次构建明显更快
