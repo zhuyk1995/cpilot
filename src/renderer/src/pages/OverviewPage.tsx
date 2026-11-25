@@ -11,7 +11,7 @@ import { BRAND } from '../brand'
 import { dashboardApps, account, getMockOverview } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
 import { CREDIT_UNIT, formatCredits } from '../lib/format'
-import type { Scope } from '../types'
+import type { AppFilter } from '../types'
 
 function nowLabel(): string {
   const now = new Date()
@@ -19,10 +19,10 @@ function nowLabel(): string {
 }
 
 export function OverviewPage() {
-  const [scope, setScope] = useState<Scope>('account')
+  const [filter, setFilter] = useState<AppFilter>('all')
   const [updatedAt, setUpdatedAt] = useState('16:12')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
-  const data = getMockOverview(scope, updatedAt)
+  const data = getMockOverview(filter, updatedAt)
   const [hiddenApps, setHiddenApps] = useState<string[]>([])
 
   // 停用的应用从概览移除（仍保留在侧边栏，可进入详情页重新启用）
@@ -40,7 +40,7 @@ export function OverviewPage() {
   const handleRefresh = () => {
     const next = nowLabel()
     setUpdatedAt(next)
-    console.log('[renderer] usage refreshed', { scope, updatedAt: next })
+    console.log('[renderer] usage refreshed', { filter, updatedAt: next })
     redetect()
   }
 
@@ -68,11 +68,13 @@ export function OverviewPage() {
 
         <div className="flex flex-col items-end gap-2.5 pb-1">
           <Segmented
-            value={scope}
-            onChange={setScope}
+            value={filter}
+            onChange={setFilter}
             options={[
-              { value: 'device', label: '此电脑' },
-              { value: 'account', label: '整个账号' }
+              { value: 'all', label: '全部' },
+              { value: 'claude', label: 'Claude' },
+              { value: 'chatgpt', label: 'ChatGPT' },
+              { value: 'claude-code', label: 'Claude Code' }
             ]}
           />
           <button
@@ -91,7 +93,7 @@ export function OverviewPage() {
       </div>
 
       <p className="mt-5 text-[12px] leading-relaxed text-muted-2">
-        整个账号：包括所有电脑上的 {BRAND.product} 专用密钥，以及您在平台官网创建的其他 API 密钥。
+        按应用归因：调用带 {BRAND.product} 标记的计入对应应用，未标记的计入「直连」。个人账户只有一个积分池，筛选只影响归因，不影响扣费。
       </p>
 
       <div className="mt-6 grid grid-cols-[2fr_1fr] gap-5">
@@ -99,7 +101,7 @@ export function OverviewPage() {
         <ModelDistribution models={data.models} />
       </div>
 
-      <RequestTable requests={data.requests} scope={scope} />
+      <RequestTable requests={data.requests} filter={filter} />
     </PageShell>
   )
 }

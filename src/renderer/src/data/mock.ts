@@ -9,7 +9,7 @@ import type {
   ModelCost,
   OverviewData,
   RequestRecord,
-  Scope
+  AppFilter
 } from '../types'
 import { BRAND } from '../brand'
 
@@ -139,8 +139,6 @@ export const installTasks: Partial<Record<AppId, InstallTask>> = {
 
 const DAYS = [1.2, 0.8, 1.6, 0.6, 2.4, 1.1, 0.9, 1.4, 0.7, 1.9, 1.3, 0.9, 2.1, 1.0, 0.8, 1.5, 1.2, 0.7, 1.8, 1.1, 0.9, 1.6, 1.2, 0.8, 1.4, 1138.6, 0.9, 1.1, 0.7, 1.3, 0.8]
 
-const DEVICE_DAYS = [0.4, 0.2, 0.5, 0.1, 0.7, 0.3, 0.2, 0.4, 0.2, 0.6, 0.3, 0.2, 0.7, 0.3, 0.2, 0.4, 0.3, 0.2, 0.5, 0.3, 0.2, 0.4, 0.3, 0.2, 0.4, 286.2, 0.2, 0.3, 0.2, 0.3, 0.2]
-
 function toSeries(values: number[]): CostPoint[] {
   return values.map((amount, index) => ({ day: index + 1, amount }))
 }
@@ -148,12 +146,6 @@ function toSeries(values: number[]): CostPoint[] {
 const ACCOUNT_MODELS: ModelCost[] = [
   { name: 'Claude Opus 5.5', amount: 751.61 },
   { name: 'Claude Sonnet 5.5', amount: 421.99 },
-  { name: 'GPT-6.1 Sol', amount: 0.17 }
-]
-
-const DEVICE_MODELS: ModelCost[] = [
-  { name: 'Claude Opus 5.5', amount: 186.42 },
-  { name: 'Claude Sonnet 5.5', amount: 109.76 },
   { name: 'GPT-6.1 Sol', amount: 0.17 }
 ]
 
@@ -180,60 +172,68 @@ const REQUEST_SEED: Array<{
   { time: '13:49:51', model: 'Claude Opus 5.5', input: 18400, output: 3080, cache: 52300, cost: 0.6489 }
 ]
 
-function buildRequests(scope: Scope): RequestRecord[] {
-  const scale = scope === 'device' ? 0.24 : 1
-
+function buildRequests(tag: string): RequestRecord[] {
   return REQUEST_SEED.map((item, index) => ({
-    id: `${scope}-${index}`,
+    id: `${tag}-${index}`,
     time: item.time,
     model: item.model,
-    input: Math.round(item.input * scale),
-    output: Math.round(item.output * scale),
-    cache: Math.round(item.cache * scale),
-    cost: Number((item.cost * scale).toFixed(4))
+    input: item.input,
+    output: item.output,
+    cache: item.cache,
+    cost: item.cost
   }))
 }
 
-export function getMockOverview(scope: Scope, updatedAt = '16:12'): OverviewData {
-  if (scope === 'device') {
-    return {
-      usage: {
-        balance: 3826.12,
-        todayCost: 18.42,
-        todayRequests: 213,
-        monthCost: 296.35,
-        monthRequests: 3210,
-        monthDaysLeft: 64,
-        todayTokens: '6,180 万',
-        totalCost: 296.35,
-        totalTokens: '8.9 亿 Token',
-        totalRequests: 3210,
-        updatedAt
-      },
-      models: DEVICE_MODELS,
-      costSeries: toSeries(DEVICE_DAYS),
-      costTotal: 296.35,
-      requests: buildRequests('device')
-    }
-  }
+/** 各应用的消耗占比（真实数据来自 usage?groupBy=app） */
+const APP_SHARE: Record<Exclude<AppFilter, 'all'>, number> = {
+  claude: 0.58,
+  chatgpt: 0.35,
+  'claude-code': 0.07
+}
+
+function percentageOf(filter: AppFilter): number {
+  return filter === 'all' ? 1 : APP_SHARE[filter]
+}
+
+function modelsFor(filter: AppFilter): ModelCost[] {
+  if (filter === 'all') return ACCOUNT_MODELS
+  const keepClaude = filter === 'claude' || filter === 'claude-code'
+  return ACCOUNT_MODELS.filter((model) =>
+    keepClaude ? model.name.startsWith('Claude') : model.name.startsWith('GPT')
+  )
+}
+
+function requestsFor(filter: AppFilter): RequestRecord[] {
+  const all = buildRequests('account')
+  if (filter === 'all') return all
+  const keepClaude = filter === 'claude' || filter === 'claude-code'
+  return all.filter((request) =>
+    keepClaude ? !request.model.startsWith('GPT') : request.model.startsWith('GPT')
+  )
+}
+
+export function getMockOverview(filter: AppFilter, updatedAt = '16:12'): OverviewData {
+  const share = percentageOf(filter)
+  const monthCost = Number((1173.88 * share).toFixed(2))
+  const todayCost = Number((73.89 * share).toFixed(2))
 
   return {
     usage: {
       balance: 3826.12,
-      todayCost: 73.89,
-      todayRequests: 866,
-      monthCost: 1173.88,
-      monthRequests: 11865,
+      todayCost,
+      todayRequests: Math.round(866 * share),
+      monthCost,
+      monthRequests: Math.round(11865 * share),
       monthDaysLeft: 78,
       todayTokens: '2.41 亿',
-      totalCost: 1173.88,
+      totalCost: monthCost,
       totalTokens: '33.3 亿 Token',
-      totalRequests: 11865,
+      totalRequests: Math.round(11865 * share),
       updatedAt
     },
-    models: ACCOUNT_MODELS,
-    costSeries: toSeries(DAYS),
-    costTotal: 1173.88,
-    requests: buildRequests('account')
+    models: modelsFor(filter),
+    costSeries: toSeries(DAYS.map((value) => Number((value * share).toFixed(2)))),
+    costTotal: monthCost,
+    requests: requestsFor(filter)
   }
 }

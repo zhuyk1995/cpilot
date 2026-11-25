@@ -1,24 +1,31 @@
-import type { RequestRecord, Scope } from '../../types'
+import type { AppFilter, RequestRecord } from '../../types'
 import { formatCredits, formatInt } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 
 interface RequestTableProps {
   requests: RequestRecord[]
-  scope: Scope
+  filter: AppFilter
+}
+
+const FILTER_LABEL: Record<AppFilter, string> = {
+  all: '全部应用',
+  claude: 'Claude',
+  chatgpt: 'ChatGPT',
+  'claude-code': 'Claude Code'
 }
 
 const HEAD_CELL = 'py-2.5 text-[11.5px] font-normal text-muted-2'
 
 /** 最近请求明细：概览页底部通栏表格 */
-export function RequestTable({ requests, scope }: RequestTableProps) {
+export function RequestTable({ requests, filter }: RequestTableProps) {
   return (
     <Card className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <h3 className="text-[14px] font-semibold text-ink">最近请求</h3>
         <div className="flex items-center gap-3">
           <span className="text-[12px] text-muted">
-            最新 {requests.length} 条（{scope === 'account' ? '整个账号' : '此电脑'}）
+            最新 {requests.length} 条（{FILTER_LABEL[filter]}）
           </span>
           <Button variant="ghost" size="sm" onClick={() => console.log('[renderer] view all requests')}>
             查看全部
