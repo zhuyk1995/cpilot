@@ -5,6 +5,7 @@ import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/overview/AppCard'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { Toggle } from '../components/ui/Toggle'
 import { apps } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
 
@@ -50,27 +51,6 @@ function StatusRow({
 
       {right && <div className="shrink-0 pt-[1px] text-[12px] text-muted">{right}</div>}
     </div>
-  )
-}
-
-function Toggle({ on, disabled, label }: { on: boolean; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors ${
-        on ? 'bg-teal' : 'bg-[#D8D2C6]'
-      } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-    >
-      <span
-        className={`absolute h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform ${
-          on ? 'translate-x-[18px]' : 'translate-x-[2px]'
-        }`}
-      />
-    </button>
   )
 }
 

@@ -11,6 +11,25 @@ export const account: Account = {
   plan: 'CLAUDE-GPT'
 }
 
+/** 本机设备标识：首次启动生成、持久化、不可变；密钥名取其前 6 位 */
+export const device = {
+  id: '4cf0b2da-2c00-4036-8308-a702c60720b5',
+  name: 'DESKTOP-BKSPKHM'
+}
+
+/** 诊断上传记录（对应「隐私与数据」区块） */
+export const diagnostics = {
+  lastUploadedAt: '今天 15:13',
+  lastUploadKind: '手动上传',
+  lastUploadId: '20261125-116AEB'
+}
+
+/** 版本信息：current 为本机版本，latest 为平台最新版本 */
+export const release = {
+  current: '0.1.0',
+  latest: '0.1.4'
+}
+
 export const apps: AppInfo[] = [
   { id: 'claude', name: 'Claude', version: '1.4.2', ready: true },
   { id: 'chatgpt', name: 'ChatGPT', version: '26.1007.2', ready: true },
