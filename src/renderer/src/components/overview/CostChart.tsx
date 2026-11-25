@@ -1,5 +1,5 @@
 import type { CostPoint } from '../../types'
-import { formatUSD } from '../../lib/format'
+import { CREDIT_UNIT, formatCredits } from '../../lib/format'
 import { Card } from '../ui/Card'
 
 const WIDTH = 1000
@@ -22,7 +22,7 @@ export function CostChart({ series, total }: { series: CostPoint[]; total: numbe
     <Card className="px-5 py-5">
       <div className="flex items-center justify-between">
         <h3 className="text-[14px] font-semibold text-ink">近 30 天费用</h3>
-        <span className="text-[12px] text-muted">合计 {formatUSD(total)}</span>
+        <span className="text-[12px] text-muted">合计 {formatCredits(total)} {CREDIT_UNIT}</span>
       </div>
 
       <div className="mt-6 flex gap-3">

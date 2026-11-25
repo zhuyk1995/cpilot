@@ -1,17 +1,17 @@
 import type { UsageSnapshot } from '../../types'
-import { formatInt, formatUSD } from '../../lib/format'
+import { CREDIT_UNIT, formatCredits, formatInt } from '../../lib/format'
 import { Card } from '../ui/Card'
 
 export function StatsGrid({ usage }: { usage: UsageSnapshot }) {
   const items = [
     {
-      label: '今日费用',
-      value: formatUSD(usage.todayCost),
+      label: '今日消耗',
+      value: `${formatCredits(usage.todayCost)} ${CREDIT_UNIT}`,
       hint: `${formatInt(usage.todayRequests)} 次请求`
     },
     {
-      label: '本月费用',
-      value: formatUSD(usage.monthCost),
+      label: '本月消耗',
+      value: `${formatCredits(usage.monthCost)} ${CREDIT_UNIT}`,
       hint: `按本月日均估算，\n余额约可用 ${usage.monthDaysLeft} 天`
     },
     {
@@ -20,8 +20,8 @@ export function StatsGrid({ usage }: { usage: UsageSnapshot }) {
       hint: '含输入、输出和缓存'
     },
     {
-      label: '累计费用',
-      value: formatUSD(usage.totalCost),
+      label: '累计消耗',
+      value: `${formatCredits(usage.totalCost)} ${CREDIT_UNIT}`,
       hint: `${usage.totalTokens} · ${formatInt(usage.totalRequests)} 次请求`
     }
   ]

@@ -1,5 +1,5 @@
 import type { RequestRecord, Scope } from '../../types'
-import { formatInt, formatUSDFlexible } from '../../lib/format'
+import { formatCredits, formatInt } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 
@@ -34,7 +34,7 @@ export function RequestTable({ requests, scope }: RequestTableProps) {
             <th className={`${HEAD_CELL} text-right`}>输入</th>
             <th className={`${HEAD_CELL} text-right`}>输出</th>
             <th className={`${HEAD_CELL} text-right`}>缓存</th>
-            <th className={`${HEAD_CELL} pr-5 text-right`}>费用</th>
+            <th className={`${HEAD_CELL} pr-5 text-right`}>消耗（积分）</th>
           </tr>
         </thead>
         <tbody>
@@ -48,7 +48,7 @@ export function RequestTable({ requests, scope }: RequestTableProps) {
                 {request.cache ? formatInt(request.cache) : '—'}
               </td>
               <td className="py-2.5 pr-5 text-right text-ink-2 tabular">
-                {formatUSDFlexible(request.cost)}
+                {formatCredits(request.cost)}
               </td>
             </tr>
           ))}

@@ -10,7 +10,7 @@ import { Segmented } from '../components/ui/Segmented'
 import { BRAND } from '../brand'
 import { dashboardApps, account, getMockOverview } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
-import { formatUSD } from '../lib/format'
+import { CREDIT_UNIT, formatCredits } from '../lib/format'
 import type { Scope } from '../types'
 
 function nowLabel(): string {
@@ -60,9 +60,10 @@ export function OverviewPage() {
             {account.name} · {account.plan}
           </div>
           <div className="mt-2 text-[46px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
-            {formatUSD(data.usage.balance)}
+            {formatCredits(data.usage.balance)}
+            <span className="ml-2 text-[16px] font-medium text-muted">{CREDIT_UNIT}</span>
           </div>
-          <div className="mt-2.5 text-[12.5px] text-muted">账号余额</div>
+          <div className="mt-2.5 text-[12.5px] text-muted">可用余额</div>
         </div>
 
         <div className="flex flex-col items-end gap-2.5 pb-1">
