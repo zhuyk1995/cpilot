@@ -8,6 +8,7 @@ import type {
   InstallTask,
   ModelCost,
   OverviewData,
+  RequestRecord,
   Scope
 } from '../types'
 import { BRAND } from '../brand'
@@ -156,6 +157,43 @@ const DEVICE_MODELS: ModelCost[] = [
   { name: 'GPT-6.1 Sol', amount: 0.17 }
 ]
 
+/** 最近请求明细：12 条种子数据，device scope 按比例缩小 */
+const REQUEST_SEED: Array<{
+  time: string
+  model: string
+  input: number
+  output: number
+  cache: number
+  cost: number
+}> = [
+  { time: '15:02:11', model: 'Claude Opus 5.5', input: 12480, output: 2160, cache: 38200, cost: 0.4821 },
+  { time: '14:58:03', model: 'Claude Sonnet 5.5', input: 8420, output: 1740, cache: 22100, cost: 0.1268 },
+  { time: '14:51:47', model: 'Claude Opus 5.5', input: 21600, output: 3620, cache: 61400, cost: 0.7934 },
+  { time: '14:43:22', model: 'Claude Opus 5.5', input: 6180, output: 940, cache: 15200, cost: 0.2073 },
+  { time: '14:39:15', model: 'Claude Sonnet 5.5', input: 3300, output: 720, cache: 9800, cost: 0.0514 },
+  { time: '14:31:08', model: 'GPT-6.1 Sol', input: 1240, output: 380, cache: 0, cost: 0.0061 },
+  { time: '14:26:44', model: 'Claude Sonnet 5.5', input: 9700, output: 2080, cache: 18600, cost: 0.1421 },
+  { time: '14:18:59', model: 'Claude Opus 5.5', input: 15800, output: 2740, cache: 44700, cost: 0.5142 },
+  { time: '14:11:36', model: 'claude-haiku-4-5-20251001', input: 2460, output: 610, cache: 5200, cost: 0.0179 },
+  { time: '14:05:02', model: 'GPT-6.1 Sol', input: 960, output: 210, cache: 0, cost: 0.0042 },
+  { time: '13:57:28', model: 'Claude Sonnet 5.5', input: 5120, output: 1140, cache: 12800, cost: 0.0786 },
+  { time: '13:49:51', model: 'Claude Opus 5.5', input: 18400, output: 3080, cache: 52300, cost: 0.6489 }
+]
+
+function buildRequests(scope: Scope): RequestRecord[] {
+  const scale = scope === 'device' ? 0.24 : 1
+
+  return REQUEST_SEED.map((item, index) => ({
+    id: `${scope}-${index}`,
+    time: item.time,
+    model: item.model,
+    input: Math.round(item.input * scale),
+    output: Math.round(item.output * scale),
+    cache: Math.round(item.cache * scale),
+    cost: Number((item.cost * scale).toFixed(4))
+  }))
+}
+
 export function getMockOverview(scope: Scope, updatedAt = '16:12'): OverviewData {
   if (scope === 'device') {
     return {
@@ -174,7 +212,8 @@ export function getMockOverview(scope: Scope, updatedAt = '16:12'): OverviewData
       },
       models: DEVICE_MODELS,
       costSeries: toSeries(DEVICE_DAYS),
-      costTotal: 296.35
+      costTotal: 296.35,
+      requests: buildRequests('device')
     }
   }
 
@@ -194,6 +233,7 @@ export function getMockOverview(scope: Scope, updatedAt = '16:12'): OverviewData
     },
     models: ACCOUNT_MODELS,
     costSeries: toSeries(DAYS),
-    costTotal: 1173.88
+    costTotal: 1173.88,
+    requests: buildRequests('account')
   }
 }

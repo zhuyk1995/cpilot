@@ -78,9 +78,21 @@ export interface CostPoint {
   amount: number
 }
 
+/** 最近请求明细的一行 */
+export interface RequestRecord {
+  id: string
+  time: string
+  model: string
+  input: number
+  output: number
+  cache: number
+  cost: number
+}
+
 export interface OverviewData {
   usage: UsageSnapshot
   models: ModelCost[]
   costSeries: CostPoint[]
   costTotal: number
+  requests: RequestRecord[]
 }

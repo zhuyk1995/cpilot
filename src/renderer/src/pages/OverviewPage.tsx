@@ -4,6 +4,7 @@ import { PageShell } from '../components/layout/PageShell'
 import { AppCard } from '../components/overview/AppCard'
 import { CostChart } from '../components/overview/CostChart'
 import { ModelDistribution } from '../components/overview/ModelDistribution'
+import { RequestTable } from '../components/overview/RequestTable'
 import { StatsGrid } from '../components/overview/StatsGrid'
 import { Segmented } from '../components/ui/Segmented'
 import { BRAND } from '../brand'
@@ -83,6 +84,8 @@ export function OverviewPage() {
         <CostChart series={data.costSeries} total={data.costTotal} />
         <ModelDistribution models={data.models} />
       </div>
+
+      <RequestTable requests={data.requests} scope={scope} />
     </PageShell>
   )
 }
