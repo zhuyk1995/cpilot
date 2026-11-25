@@ -281,8 +281,8 @@ export function AppDetailPage() {
             <DefinitionList
               className="mt-2.5 max-w-[420px]"
               items={[
-                { label: '分组', value: `${access.group}（倍率 ${access.multiplier}）` },
-                { label: '密钥名称', value: access.keyName, mono: true },
+                { label: '密钥', value: `主 Key · 后四位 ${access.keyTail}`, mono: true },
+                { label: '计费', value: '按积分计费（1 积分 = ¥1）' },
                 { label: '默认模型', value: access.model }
               ]}
             />

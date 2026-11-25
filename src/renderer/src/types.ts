@@ -36,13 +36,12 @@ export interface InstallTask {
   subTask?: InstallSubTask
 }
 
-/** 接入配置：分组、密钥、默认模型 */
+/** 接入配置：对应 GET /consumer/api-key 的元数据 + 本地默认模型 */
 export interface AppAccessInfo {
   configured: boolean
-  group: string
-  multiplier: number
-  keyName: string
+  /** 主 Key 后四位，对应 API 的 hint */
   keyTail: string
+  /** 写进应用配置的默认模型 */
   model: string
   platformVersion: string
 }

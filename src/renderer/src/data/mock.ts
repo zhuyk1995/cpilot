@@ -11,7 +11,6 @@ import type {
   RequestRecord,
   AppFilter
 } from '../types'
-import { BRAND } from '../brand'
 
 /**
  * 一期静态 UI 的唯一数据出口。
@@ -52,35 +51,21 @@ export const apps: AppInfo[] = [
 /** 概览页展示的桌面应用卡（与参考界面一致：Claude 通过侧边栏进入，不在概览展示） */
 export const dashboardApps: AppInfo[] = apps.filter((app) => app.id !== 'claude')
 
-/** 密钥命名规则：CPilot · <应用> · <设备名> · <设备指纹前 6 位> */
-function keyName(appLabel: string): string {
-  return `${BRAND.product} · ${appLabel} · ${device.name} · ${device.id.slice(0, 6)}`
-}
-
 export const appAccess: Record<AppId, AppAccessInfo> = {
   claude: {
     configured: true,
-    group: 'Claude-1',
-    multiplier: 1,
-    keyName: keyName('Claude'),
     keyTail: '6bc1',
     model: 'Claude Opus 5.5',
     platformVersion: '4.23118.1'
   },
   chatgpt: {
     configured: true,
-    group: 'GPT',
-    multiplier: 1,
-    keyName: keyName('ChatGPT'),
     keyTail: '1b1e',
     model: 'GPT-6.1 Sol',
     platformVersion: '26.1007.2314'
   },
   'claude-code': {
     configured: true,
-    group: 'Claude-1',
-    multiplier: 1,
-    keyName: keyName('Claude Code'),
     keyTail: 'b421',
     model: 'Claude Opus 5.5',
     platformVersion: '2.1.328'
