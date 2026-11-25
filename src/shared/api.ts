@@ -35,3 +35,47 @@ export function displayModelName(id: string, catalog: ModelCatalog | null | unde
   const hit = catalog.models.find((model) => model.id === id)
   return hit && hit.family ? hit.family : id
 }
+
+export interface DashboardModel {
+  name: string
+  amount: number
+}
+
+export interface DashboardPoint {
+  day: number
+  amount: number
+}
+
+export interface DashboardRequest {
+  id: string
+  time: string
+  model: string
+  input: number
+  output: number
+  cache: number
+  cost: number
+}
+
+/** 概览页数据；金额单位一律为积分（1 积分 = ¥1） */
+export interface DashboardData {
+  balance: number
+  todayCost: number
+  todayRequests: number
+  todayTokens: number
+  monthCost: number
+  monthRequests: number
+  monthDaysLeft: number
+  totalCost: number
+  updatedAt: string
+  models: DashboardModel[]
+  costSeries: DashboardPoint[]
+  costTotal: number
+  requests: DashboardRequest[]
+}
+
+export interface DashboardResult {
+  ok: boolean
+  data?: DashboardData
+  code?: string
+  message?: string
+}
