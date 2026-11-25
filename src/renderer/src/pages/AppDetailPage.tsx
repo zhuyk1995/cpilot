@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -65,7 +65,8 @@ function ActionRow({
   action,
   disabled,
   hint,
-  variant = 'outline'
+  variant = 'outline',
+  onAction
 }: {
   title: string
   desc: string
@@ -73,6 +74,7 @@ function ActionRow({
   disabled?: boolean
   hint?: string
   variant?: 'outline' | 'danger'
+  onAction?: () => void
 }) {
   return (
     <div className="flex items-center gap-4 px-5 py-[18px]">
@@ -82,7 +84,7 @@ function ActionRow({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {hint && <span className="text-[11px] text-muted-2">{hint}</span>}
-        <Button variant={variant} size="sm" disabled={disabled}>
+        <Button variant={variant} size="sm" disabled={disabled} onClick={onAction}>
           {action}
         </Button>
       </div>
@@ -96,9 +98,54 @@ export function AppDetailPage() {
   const { apps: localApps, loading, redetect } = useLocalDetect()
   const [optionState, setOptionState] = useState<Record<string, boolean>>({})
   const [paused, setPaused] = useState(false)
+  const [backup, setBackup] = useState<{ backupId: string; createdAt: string } | null>(null)
+  const [actionMessage, setActionMessage] = useState<string | null>(null)
   const app = apps.find((item) => item.id === id)
 
+  // 读取本目标最近一次备份，决定「恢复」是否可用
+  useEffect(() => {
+    const api = window.cpilot?.local
+    if (!api || !app) return
+
+    void api
+      .backups()
+      .then((list) => {
+        const own = list
+          .filter((item) => item.targetId === app.id)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        setBackup(own[0] ? { backupId: own[0].backupId, createdAt: own[0].createdAt } : null)
+      })
+      .catch(() => setBackup(null))
+  }, [app])
+
   if (!app) return <Navigate to="/overview" replace />
+
+  const handleRevert = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api || !backup) return
+
+    const result = await api.revert(backup.backupId)
+    setActionMessage(
+      result.ok
+        ? result.alreadyRestored
+          ? '配置已是备份状态，无需重复恢复。'
+          : '已恢复接入前的配置。'
+        : (result.message ?? '恢复失败')
+    )
+    if (result.ok) {
+      redetect()
+      setBackup(null)
+    }
+  }
+
+  const backupHint = backup
+    ? `备份于 ${new Date(backup.createdAt).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      })}`
+    : '暂无备份'
 
   const state = localApps?.[app.id]
   const installed = Boolean(state?.installed)
@@ -277,8 +324,9 @@ export function AppDetailPage() {
           title={`${app.name} 接入配置`}
           desc="恢复为接入 CPilot 之前的配置文件。恢复后该应用将不再接入平台。"
           action="恢复"
-          disabled
-          hint="暂无备份"
+          disabled={!backup}
+          hint={backupHint}
+          onAction={() => void handleRevert()}
         />
         <ActionRow
           title={`重新安装 ${app.name}`}
@@ -303,6 +351,10 @@ export function AppDetailPage() {
           hint="待接入"
         />
       </Card>
+
+      {actionMessage && (
+        <p className="mt-3 text-[12px] text-ink-2">{actionMessage}</p>
+      )}
 
       <div className="mt-6 flex items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate('/overview')}>
