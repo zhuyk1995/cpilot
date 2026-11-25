@@ -8,6 +8,7 @@ import type {
   PrefsSnapshot,
   RevertOutcome
 } from '@shared/local'
+import type { ModelCatalogResult } from '@shared/api'
 
 export {}
 
@@ -43,8 +44,13 @@ export interface CpilotPrefsApi {
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
 }
 
+export interface CpilotApiGroup {
+  models: () => Promise<ModelCatalogResult>
+}
+
 export interface CpilotApi {
   platform: string
+  api: CpilotApiGroup
   win: CpilotWindowApi
   local: CpilotLocalApi
   app: CpilotAppApi

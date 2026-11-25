@@ -9,6 +9,9 @@ import type {
   PrefsSnapshot,
   RevertOutcome
 } from '../shared/local'
+import type { ModelCatalogResult } from '../shared/api'
+import { ApiError } from './api/client'
+import { createModelCatalogClient } from './api/models'
 import { applyTargets } from './local/apply'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal } from './local/detect'
@@ -21,6 +24,8 @@ import { getLogDirectory, initLogger, log } from './logger'
 const isMac = process.platform === 'darwin'
 /** 开机自启时带此参数：只驻留托盘，不打开主窗口 */
 const hiddenStart = process.argv.includes('--hidden')
+/** 平台账户中心，同源反代 identity-api 的 /api/** */
+const API_BASE = process.env['CPILOT_API_BASE'] ?? 'https://account.callfansai.com'
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -161,6 +166,23 @@ async function registerIpc(): Promise<void> {
   })
 
   ipcMain.handle('app:settings', async () => buildSettings())
+
+  const modelClient = createModelCatalogClient({ baseUrl: API_BASE })
+  ipcMain.handle('api:models', async (): Promise<ModelCatalogResult> => {
+    try {
+      const catalog = await modelClient.fetchCatalog()
+      log('ipc', 'api:models', `${catalog.models.length} models`)
+      return { ok: true, catalog }
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : undefined
+      log('ipc', 'api:models', 'failed', apiError?.code ?? String(error))
+      return {
+        ok: false,
+        code: apiError?.code ?? 'unknown',
+        message: apiError?.message ?? String(error)
+      }
+    }
+  })
 
   ipcMain.handle('app:autostart:set', async (_event, enabled: boolean) => {
     setAutoStart(enabled)

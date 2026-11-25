@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ModelCatalogResult } from '../shared/api'
 import type {
   ApplyOutcome,
   AppSettings,
@@ -28,6 +29,10 @@ const api = {
     /** 按备份撤销 */
     revert: (backupId: string): Promise<RevertOutcome> =>
       ipcRenderer.invoke('local:revert', backupId)
+  },
+  api: {
+    /** 模型价目表（匿名接口，不需要登录） */
+    models: (): Promise<ModelCatalogResult> => ipcRenderer.invoke('api:models')
   },
   prefs: {
     read: (): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:read'),

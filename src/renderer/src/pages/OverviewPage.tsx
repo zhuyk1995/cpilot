@@ -10,6 +10,7 @@ import { Segmented } from '../components/ui/Segmented'
 import { BRAND } from '../brand'
 import { dashboardApps, account, getMockOverview } from '../data/mock'
 import { useLocalDetect } from '../lib/useLocalDetect'
+import { useModelCatalog } from '../lib/useModelCatalog'
 import { CREDIT_UNIT, formatCredits } from '../lib/format'
 import type { AppFilter } from '../types'
 
@@ -22,6 +23,7 @@ export function OverviewPage() {
   const [filter, setFilter] = useState<AppFilter>('all')
   const [updatedAt, setUpdatedAt] = useState('16:12')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
+  const catalog = useModelCatalog()
   const data = getMockOverview(filter, updatedAt)
   const [hiddenApps, setHiddenApps] = useState<string[]>([])
 
@@ -98,10 +100,10 @@ export function OverviewPage() {
 
       <div className="mt-6 grid grid-cols-[2fr_1fr] gap-5">
         <CostChart series={data.costSeries} total={data.costTotal} />
-        <ModelDistribution models={data.models} />
+        <ModelDistribution models={data.models} catalog={catalog} />
       </div>
 
-      <RequestTable requests={data.requests} filter={filter} />
+      <RequestTable requests={data.requests} filter={filter} catalog={catalog} />
     </PageShell>
   )
 }

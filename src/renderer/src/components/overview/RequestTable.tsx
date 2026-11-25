@@ -1,3 +1,4 @@
+import { displayModelName, type ModelCatalog } from '@shared/api'
 import type { AppFilter, RequestRecord } from '../../types'
 import { formatCredits, formatInt } from '../../lib/format'
 import { Button } from '../ui/Button'
@@ -6,6 +7,7 @@ import { Card } from '../ui/Card'
 interface RequestTableProps {
   requests: RequestRecord[]
   filter: AppFilter
+  catalog?: ModelCatalog | null
 }
 
 const FILTER_LABEL: Record<AppFilter, string> = {
@@ -18,7 +20,7 @@ const FILTER_LABEL: Record<AppFilter, string> = {
 const HEAD_CELL = 'py-2.5 text-[11.5px] font-normal text-muted-2'
 
 /** 最近请求明细：概览页底部通栏表格 */
-export function RequestTable({ requests, filter }: RequestTableProps) {
+export function RequestTable({ requests, filter, catalog }: RequestTableProps) {
   return (
     <Card className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -48,7 +50,9 @@ export function RequestTable({ requests, filter }: RequestTableProps) {
           {requests.map((request) => (
             <tr key={request.id} className="border-b border-line-soft last:border-0">
               <td className="py-2.5 pl-5 text-muted tabular">{request.time}</td>
-              <td className="max-w-[240px] truncate py-2.5 pr-4 text-ink-2">{request.model}</td>
+              <td className="max-w-[240px] truncate py-2.5 pr-4 text-ink-2" title={request.model}>
+                {displayModelName(request.model, catalog)}
+              </td>
               <td className="py-2.5 text-right text-muted tabular">{formatInt(request.input)}</td>
               <td className="py-2.5 text-right text-muted tabular">{formatInt(request.output)}</td>
               <td className="py-2.5 text-right text-muted tabular">
