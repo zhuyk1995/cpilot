@@ -8,6 +8,7 @@ import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { DefinitionList } from '../components/ui/DefinitionList'
+import { ProgressBar } from '../components/ui/ProgressBar'
 import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
 import { appAccess, appOptions, apps, installTasks } from '../data/mock'
@@ -94,6 +95,7 @@ export function AppDetailPage() {
   const navigate = useNavigate()
   const { apps: localApps, loading, redetect } = useLocalDetect()
   const [optionState, setOptionState] = useState<Record<string, boolean>>({})
+  const [paused, setPaused] = useState(false)
   const app = apps.find((item) => item.id === id)
 
   if (!app) return <Navigate to="/overview" replace />
@@ -236,7 +238,31 @@ export function AppDetailPage() {
             />
           )
         })}
+
+        {install?.subTask && (
+          <StatusRow
+            done={false}
+            title={install.subTask.label}
+            right={`${install.subTask.percent}%`}
+            desc={install.subTask.note}
+          >
+            <div className="mt-2.5 space-y-1.5">
+              <ProgressBar percent={install.subTask.percent} />
+              <div className="text-[11.5px] text-muted-2">
+                {paused ? '已暂停，点上方「继续安装」恢复下载' : install.subTask.detail}
+              </div>
+            </div>
+          </StatusRow>
+        )}
       </Card>
+
+      {installing && (
+        <div className="mt-3">
+          <Button variant="outline" size="sm" onClick={() => setPaused((prev) => !prev)}>
+            {paused ? '继续安装' : '暂停安装'}
+          </Button>
+        </div>
+      )}
 
       <p className="mt-3 max-w-[620px] text-[12px] leading-relaxed text-muted-2">
         {installed
