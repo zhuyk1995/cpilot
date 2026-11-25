@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { LocalAppState, LocalReport } from '../../shared/local'
+import { readDesktopVersion } from './exe-version'
 import { TARGETS, type LocalTarget } from './targets'
 
 const isWin = process.platform === 'win32'
@@ -121,9 +122,13 @@ async function detectTarget(target: LocalTarget): Promise<LocalAppState> {
 
   if (binaryPath) {
     try {
-      version = await readVersion(binaryPath, target.versionArgs, target.versionPattern)
-      if (target.versionArgs.length > 0 && !version) {
-        error = 'version unavailable'
+      if (target.versionArgs.length > 0) {
+        // CLI 目标：跑 --version
+        version = await readVersion(binaryPath, target.versionArgs, target.versionPattern)
+        if (!version) error = 'version unavailable'
+      } else {
+        // 桌面端：读 exe / .app 元数据；读不到是常态，不记为故障
+        version = await readDesktopVersion(binaryPath)
       }
     } catch (e) {
       error = e instanceof Error ? e.message : 'version probe failed'

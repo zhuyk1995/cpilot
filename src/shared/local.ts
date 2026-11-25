@@ -86,3 +86,10 @@ export interface PrefsSnapshot {
   options: Record<string, Record<string, boolean>>
   disabled: string[]
 }
+
+/** 本地密钥保管状态：只暴露后 4 位，永不回传完整密钥 */
+export interface VaultStatus {
+  configured: boolean
+  hint?: string
+  updatedAt?: string
+}

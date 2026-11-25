@@ -9,7 +9,8 @@ import type {
   BackupSummary,
   LocalTargetId,
   PrefsSnapshot,
-  RevertOutcome
+  RevertOutcome,
+  VaultStatus
 } from '../shared/local'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import { ApiError } from './api/client'
@@ -25,6 +26,7 @@ import { detectLocal } from './local/detect'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
 import { readPrefs, setDisabled, setOption } from './local/prefs'
+import { clearApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
 
@@ -398,6 +400,27 @@ async function registerIpc(): Promise<void> {
         void shell.openExternal(authUrl)
       })
     })
+  })
+
+  ipcMain.handle('vault:status', async (): Promise<VaultStatus> =>
+    vaultStatus(userDataDir, secretCipher)
+  )
+
+  ipcMain.handle('vault:set', async (_event, key: string) => {
+    try {
+      const status = await writeApiKey(userDataDir, secretCipher, key)
+      log('ipc', 'vault:set', 'ok', `hint=${status.hint ?? ''}`)
+      return { ok: true, status }
+    } catch (error) {
+      log('ipc', 'vault:set', 'failed')
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
+  ipcMain.handle('vault:clear', async () => {
+    await clearApiKey(userDataDir)
+    log('ipc', 'vault:clear')
+    return { ok: true }
   })
 
   ipcMain.handle('local:device', async () => {

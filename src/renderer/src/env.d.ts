@@ -6,7 +6,8 @@ import type {
   LocalReport,
   LocalTargetId,
   PrefsSnapshot,
-  RevertOutcome
+  RevertOutcome,
+  VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
 
@@ -55,8 +56,15 @@ export interface CpilotAuthApi {
   logout: () => Promise<{ ok: boolean }>
 }
 
+export interface CpilotVaultApi {
+  status: () => Promise<VaultStatus>
+  set: (key: string) => Promise<{ ok: boolean; status?: VaultStatus; message?: string }>
+  clear: () => Promise<{ ok: boolean }>
+}
+
 export interface CpilotApi {
   platform: string
+  vault: CpilotVaultApi
   api: CpilotApiGroup
   auth: CpilotAuthApi
   win: CpilotWindowApi

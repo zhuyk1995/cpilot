@@ -8,7 +8,8 @@ import type {
   LocalReport,
   LocalTargetId,
   PrefsSnapshot,
-  RevertOutcome
+  RevertOutcome,
+  VaultStatus
 } from '../shared/local'
 
 const api = {
@@ -43,6 +44,12 @@ const api = {
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
     logout: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:logout')
+  },
+  vault: {
+    status: (): Promise<VaultStatus> => ipcRenderer.invoke('vault:status'),
+    set: (key: string): Promise<{ ok: boolean; status?: VaultStatus; message?: string }> =>
+      ipcRenderer.invoke('vault:set', key),
+    clear: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('vault:clear')
   },
   prefs: {
     read: (): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:read'),

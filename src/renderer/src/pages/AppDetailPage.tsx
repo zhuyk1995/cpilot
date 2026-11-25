@@ -101,7 +101,18 @@ export function AppDetailPage() {
   const [backup, setBackup] = useState<{ backupId: string; createdAt: string } | null>(null)
   const [actionMessage, setActionMessage] = useState<string | null>(null)
   const [disabled, setDisabled] = useState(false)
+  const [vaultHint, setVaultHint] = useState<string | null>(null)
   const app = apps.find((item) => item.id === id)
+
+  // 本地保管的密钥指纹（vault 只回传后 4 位）
+  useEffect(() => {
+    const api = window.cpilot?.vault
+    if (!api) return
+    void api
+      .status()
+      .then((status) => setVaultHint(status.configured ? (status.hint ?? null) : null))
+      .catch(() => setVaultHint(null))
+  }, [])
 
   // 读取界面偏好：可选项开关与停用状态
   useEffect(() => {
@@ -281,7 +292,13 @@ export function AppDetailPage() {
             <DefinitionList
               className="mt-2.5 max-w-[420px]"
               items={[
-                { label: '密钥', value: `主 Key · 后四位 ${access.keyTail}`, mono: true },
+                {
+                  label: '密钥',
+                  value: vaultHint
+                    ? `本地已保存 · 后四位 ${vaultHint}`
+                    : `主 Key · 后四位 ${access.keyTail}`,
+                  mono: true
+                },
                 { label: '计费', value: '按积分计费（1 积分 = ¥1）' },
                 { label: '默认模型', value: access.model }
               ]}
