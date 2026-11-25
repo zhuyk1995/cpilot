@@ -19,7 +19,7 @@ stages:
         name: win_package
         displayName: Windows 构建并打包
         # 主机组标识：需与「主机管理」里的标识一致，且类型为「自主导入」才能接入 Windows 主机
-        hostGroupID: win-builder
+        hostGroupID: win-builder2
         script: |
           @echo off
 
