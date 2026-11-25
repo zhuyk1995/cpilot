@@ -2,6 +2,7 @@
   "name": "cpilot",
   "version": "0.1.0",
   "description": "CPilot desktop client - static UI replica",
+  "author": "CPilot Team",
   "main": "./out/main/index.js",
   "private": true,
   "scripts": {
@@ -10,7 +11,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "gen:icon": "node scripts/gen-icon.mjs",
     "dist:win": "npm run build && electron-builder --win",
-    "dist:mac": "npm run build && electron-builder --mac"
+    "dist:mac": "npm run build && electron-builder --mac",
+    "ci:version": "node scripts/ci-version.mjs",
+    "dist:win:ci": "electron-builder --win --publish never",
+    "dist:mac:ci": "electron-builder --mac --publish never"
   },
   "dependencies": {
     "lucide-react": "^1.79.0",
