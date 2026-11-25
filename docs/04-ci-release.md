@@ -1,34 +1,22 @@
 # CI 与出包方案（Gitee Go）
 
-> 现状：**合并 main 自动做编译校验 + 本地一键出 Windows 安装包**。
-> 主机自动出包（自建 Windows/Mac 主机）的配置已写好但注释保留，等主机侧稳定后再启用。
+> 现状：**合并 main 自动做编译校验并把产物推到制品库** + **本地一键出 Windows 安装包**。
+> 主机自动出包（自建 Windows/Mac 主机）的配置已写好但注释保留，等主机侧注册恢复再启用。
 
-## 0. 为什么用这个组合
+## 0. 分工
 
-Gitee 的托管构建节点是 Linux，出不了 NSIS 安装器和 dmg；而自建主机组这条路在 2026-11-25 反复卡在平台侧：
+| 环节 | 谁来做 | 触发方式 | 产物 |
+| --- | --- | --- | --- |
+| 类型检查 + 编译 | Gitee 托管 Linux 节点 | 合并 main 自动 | `out/` → 制品库 `cpilot-out` |
+| Windows 安装包 | 本地双击 `scripts\package-win.bat` | 手动 | `release\CPilot-Setup-*.exe` |
+| macOS 安装包 | 暂无 Mac | — | — |
 
-```
-failed to register agent: status 400
-{"msg":"Agent has been deleted or duplicated, please wait","data":"REJECT"}
-```
+为什么这么切：Gitee 托管节点是 Linux，出不了 NSIS 安装器和 dmg；而自建主机组的 agent 注册被平台按网卡 MAC 去重挡住（详见第 4 节）。所以把「能自动的」和「必须本地/特定平台的」拆开，各走最可靠的路径。
 
-平台按网卡 MAC 去重，同一台机器重复注册后旧记录残留，导致 agent 再也注册不上，流水线报 `agents not available`。
+## 1. 流水线（自动，编译校验 + 制品库）
 
-所以拆成两段，各用最可靠的方式：
-
-| 环节 | 做法 | 可靠性 |
-| --- | --- | --- |
-| 代码能不能编过 | Gitee 托管 Linux 节点跑 `npm run build`（含 typecheck） | 高，官方托管，无主机依赖 |
-| Windows 安装包 | 本地双击 `scripts\package-win.bat` | 高，已验证可出包 |
-| macOS 安装包 | 暂无 Mac，暂缓 | — |
-
-## 1. 流水线（自动，编译校验）
-
-文件：`.workflow/cpilot-ci.yml`，绑定的流水线是 `CPilot 编译校验`。
-
+文件：`.workflow/cpilot-ci.yml`，流水线名 `CPilot 编译校验`。
 触发：push 到 `main`（PR 合入 main 会产生一次 push）。
-
-流程：
 
 ```yaml
 stages:
@@ -37,33 +25,90 @@ stages:
     displayName: 编译校验
     steps:
       - step: build@nodejs
-        nodeVersion: 22
+        name: node_build
+        nodeVersion: 20          # 实际不生效，见坑 ①
         commands:
           - set -e
-          - npm ci
+          - curl -fsSL https://npmmirror.com/mirrors/node/v22.14.0/node-v22.14.0-linux-x64.tar.gz -o /tmp/node.tar.gz
+          - mkdir -p /opt/node && tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1
+          - export PATH=/opt/node/bin:$PATH
+          - npm config set registry https://registry.npmmirror.com
+          - export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
+          - export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
+          - npm ci --no-audit --no-fund
           - npm run build
-        caches: [~/.npm]
+        caches:
+          - ~/.npm
         artifacts:
           - name: BUILD_ARTIFACT
-            path: [./out]
+            path:
+              - ./out
+
+      - step: publish@general_artifacts
+        name: publish_artifacts
+        dependArtifact: BUILD_ARTIFACT   # 必须是上游 artifacts 的 name
+        artifactRepository: default      # 系统默认制品库
+        artifactName: cpilot-out
+        dependsOn: node_build
 ```
 
-`npm run build` = `tsc --noEmit`（node + web 两套 tsconfig）+ `electron-vite build`，所以**类型错误和打包失败都会拦住**，这是合并前的质量门。
+`npm run build` = `tsc --noEmit`（node + web 两套 tsconfig）+ `electron-vite build`，所以**类型错误和打包失败都会拦住合并**，这是流水线的核心价值。
 
-产物：构建详情 → 构建产物页签可下载 `out/`。
+实测：首次约 2 分钟（含下载 electron），缓存命中后 **38 秒**。
+
+### 坑 ①　托管镜像里没有 Node
+
+日志：
+
+```
+ptk: ensure Node.js 22: package is not present in supernode catalog: standard/node/22
+node: command not found
+```
+
+探测发现 `/mnt/pipeline-tools/standard/` 下只有 `pnpm/10`、`yarn/1.22.22`，**没有 `node` 目录**。所以 `nodeVersion` 填 20 还是 22 都没用——`ptk ensure` 装不上。
+
+解法：自己下载 Node 官方二进制解压到 `/opt/node` 并 `export PATH`。注意 `export` 必须写在**独立的一行命令**里，因为它和后续命令跑在同一个 shell 脚本中，这样才对后面的命令生效。
+
+### 坑 ②　`npm config set` 不能写自定义 key
+
+日志：
+
+```
+npm error `electron_mirror` is not a valid npm option
+```
+
+npm 10 会对未知配置项直接报错退出（写在 `.npmrc` 里没问题，只是 CLI 命令不行）。electron 的镜像必须用环境变量：
+
+```bash
+export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
+export ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
+```
+
+### 坑 ③　`artifacts` 和「制品库」是两回事
+
+| | 暂存构建物 `artifacts` | 制品库 |
+| --- | --- | --- |
+| 产生方式 | 步骤里声明 `artifacts:` | 额外一个 `publish@general_artifacts` 步骤 |
+| 存在哪 | 本次构建上下文，打包成 zip | 独立仓库 |
+| 保留 | 约 7 天自动清理 | 长期保存、有版本 |
+| 用途 | 同流水线下游步骤引用 | 随时手动下载 |
+
+只写 `artifacts` 时，`产出暂存` 那步会打绿勾，但「制品库」页面里什么都看不到——这是两个不同的地方。
+
+另外注意：`out/` 是**编译产物**（JS/HTML），不是安装包。安装包需要 electron-builder 在 Windows 上打，CI 里产不出来。
 
 ## 2. Windows 安装包（本地，一键）
 
-双击 `scripts\package-win.bat`（或命令行 `npm run dist:win`），它会：
+双击 `scripts\package-win.bat`：
 
 ```
 [1/4] npm ci
-[2/4] npm run ci:version     # 版本号 -> 0.1.0-dev.<提交时间>.<短哈希>
+[2/4] npm run ci:version     # 0.1.0-dev.<提交时间>.<短哈希>
 [3/4] npm run build
 [4/4] npm run dist:win:ci    # electron-builder --win --publish never
 ```
 
-完成后自动打开 `release\`，产物形如：
+完成后自动打开 `release\`：
 
 ```
 CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe
@@ -73,30 +118,21 @@ CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe
 
 ## 3. macOS 安装包
 
-必须有 Mac。三条路：
+必须有 Mac。三条路：借一台 Mac 跑 `npm run dist:mac`、租云 Mac、或等能访问 GitHub 用 `macos-latest`。
 
-| 方案 | 说明 |
-| --- | --- |
-| 借一台 Mac | 最省钱，装好环境跑 `npm run dist:mac` 即可 |
-| 租云 Mac | 腾讯云/阿里云 macOS 实例，按量计费 |
-| 等能访问 GitHub | `macos-latest` 托管 runner 免费出 dmg |
-
-dmg 未签名时，首次打开需右键「打开」→「仍要打开」，或 `sudo xattr -cr /Applications/CPilot.app`。
+dmg 未签名时首次打开需右键「打开」→「仍要打开」，或 `sudo xattr -cr /Applications/CPilot.app`。
 
 ## 4. 想恢复「合并即出安装包」时
 
-`.workflow/cpilot-ci.yml` 底部已备好完整配置（Windows + macOS 两个 `shell@agent` 阶段），只要：
+`.workflow/cpilot-ci.yml` 底部已备好 Windows + macOS 两个 `shell@agent` 阶段，启用条件：
 
-1. 主机管理里 agent 能稳定在线（见下面的坑）
+1. 主机组里的 agent 能稳定在线
 2. 去掉对应行行首的 `#`
-3. 确认 `hostGroupID` 与主机组标识一致
+3. `hostGroupID` 与主机组标识一致（当前写的是 `win-builder2`）
 
-### 主机侧的三个坑（都是踩过的）
+### 主机侧的四个坑
 
-**① 一台机器只点一次「添加主机」**
-每点一次生成一个 token，重复注册会撞 MAC 去重，之后长期 `REJECT`。撞上了只能等平台释放（十几分钟起），或让平台侧清理残留记录。
-
-**② YAML 的 stages 层级**
+**① YAML 的 stages 层级**
 
 ```yaml
 stages:
@@ -105,14 +141,33 @@ stages:
     steps:           # 与 stage 同列
 ```
 
-写成 `- stage:` 再缩进 `name`/`steps`，平台会报「stages[0].steps 配置缺失」。
+写成 `- stage:` 再往下缩进 `name`/`steps`，平台会报：
 
-**③ 主机组类型决定能加什么机器**
+```
+[配置结构错误] 位置: stages[0].steps - stages[0] 的 steps 配置缺失或格式错误
+```
+
+**② 主机组类型决定能加什么机器**
 
 | 类型 | 能加的主机 |
 | --- | --- |
-| 局域网导入 | 只有 Linux |
-| 自主导入 | Linux / Windows / macOS |
+| 局域网导入 | 只有 Linux（添加按钮显示「+ 添加 Linux 主机」） |
+| 自主导入 | Linux / Windows / macOS（命令逐台添加） |
+
+**③ 一台机器只点一次「添加主机」**
+
+平台按网卡 MAC 去重。重复点会生成多个 token，之后注册一律被拒：
+
+```
+failed to register agent: status 400
+{"msg":"Agent has been deleted or duplicated, please wait","data":"REJECT"}
+```
+
+撞上之后只能等平台释放（十几分钟起），期间流水线报 `agents not available`。改主机组名、删组重建都会让已注册的 uuid 失效，需要重新领一条安装命令。
+
+**④ agent 不能随手启动**
+
+agent 必须是独立常驻进程。用脚本或会话临时拉起，父进程退出时会被一起回收。桌面已有 `启动GiteeAgent.bat`（含开机启动目录副本），双击运行、窗口最小化常驻。
 
 ## 5. 版本号规则
 
@@ -123,7 +178,8 @@ stages:
 
 `scripts/ci-version.mjs` 只读 git 元数据，不依赖构建时间，所以同一提交重复构建版本号不变，多机构建结果也一致。正式发版时把 `package.json` 改成 `0.1.1` 并打 `v0.1.1` tag。
 
-## 6. 已废弃 / 已清理
+## 6. 已清理
 
 - `Jenkinsfile`：最早按 CODING 写的，平台不对，已删除
-- `.workflow/流水线-2026*.yml`：平台新建流水线时自动生成的副本，内容重复且容易改错文件，已删除，只保留 `cpilot-ci.yml`
+- `.workflow/流水线-2026*.yml`：平台新建流水线时自动生成的副本，内容重复、极易改错文件，已删除，只保留 `cpilot-ci.yml`
+- `C:\Users\84585\gitee-go-runner`（无扩展名）：误下的 Linux arm64 版 agent，与 `.exe` 不是一回事，可删
