@@ -37,11 +37,23 @@ stages:
         # 复用 npm 缓存，二次构建明显更快
         caches:
           - ~/.npm
-        # 暂存编译产物，构建产物页签可下载
+        # 暂存构建物：同一条流水线的下游步骤通过 BUILD_ARTIFACT 引用，约 7 天后自动清理
         artifacts:
           - name: BUILD_ARTIFACT
             path:
               - ./out
+
+      # 把暂存物上传到制品库，长期保存、随时下载
+      - step: publish@general_artifacts
+        name: publish_artifacts
+        displayName: 上传制品到制品库
+        # 上游暂存物名称，必须是 artifacts 里声明的 name
+        dependArtifact: BUILD_ARTIFACT
+        # 制品库标识，default 为系统默认创建
+        artifactRepository: default
+        # 制品名称，制品库里按这个名称归档，每次构建产生一个新版本
+        artifactName: cpilot-out
+        dependsOn: node_build
 
 # ================================================================
 # 以下为「自建主机出安装包」的完整配置，暂时注释。
