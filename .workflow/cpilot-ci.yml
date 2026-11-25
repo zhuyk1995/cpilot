@@ -18,8 +18,8 @@ stages:
       - step: build@nodejs
         name: node_build
         displayName: Node 编译（Gitee 托管节点）
-        # 平台提供的 Node 版本下拉里有哪个就填哪个，最低要求 20
-        nodeVersion: 22
+        # 只能用托管节点目录里存在的版本（standard/node/<版本>）；22 不存在，先取 20
+        nodeVersion: 20
         commands:
           - set -e
           - node -v && npm -v
