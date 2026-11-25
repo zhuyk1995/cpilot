@@ -34,6 +34,13 @@ const api = {
     /** 模型价目表（匿名接口，不需要登录） */
     models: (): Promise<ModelCatalogResult> => ipcRenderer.invoke('api:models')
   },
+  auth: {
+    status: (): Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }> =>
+      ipcRenderer.invoke('auth:status'),
+    start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
+      ipcRenderer.invoke('auth:start'),
+    logout: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:logout')
+  },
   prefs: {
     read: (): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:read'),
     setOption: (payload: {

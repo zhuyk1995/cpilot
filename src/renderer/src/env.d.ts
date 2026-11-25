@@ -48,9 +48,16 @@ export interface CpilotApiGroup {
   models: () => Promise<ModelCatalogResult>
 }
 
+export interface CpilotAuthApi {
+  status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
+  start: () => Promise<{ ok: boolean; code?: string; message?: string }>
+  logout: () => Promise<{ ok: boolean }>
+}
+
 export interface CpilotApi {
   platform: string
   api: CpilotApiGroup
+  auth: CpilotAuthApi
   win: CpilotWindowApi
   local: CpilotLocalApi
   app: CpilotAppApi

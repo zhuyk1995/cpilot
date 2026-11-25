@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff } from 'lucide-react'
 import { ArchDiagram } from '../components/login/ArchDiagram'
 import { TitleBar } from '../components/layout/TitleBar'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { Input } from '../components/ui/Input'
 import { Toast } from '../components/ui/Toast'
 import { BRAND } from '../brand'
-import { account } from '../data/mock'
 
 interface LoginLocationState {
   toast?: string
@@ -19,9 +16,8 @@ export function LoginPage() {
   const location = useLocation()
   const toastMessage = (location.state as LoginLocationState | null)?.toast
 
-  const [email, setEmail] = useState(account.email)
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const [toastVisible, setToastVisible] = useState(Boolean(toastMessage))
 
   useEffect(() => {
@@ -30,10 +26,25 @@ export function LoginPage() {
     return () => window.clearTimeout(timer)
   }, [toastVisible])
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    console.log('[renderer] login submitted', { email })
-    navigate('/overview')
+  const handleLogin = async (): Promise<void> => {
+    const api = window.cpilot?.auth
+    if (!api) {
+      // 浏览器预览环境没有主进程桥接，直接进主界面
+      navigate('/overview')
+      return
+    }
+
+    setPending(true)
+    try {
+      const result = await api.start()
+      setNotice(
+        result.ok ? '已在浏览器打开登录页，完成授权后会自动返回。' : (result.message ?? '登录暂不可用')
+      )
+    } catch (error) {
+      setNotice(`登录失败：${String(error)}`)
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -72,50 +83,24 @@ export function LoginPage() {
               请使用 {BRAND.platformDomain} 的注册邮箱和密码登录。
             </p>
 
-            <form className="mt-8" onSubmit={handleSubmit}>
-              <div>
-                <label htmlFor="email" className="text-[13px] font-semibold text-ink-2">
-                  邮箱
-                </label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="username"
-                  autoFocus
-                  className="mt-2"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </div>
+            <Button
+              type="button"
+              className="mt-8 w-full font-semibold"
+              onClick={handleLogin}
+              disabled={pending}
+            >
+              {pending ? '正在唤起浏览器…' : '在浏览器中登录'}
+            </Button>
 
-              <div className="mt-5">
-                <label htmlFor="password" className="text-[13px] font-semibold text-ink-2">
-                  密码
-                </label>
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  className="mt-2"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  rightSlot={
-                    <button
-                      type="button"
-                      aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                      onClick={() => setShowPassword((value) => !value)}
-                      className="grid h-8 w-8 place-items-center rounded-full text-muted-2 transition-colors hover:text-ink-2"
-                    >
-                      {showPassword ? <EyeOff size={16} strokeWidth={1.7} /> : <Eye size={16} strokeWidth={1.7} />}
-                    </button>
-                  }
-                />
-              </div>
+            {notice && (
+              <p className="mt-4 rounded-[10px] bg-[#FBF1EC] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A4A22]">
+                {notice}
+              </p>
+            )}
 
-              <Button type="submit" className="mt-7 w-full font-semibold">
-                登录
-              </Button>
-            </form>
+            <p className="mt-4 text-[12px] leading-relaxed text-muted-2">
+              登录由平台账号中心（{BRAND.platformDomain}）完成，本应用不接触您的密码。不登录也可以在本机完成应用接入，只是看不到余额与用量。
+            </p>
 
             <div className="mt-6 space-y-1.5 text-center text-[12px] text-muted">
               <div>

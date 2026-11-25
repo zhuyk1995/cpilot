@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
@@ -11,6 +11,8 @@ import type {
 } from '../shared/local'
 import type { ModelCatalogResult } from '../shared/api'
 import { ApiError } from './api/client'
+import { isExpiringSoon } from './api/auth'
+import { clearAuth, readAuth, type SecretCipher } from './auth/store'
 import { createModelCatalogClient } from './api/models'
 import { applyTargets } from './local/apply'
 import { getOrCreateDeviceId } from './local/device'
@@ -31,6 +33,20 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 let userDataDir = ''
+
+/** 令牌加密：有系统密钥库就用 safeStorage，否则退化为 base64（仅开发环境可能命中） */
+const secretCipher: SecretCipher = {
+  encrypt: (plain) =>
+    safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(plain).toString('base64')
+      : Buffer.from(plain, 'utf8').toString('base64'),
+  decrypt: (value) => {
+    const buffer = Buffer.from(value, 'base64')
+    return safeStorage.isEncryptionAvailable()
+      ? safeStorage.decryptString(buffer)
+      : buffer.toString('utf8')
+  }
+}
 
 function trayIcon(): Electron.NativeImage {
   const candidates = [
@@ -199,6 +215,32 @@ async function registerIpc(): Promise<void> {
   ipcMain.on('app:quit', () => {
     quitting = true
     app.quit()
+  })
+
+  ipcMain.handle('auth:status', async () => {
+    const auth = await readAuth(userDataDir, secretCipher)
+    return {
+      loggedIn: Boolean(auth),
+      expiresAt: auth?.expiresAt ?? null,
+      needsRefresh: auth ? isExpiringSoon(auth) : false
+    }
+  })
+
+  ipcMain.handle('auth:logout', async () => {
+    await clearAuth(userDataDir)
+    log('ipc', 'auth:logout')
+    return { ok: true }
+  })
+
+  ipcMain.handle('auth:start', async () => {
+    // 回调白名单未开通前不发起授权，避免用户跳到 Keycloak 报错页
+    log('ipc', 'auth:start', 'blocked: redirect_uri not whitelisted')
+    return {
+      ok: false,
+      code: 'login_not_configured',
+      message:
+        '桌面端登录待平台开通回调地址：需要把 http://127.0.0.1:<端口>/callback 加入 redirect_uri 白名单。'
+    }
   })
 
   ipcMain.handle('local:device', async () => {

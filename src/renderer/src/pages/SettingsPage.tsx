@@ -83,10 +83,11 @@ export function SettingsPage() {
     navigate('/login', { state: { toast: '已退出。' } })
   }
 
-  const handleLogout = () => {
-    console.log('[renderer] logout')
+  const handleLogout = (): void => {
+    const auth = window.cpilot?.auth
+    void auth?.logout().catch(() => undefined)
     navigate('/login', {
-      state: { toast: '已退出登录，各应用中的接入配置已移除，专用密钥已删除。' }
+      state: { toast: '已退出登录。各应用中的接入配置需要手动恢复，专用密钥请到平台官网撤销。' }
     })
   }
 
