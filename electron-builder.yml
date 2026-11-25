@@ -14,6 +14,7 @@ win:
       arch:
         - x64
   icon: build/icon.png
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 
 nsis:
   oneClick: false
@@ -32,3 +33,8 @@ mac:
   category: public.app-category.developer-tools
   icon: build/icon.png
   artifactName: ${productName}-${version}-${arch}.${ext}
+  # 暂不签名/公证：首次打开需右键 →「打开」，或在终端执行
+  # sudo xattr -cr /Applications/CPilot.app
+  identity: null
+  notarize: false
+  hardenedRuntime: false
