@@ -22,6 +22,10 @@ export interface LocalTarget {
   versionPattern: RegExp
   /** 主配置文件候选，按顺序取第一个存在的 */
   configFiles: string[]
+  /** 配置文件格式：json 走 env 对象，toml 走段内键值 */
+  configFormat: 'json' | 'toml'
+  /** TOML 目标段名（仅 configFormat = toml 时使用） */
+  configSection?: string
   /** 受管环境变量键：仅用于判断"是否已接入"，不做写入 */
   managedKeys: string[]
 }
@@ -43,6 +47,7 @@ export const TARGETS: LocalTarget[] = [
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
     configFiles: [],
+    configFormat: 'json',
     managedKeys: []
   },
   {
@@ -61,6 +66,7 @@ export const TARGETS: LocalTarget[] = [
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
     configFiles: [],
+    configFormat: 'json',
     managedKeys: []
   },
   {
@@ -77,6 +83,7 @@ export const TARGETS: LocalTarget[] = [
     versionArgs: ['--version'],
     versionPattern: /(\d+\.\d+\.\d+)/,
     configFiles: [join(home, '.claude', 'settings.json'), join(home, '.claude', 'settings.local.json')],
+    configFormat: 'json',
     managedKeys: ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN']
   }
 ]

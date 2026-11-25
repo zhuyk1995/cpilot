@@ -219,6 +219,34 @@ export function readManagedToml(
   return result
 }
 
+/** 取出除指定段之外的所有段文本块，用于校验「其他段未被改动」 */
+export function sectionsExcept(content: string, exclude: string): string[] {
+  const doc = parseDocument(content)
+  const blocks: string[] = []
+  let current: string[] | undefined
+  let currentName: string | undefined
+
+  const flush = (): void => {
+    if (!current || currentName === exclude) return
+    const block = current.join('\n').trimEnd()
+    if (block.trim() !== '') blocks.push(block)
+  }
+
+  for (const line of doc.lines) {
+    const match = SECTION_HEADER.exec(line)
+    if (match) {
+      flush()
+      current = [line]
+      currentName = match[1].trim()
+      continue
+    }
+    if (current) current.push(line)
+  }
+  flush()
+
+  return blocks
+}
+
 /** 校验「目标段之外逐字节未变」 */
 export function sameOutsideSection(
   before: string,
