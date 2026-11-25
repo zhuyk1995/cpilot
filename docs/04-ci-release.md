@@ -8,9 +8,32 @@
 | 平台 | 状态 | 说明 |
 | --- | --- | --- |
 | Windows | **可跑通**，待接主机 | 用开发机即可，走「自主导入」主机组 |
-| macOS | **缺硬件，暂缓** | 没有 Mac 打不出 dmg；`build_mac` 阶段已设为手动触发，不影响 main 出 Windows 包 |
+| macOS | **缺硬件，暂缓** | 没有 Mac 打不出 dmg；`build_mac` 阶段已整段注释，不影响 main 出 Windows 包 |
 
-拿到 Mac（或云 Mac）后，把 `.workflow/cpilot-ci.yml` 里 `build_mac` 的 `trigger: manual` 改回 `auto` 就恢复「合并即出双端包」。
+拿到 Mac（或云 Mac）后，把 `.workflow/cpilot-ci.yml` 底部注释掉的 `build_mac` 阶段取消注释即可恢复双端出包。
+
+## 0.1 YAML 结构必须是这个形状
+
+Gitee Go 的 `stages` 元素里，`stage` 只是个空键，`name` / `steps` 要**和它同列**：
+
+```yaml
+stages:
+  - stage: ''        # 空值占位
+    name: build_win  # 与 stage 同列
+    steps:           # 与 stage 同列
+      - step: shell@agent
+        name: win_package
+        hostGroupID: win-builder
+        script: |
+          ...
+```
+
+写成 `- stage:` 再往下缩进 `name`/`steps`，平台会报：
+
+```
+[配置结构错误] 位置: stages[0].steps - stages[0] 的 steps 配置缺失或格式错误
+```
+
 
 ## 1. 两条硬约束
 
