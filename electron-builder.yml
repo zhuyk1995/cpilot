@@ -8,6 +8,11 @@ files:
   - package.json
 asar: true
 
+# 托盘图标在运行时从 resourcesPath 读取，build/ 默认不进包
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+
 win:
   target:
     - target: nsis

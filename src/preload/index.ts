@@ -1,11 +1,39 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { LocalReport } from '../shared/local'
+import type {
+  ApplyOutcome,
+  AppSettings,
+  BackupSummary,
+  DeviceInfo,
+  LocalReport,
+  LocalTargetId,
+  RevertOutcome
+} from '../shared/local'
 
 const api = {
   platform: process.platform,
   local: {
     /** 只读探测本机安装情况，返回结构化报告 */
-    detect: (): Promise<LocalReport> => ipcRenderer.invoke('local:detect')
+    detect: (): Promise<LocalReport> => ipcRenderer.invoke('local:detect'),
+    /** 设备编号；首次调用会在主进程生成并持久化 */
+    device: (): Promise<DeviceInfo> => ipcRenderer.invoke('local:device'),
+    /** 备份列表，用于判断「恢复」是否可用 */
+    backups: (): Promise<BackupSummary[]> => ipcRenderer.invoke('local:backups'),
+    /** 接入：备份 → 写盘 → 回读校验，失败自动回滚 */
+    apply: (payload: {
+      targetIds: LocalTargetId[]
+      baseUrl: string
+      token: string
+    }): Promise<ApplyOutcome> => ipcRenderer.invoke('local:apply', payload),
+    /** 按备份撤销 */
+    revert: (backupId: string): Promise<RevertOutcome> =>
+      ipcRenderer.invoke('local:revert', backupId)
+  },
+  app: {
+    settings: (): Promise<AppSettings> => ipcRenderer.invoke('app:settings'),
+    setAutoStart: (enabled: boolean): Promise<boolean> =>
+      ipcRenderer.invoke('app:autostart:set', enabled),
+    openLogs: (): Promise<{ ok: boolean; message?: string }> => ipcRenderer.invoke('app:open-logs'),
+    quit: (): void => ipcRenderer.send('app:quit')
   },
   win: {
     minimize: (): void => ipcRenderer.send('win:minimize'),

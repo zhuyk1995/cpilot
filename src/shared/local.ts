@@ -37,3 +37,46 @@ export interface LocalReport {
 export function isReady(state: LocalAppState | undefined): boolean {
   return Boolean(state?.installed && state.configExists && state.connected)
 }
+
+/** 设备编号（隐私条款中的「设备编号」即 id） */
+export interface DeviceInfo {
+  id: string
+  short: string
+  createdAt: string
+}
+
+/** 应用级设置：渲染进程只需读到这里列出的字段 */
+export interface AppSettings {
+  version: string
+  platform: string
+  /** 开机自启（仅托盘，不打开主窗口） */
+  autoStart: boolean
+  /** 日志目录绝对路径，用于「打开日志文件夹」 */
+  logDir: string
+  device: DeviceInfo
+}
+
+/** 备份摘要：详情页据此判断「恢复」是否可用 */
+export interface BackupSummary {
+  backupId: string
+  targetId: LocalTargetId
+  createdAt: string
+  sourcePath: string
+}
+
+/** 接入结果（跨进程传输用的精简结构，不回传完整 diff 文本） */
+export interface ApplyOutcome {
+  ok: boolean
+  backupId?: string
+  /** 失败时的用户可读原因 */
+  message?: string
+  changes: Array<{ targetId: LocalTargetId; path: string; changedLines: number }>
+}
+
+/** 撤销结果 */
+export interface RevertOutcome {
+  ok: boolean
+  restoredPath?: string
+  alreadyRestored?: boolean
+  message?: string
+}

@@ -1,12 +1,41 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import type {
+  ApplyOutcome,
+  AppSettings,
+  BackupSummary,
+  LocalTargetId,
+  RevertOutcome
+} from '../shared/local'
+import { applyTargets } from './local/apply'
+import { getOrCreateDeviceId } from './local/device'
 import { detectLocal } from './local/detect'
+import { readManifest } from './local/manifest'
+import { layoutFor } from './local/paths'
+import { revertBackup } from './local/revert'
+import { getLogDirectory, initLogger, log } from './logger'
 
 const isMac = process.platform === 'darwin'
-let mainWindow: BrowserWindow | null = null
+/** 开机自启时带此参数：只驻留托盘，不打开主窗口 */
+const hiddenStart = process.argv.includes('--hidden')
 
-function log(...args: unknown[]): void {
-  console.log('[main]', ...args)
+let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
+let userDataDir = ''
+
+function trayIcon(): Electron.NativeImage {
+  const candidates = [
+    join(process.resourcesPath ?? '', 'icon.png'),
+    join(app.getAppPath(), 'build', 'icon.png')
+  ]
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) {
+      return nativeImage.createFromPath(candidate).resize({ width: 16, height: 16 })
+    }
+  }
+  return nativeImage.createEmpty()
 }
 
 function createWindow(): void {
@@ -30,71 +59,204 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.show()
-    log('window ready', { platform: process.platform, size: mainWindow?.getSize() })
+    if (!hiddenStart) mainWindow?.show()
+    log('window', 'ready', { platform: process.platform, hiddenStart })
   })
 
   mainWindow.on('maximize', () => {
     mainWindow?.webContents.send('win:maximized', true)
-    log('[ipc] maximize')
   })
   mainWindow.on('unmaximize', () => {
     mainWindow?.webContents.send('win:maximized', false)
-    log('[ipc] unmaximize')
   })
+
+  // 关闭窗口 = 收进托盘；真正的退出只走托盘菜单或设置页的「退出」
+  mainWindow.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    mainWindow?.hide()
+    log('window', 'hidden to tray')
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
   })
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) {
-    log('loading dev renderer', devUrl)
     void mainWindow.loadURL(devUrl)
   } else {
-    log('loading packaged renderer')
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
 
-ipcMain.on('win:minimize', () => {
-  log('[ipc] minimize')
-  mainWindow?.minimize()
-})
-
-ipcMain.on('win:maximize', () => {
-  if (!mainWindow) return
-  if (mainWindow.isMaximized()) {
-    mainWindow.unmaximize()
-  } else {
-    mainWindow.maximize()
+function showMainWindow(): void {
+  if (!mainWindow) {
+    createWindow()
+    return
   }
-})
+  mainWindow.show()
+  mainWindow.focus()
+}
 
-ipcMain.on('win:close', () => {
-  log('[ipc] close')
-  mainWindow?.close()
-})
+function setupTray(): void {
+  try {
+    tray = new Tray(trayIcon())
+    tray.setToolTip('CPilot')
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: '打开主窗口', click: () => showMainWindow() },
+        { type: 'separator' },
+        {
+          label: '退出 CPilot',
+          click: () => {
+            quitting = true
+            app.quit()
+          }
+        }
+      ])
+    )
+    tray.on('click', () => showMainWindow())
+    log('tray', 'created')
+  } catch (error) {
+    log('tray', 'failed', String(error))
+  }
+}
 
-/** 只读探测本机已安装的应用，不写盘、不启动进程 */
-ipcMain.handle('local:detect', async () => {
-  const report = await detectLocal()
-  log(
-    '[ipc] local:detect',
-    `${report.durationMs}ms`,
-    report.apps.map((item) => `${item.id}=${item.installed ? (item.version ?? 'installed') : 'missing'}`).join(' ')
-  )
-  return report
-})
+function autoStartEnabled(): boolean {
+  return app.getLoginItemSettings().openAtLogin
+}
 
-app.whenReady().then(() => {
-  log('app ready', { version: app.getVersion() })
-  createWindow()
+function setAutoStart(enabled: boolean): void {
+  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] })
+  log('autostart', enabled ? 'enabled' : 'disabled')
+}
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+async function buildSettings(): Promise<AppSettings> {
+  const device = await getOrCreateDeviceId(userDataDir)
+  return {
+    version: app.getVersion(),
+    platform: process.platform,
+    autoStart: autoStartEnabled(),
+    logDir: getLogDirectory(),
+    device: { id: device.id, short: device.short, createdAt: device.createdAt }
+  }
+}
+
+async function registerIpc(): Promise<void> {
+  ipcMain.on('win:minimize', () => mainWindow?.minimize())
+  ipcMain.on('win:maximize', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMaximized()) mainWindow.unmaximize()
+    else mainWindow.maximize()
   })
-})
+  ipcMain.on('win:close', () => mainWindow?.close())
 
-app.on('window-all-closed', () => {
-  if (!isMac) app.quit()
-})
+  ipcMain.handle('local:detect', async () => {
+    const report = await detectLocal()
+    log('ipc', 'local:detect', `${report.durationMs}ms`)
+    return report
+  })
+
+  ipcMain.handle('app:settings', async () => buildSettings())
+
+  ipcMain.handle('app:autostart:set', async (_event, enabled: boolean) => {
+    setAutoStart(enabled)
+    return autoStartEnabled()
+  })
+
+  ipcMain.handle('app:open-logs', async () => {
+    const dir = getLogDirectory()
+    const error = await shell.openPath(dir)
+    log('ipc', 'app:open-logs', dir, error || 'ok')
+    return { ok: !error, message: error || undefined }
+  })
+
+  ipcMain.on('app:quit', () => {
+    quitting = true
+    app.quit()
+  })
+
+  ipcMain.handle('local:device', async () => {
+    const device = await getOrCreateDeviceId(userDataDir)
+    return { id: device.id, short: device.short, createdAt: device.createdAt }
+  })
+
+  ipcMain.handle('local:backups', async (): Promise<BackupSummary[]> => {
+    const layout = layoutFor(userDataDir)
+    const entries = await readManifest(layout.manifestPath)
+    return entries.map((entry) => ({
+      backupId: entry.backupId,
+      targetId: entry.targetId as LocalTargetId,
+      createdAt: entry.createdAt,
+      sourcePath: entry.sourcePath
+    }))
+  })
+
+  ipcMain.handle(
+    'local:apply',
+    async (
+      _event,
+      payload: { targetIds: LocalTargetId[]; baseUrl: string; token: string }
+    ): Promise<ApplyOutcome> => {
+      const result = await applyTargets({
+        userDataDir,
+        targetIds: payload.targetIds,
+        values: { baseUrl: payload.baseUrl, token: payload.token }
+      })
+      log('ipc', 'local:apply', result.ok ? 'ok' : (result.failure?.code ?? 'failed'))
+
+      return {
+        ok: result.ok,
+        backupId: result.backupId,
+        message: result.failure?.message,
+        changes: result.diffs
+          .filter((diff) => diff.changed)
+          .map((diff) => ({
+            targetId: diff.targetId,
+            path: diff.path,
+            changedLines: diff.lines.length
+          }))
+      }
+    }
+  )
+
+  ipcMain.handle('local:revert', async (_event, backupId: string): Promise<RevertOutcome> => {
+    const result = await revertBackup({ userDataDir, backupId })
+    log('ipc', 'local:revert', result.ok ? 'ok' : (result.failure?.code ?? 'failed'))
+    return {
+      ok: result.ok,
+      restoredPath: result.restoredPath,
+      alreadyRestored: result.alreadyRestored,
+      message: result.failure?.message
+    }
+  })
+}
+
+const gotLock = app.requestSingleInstanceLock()
+
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => showMainWindow())
+
+  void app.whenReady().then(async () => {
+    userDataDir = app.getPath('userData')
+    initLogger(userDataDir)
+    log('app', 'ready', { version: app.getVersion(), userDataDir })
+    log('app', 'login item', { openAtLogin: autoStartEnabled() })
+
+    await registerIpc()
+    createWindow()
+    setupTray()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      else showMainWindow()
+    })
+  })
+
+  app.on('before-quit', () => {
+    quitting = true
+  })
+}
