@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router-dom'
 import { LayoutDashboard, Sparkles, MessageCircle, SquareTerminal, Settings } from 'lucide-react'
-import { account, apps, installTasks } from '../../data/mock'
+import { account, installTasks } from '../../data/mock'
 import { cn } from '../../lib/format'
+import { useLocalDetect } from '../../lib/useLocalDetect'
 
 interface NavItem {
   to: string
@@ -21,7 +22,8 @@ const NAV: NavItem[] = [
 ]
 
 export function Sidebar() {
-  const readyIds = new Set<string>(apps.filter((app) => app.ready).map((app) => app.id))
+  // 状态点一律走真实探测，与详情页保持同源（早先用 mock 的 ready 字段会与详情页打架）
+  const { apps: localApps } = useLocalDetect()
   const installingIds = new Set<string>(
     Object.entries(installTasks)
       .filter(([, task]) => task?.active)
@@ -59,7 +61,7 @@ export function Sidebar() {
                     className="ml-auto h-[7px] w-[7px] rounded-full border-[1.5px] border-orange"
                     title="正在安装"
                   />
-                ) : readyIds.has(appId) ? (
+                ) : localApps?.[appId]?.installed ? (
                   <span className="ml-auto h-[6px] w-[6px] rounded-full bg-teal" title="已就绪" />
                 ) : (
                   <span className="ml-auto h-[6px] w-[6px] rounded-full bg-[#C9C2B6]" title="未安装" />
