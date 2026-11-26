@@ -1,9 +1,10 @@
 import type { ComponentType } from 'react'
 import { NavLink } from 'react-router-dom'
 import { LayoutDashboard, Sparkles, MessageCircle, SquareTerminal, Settings } from 'lucide-react'
-import { account, installTasks } from '../../data/mock'
+import { installTasks } from '../../data/mock'
 import { cn } from '../../lib/format'
 import { useLocalDetect } from '../../lib/useLocalDetect'
+import { useProfile } from '../../lib/useProfile'
 
 interface NavItem {
   to: string
@@ -24,6 +25,7 @@ const NAV: NavItem[] = [
 export function Sidebar() {
   // 状态点一律走真实探测，与详情页保持同源（早先用 mock 的 ready 字段会与详情页打架）
   const { apps: localApps } = useLocalDetect()
+  const { profile } = useProfile()
   const installingIds = new Set<string>(
     Object.entries(installTasks)
       .filter(([, task]) => task?.active)
@@ -71,7 +73,7 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="mt-auto w-[180px] truncate px-3 pb-1 text-[12px] text-muted">{account.email}</div>
+      <div className="mt-auto w-[180px] truncate px-3 pb-1 text-[12px] text-muted">{profile?.email ?? ''}</div>
     </aside>
   )
 }

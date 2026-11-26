@@ -6,7 +6,8 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
-import { account, device, diagnostics, release } from '../data/mock'
+import { device, diagnostics, release } from '../data/mock'
+import { useProfile } from '../lib/useProfile'
 
 function Row({
   label,
@@ -35,6 +36,7 @@ export function SettingsPage() {
   const [copied, setCopied] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [info, setInfo] = useState({ version: release.current, deviceId: device.id, logDir: '' })
+  const { profile } = useProfile()
 
   const hasUpdate = release.latest !== info.version
 
@@ -139,7 +141,7 @@ export function SettingsPage() {
         <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
           <Row label="邮箱">
             <div className="flex items-center justify-end gap-4">
-              <span className="truncate">{account.email}</span>
+              <span className="truncate">{profile?.email ?? '—'}</span>
               <Button variant="outline" size="sm" onClick={requestLogout}>
                 {confirmLogout ? '确认退出？' : '退出登录'}
               </Button>

@@ -19,6 +19,7 @@ import { fetchBalance, fetchEntitlements } from './api/billing'
 import { fetchUsage, fetchUsageLogs } from './api/usage'
 import { buildDashboard } from './dashboard'
 import { clearAuth, readAuth, writeAuth, type SecretCipher } from './auth/store'
+import { resolveProfile } from './auth/profile'
 import { createModelCatalogClient } from './api/models'
 import { applyTargets } from './local/apply'
 import { getOrCreateDeviceId } from './local/device'
@@ -311,6 +312,18 @@ async function registerIpc(): Promise<void> {
       expiresAt: auth?.expiresAt ?? null,
       needsRefresh: auth ? isExpiringSoon(auth) : false
     }
+  })
+
+  /** 用户资料：平台 /me 优先，失败回退 idToken claims；两者都没有就返回空 */
+  ipcMain.handle('auth:profile', async () => {
+    const access = await currentAccessToken()
+    const auth = await readAuth(userDataDir, secretCipher)
+    const result = await resolveProfile(
+      { token: access.ok ? access.token : undefined, idToken: auth?.idToken },
+      { baseUrl: API_BASE, logger: httpLog }
+    )
+    log('ipc', 'auth:profile', result.source ?? 'none', result.code ?? '')
+    return result
   })
 
   /**

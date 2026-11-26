@@ -1,6 +1,6 @@
 {
   "name": "cpilot",
-  "version": "0.1.0-dev.202611250750.81ccda7",
+  "version": "0.1.0-dev.202611260811.ccb221c",
   "description": "CPilot desktop client - static UI replica",
   "author": "CPilot Team",
   "main": "./out/main/index.js",

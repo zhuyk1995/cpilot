@@ -10,6 +10,7 @@ import type {
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
+import type { ProfileResult } from '@shared/profile'
 
 export {}
 
@@ -52,6 +53,7 @@ export interface CpilotApiGroup {
 
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
+  profile: () => Promise<ProfileResult>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (

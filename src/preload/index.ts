@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
+import type { ProfileResult } from '../shared/profile'
 import type {
   ApplyOutcome,
   AppSettings,
@@ -41,6 +42,8 @@ const api = {
   auth: {
     status: (): Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }> =>
       ipcRenderer.invoke('auth:status'),
+    /** 用户资料：平台 /me 优先，失败回退 idToken */
+    profile: (): Promise<ProfileResult> => ipcRenderer.invoke('auth:profile'),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
     cancel: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:cancel'),

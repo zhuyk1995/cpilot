@@ -11,10 +11,11 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Segmented } from '../components/ui/Segmented'
 import { BRAND } from '../brand'
-import { dashboardApps, account, getMockOverview } from '../data/mock'
+import { dashboardApps, getMockOverview } from '../data/mock'
 import { formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
+import { useProfile } from '../lib/useProfile'
 import { useModelCatalog } from '../lib/useModelCatalog'
 import type { AppFilter } from '../types'
 
@@ -86,6 +87,7 @@ export function OverviewPage() {
   const catalog = useModelCatalog()
   const { state, refresh } = useDashboard(filter === 'all' ? undefined : filter)
   const [hiddenApps, setHiddenApps] = useState<string[]>([])
+  const { profile } = useProfile()
 
   useEffect(() => {
     const api = window.cpilot?.prefs
@@ -123,9 +125,11 @@ export function OverviewPage() {
 
       <section className="mt-9 flex items-end justify-between gap-6">
         <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-2">
-            {account.name} · {account.plan}
-          </div>
+          {[profile?.name, profile?.plan].filter(Boolean).length > 0 && (
+            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-2">
+              {[profile?.name, profile?.plan].filter(Boolean).join(' · ')}
+            </div>
+          )}
           <div className="mt-2 text-[44px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
             {data
               ? data.balance.toLocaleString('en-US', {
