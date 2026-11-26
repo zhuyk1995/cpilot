@@ -139,3 +139,38 @@ test('网络异常归一为 network_unreachable', async () => {
     }
   )
 })
+
+test('日志只记方法/路径/状态/耗时/错误码，不泄漏 token 与 query', async () => {
+  const lines: string[] = []
+  await apiRequest(
+    {
+      baseUrl: BASE,
+      fetchImpl: async () => jsonResponse({ ok: true }),
+      logger: (line) => lines.push(line)
+    },
+    '/api/v1/consumer/me',
+    { token: 'SECRET_TOKEN', query: { keyId: 'SECRET_VALUE' } }
+  )
+
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /^GET \/api\/v1\/consumer\/me 200 \d+ms ok$/)
+  assert.ok(!lines[0].includes('SECRET_TOKEN'))
+  assert.ok(!lines[0].includes('SECRET_VALUE'))
+})
+
+test('失败响应记录服务端错误码', async () => {
+  const lines: string[] = []
+  await assert.rejects(
+    apiRequest(
+      {
+        baseUrl: BASE,
+        fetchImpl: async () => jsonResponse({ code: 'invalid_token' }, { status: 401 }),
+        logger: (line) => lines.push(line)
+      },
+      '/api/v1/consumer/balance',
+      { token: 'SECRET_TOKEN' }
+    )
+  )
+  assert.match(lines[0], /^GET \/api\/v1\/consumer\/balance 401 \d+ms invalid_token$/)
+  assert.ok(!lines[0].includes('SECRET_TOKEN'))
+})

@@ -76,15 +76,25 @@ async function postToken(
   issuer: string,
   body: Record<string, string>,
   fetchImpl: typeof fetch,
-  now: () => number
+  now: () => number,
+  logger?: (line: string) => void
 ): Promise<TokenSet> {
-  const response = await fetchImpl(tokenEndpoint(issuer), {
+  const startedAt = Date.now()
+  const endpoint = tokenEndpoint(issuer)
+  const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(body).toString()
   })
 
   const raw = (await response.json().catch(() => ({}))) as RawTokenResponse
+
+  /** 只记路径 / 状态 / 错误码；body 里的 code、verifier、refresh_token 永不落日志 */
+  logger?.(
+    `POST ${new URL(endpoint).pathname} ${response.status} ${Date.now() - startedAt}ms ${
+      response.ok && raw.access_token ? 'ok' : (raw.error ?? 'error')
+    }`
+  )
 
   if (!response.ok || !raw.access_token) {
     const code = raw.error ?? `http_${response.status}`
@@ -109,6 +119,7 @@ export async function exchangeCode(input: {
   verifier: string
   fetchImpl?: typeof fetch
   now?: () => number
+  logger?: (line: string) => void
 }): Promise<TokenSet> {
   return postToken(
     input.issuer,
@@ -120,7 +131,8 @@ export async function exchangeCode(input: {
       code_verifier: input.verifier
     },
     input.fetchImpl ?? fetch,
-    input.now ?? Date.now
+    input.now ?? Date.now,
+    input.logger
   )
 }
 
@@ -130,6 +142,7 @@ export async function refreshTokenSet(input: {
   refreshToken: string
   fetchImpl?: typeof fetch
   now?: () => number
+  logger?: (line: string) => void
 }): Promise<TokenSet> {
   return postToken(
     input.issuer,
@@ -139,7 +152,8 @@ export async function refreshTokenSet(input: {
       refresh_token: input.refreshToken
     },
     input.fetchImpl ?? fetch,
-    input.now ?? Date.now
+    input.now ?? Date.now,
+    input.logger
   )
 }
 

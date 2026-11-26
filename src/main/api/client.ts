@@ -28,6 +28,8 @@ export interface ApiClientOptions {
   /** 测试注入用 */
   fetchImpl?: typeof fetch
   timeoutMs?: number
+  /** 请求日志钩子：只传方法、路径、状态、耗时、错误码，不含 query / header / body */
+  logger?: (line: string) => void
 }
 
 export interface RequestOptions {
@@ -75,6 +77,12 @@ export async function apiRequest<T>(
   const doFetch = options.fetchImpl ?? fetch
   const url = buildUrl(options.baseUrl, path, requestOptions.query)
   const timeoutMs = options.timeoutMs ?? 15_000
+  const startedAt = Date.now()
+  /** 只记路径，不记 query（可能含 token / 用户标识） */
+  const safePath = new URL(url).pathname
+  const emit = (status: number, result: string): void => {
+    options.logger?.(`GET ${safePath} ${status} ${Date.now() - startedAt}ms ${result}`)
+  }
 
   let response: Response
   try {
@@ -87,11 +95,13 @@ export async function apiRequest<T>(
       signal: requestOptions.signal ?? AbortSignal.timeout(timeoutMs)
     })
   } catch (error) {
+    emit(0, 'network_unreachable')
     const reason = error instanceof Error ? error.message : String(error)
     throw new ApiError({ code: 'network_unreachable', status: 0, message: reason })
   }
 
   if (response.ok) {
+    emit(response.status, 'ok')
     return (await response.json()) as T
   }
 
@@ -103,6 +113,7 @@ export async function apiRequest<T>(
   }
 
   const code = body.code ?? fallbackCode(response.status, body.error)
+  emit(response.status, code)
   const retryAfterMs =
     response.status === 429 ? parseRetryAfter(response.headers.get('retry-after')) : undefined
 

@@ -201,9 +201,12 @@ async function registerIpc(): Promise<void> {
     return report
   })
 
+  /** 所有 HTTP 请求统一经此落日志；只含方法/路径/状态/耗时/错误码 */
+  const httpLog = (line: string): void => log('http', line)
+
   ipcMain.handle('app:settings', async () => buildSettings())
 
-  const modelClient = createModelCatalogClient({ baseUrl: API_BASE })
+  const modelClient = createModelCatalogClient({ baseUrl: API_BASE, logger: httpLog })
   ipcMain.handle('api:models', async (): Promise<ModelCatalogResult> => {
     try {
       const catalog = await modelClient.fetchCatalog()
@@ -249,7 +252,8 @@ async function registerIpc(): Promise<void> {
       const refreshed = await refreshTokenSet({
         issuer: auth.issuer || SSO_ISSUER,
         clientId: auth.clientId || SSO_CLIENT_ID,
-        refreshToken: auth.refreshToken
+        refreshToken: auth.refreshToken,
+        logger: httpLog
       })
       await writeAuth(userDataDir, secretCipher, { ...auth, ...refreshed })
       log('ipc', 'auth:refresh', 'ok')
@@ -271,7 +275,7 @@ async function registerIpc(): Promise<void> {
       }
     }
 
-    const client = { baseUrl: API_BASE }
+    const client = { baseUrl: API_BASE, logger: httpLog }
     try {
       const data = await buildDashboard(
         {
@@ -402,7 +406,8 @@ async function registerIpc(): Promise<void> {
         clientId: SSO_CLIENT_ID,
         redirectUri: LOGIN_REDIRECT,
         code: parsed.code,
-        verifier
+        verifier,
+        logger: httpLog
       })
         .then(async (tokens) => {
           await writeAuth(userDataDir, secretCipher, {
