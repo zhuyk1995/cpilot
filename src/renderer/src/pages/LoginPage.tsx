@@ -26,6 +26,27 @@ export function LoginPage() {
     return () => window.clearTimeout(timer)
   }, [toastVisible])
 
+  // 登录结果由主进程回推：成功自动进主界面，失败就地提示
+  useEffect(() => {
+    const api = window.cpilot?.auth
+    if (!api) return
+
+    const unsubscribe = api.onResult((result) => {
+      setPending(false)
+      if (result.ok) {
+        navigate('/overview', { state: { toast: '登录成功。' } })
+        return
+      }
+      if (result.code === 'cancelled') {
+        setNotice('已取消登录。')
+        return
+      }
+      setNotice(result.message ?? '登录未完成')
+    })
+
+    return unsubscribe
+  }, [navigate])
+
   const handleLogin = async (): Promise<void> => {
     const api = window.cpilot?.auth
     if (!api) {
@@ -35,16 +56,26 @@ export function LoginPage() {
     }
 
     setPending(true)
+    setNotice(null)
     try {
       const result = await api.start()
-      setNotice(
-        result.ok ? '已在浏览器打开登录页，完成授权后会自动返回。' : (result.message ?? '登录暂不可用')
-      )
-    } catch (error) {
-      setNotice(`登录失败：${String(error)}`)
-    } finally {
+      if (result.ok) {
+        setNotice('已在浏览器打开登录页，完成授权后会自动返回。')
+        return
+      }
+      // 端口占用 / 已在登录中：立即回到可操作状态
       setPending(false)
+      setNotice(result.message ?? '登录暂不可用')
+    } catch (error) {
+      setPending(false)
+      setNotice(`登录失败：${String(error)}`)
     }
+  }
+
+  const handleCancel = (): void => {
+    void window.cpilot?.auth?.cancel().catch(() => undefined)
+    setPending(false)
+    setNotice('已取消登录。')
   }
 
   return (
@@ -80,7 +111,7 @@ export function LoginPage() {
               登录 {BRAND.platformName} 账号
             </h2>
             <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-              请使用 {BRAND.platformDomain} 的注册邮箱和密码登录。
+              将打开浏览器跳转到平台账号中心完成登录。
             </p>
 
             <Button
@@ -89,8 +120,18 @@ export function LoginPage() {
               onClick={handleLogin}
               disabled={pending}
             >
-              {pending ? '正在唤起浏览器…' : '在浏览器中登录'}
+              {pending ? '等待浏览器完成授权…' : '在浏览器中登录'}
             </Button>
+
+            {pending && (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="mt-3 w-full text-[12px] text-muted transition-colors hover:text-ink-2"
+              >
+                取消登录
+              </button>
+            )}
 
             {notice && (
               <p className="mt-4 rounded-[10px] bg-[#FBF1EC] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A4A22]">

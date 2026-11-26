@@ -3,6 +3,6 @@ export const BRAND = {
   tagline: 'Claude + GPT',
   windowTitle: 'CPilot | Claude + GPT',
   platformName: 'claude-gpt',
-  platformDomain: 'claude-gpt.cc',
+  platformDomain: 'callfansai.com',
   version: '0.1.0'
 } as const

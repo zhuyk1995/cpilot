@@ -43,6 +43,17 @@ const api = {
       ipcRenderer.invoke('auth:status'),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
+    cancel: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:cancel'),
+    onResult: (
+      callback: (result: { ok: boolean; code?: string; message?: string }) => void
+    ): (() => void) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        result: { ok: boolean; code?: string; message?: string }
+      ): void => callback(result)
+      ipcRenderer.on('auth:result', listener)
+      return () => ipcRenderer.removeListener('auth:result', listener)
+    },
     logout: (): Promise<{ ok: boolean; reverted?: string[]; failed?: string[] }> =>
       ipcRenderer.invoke('auth:logout')
   },

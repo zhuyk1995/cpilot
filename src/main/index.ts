@@ -41,6 +41,13 @@ const SSO_CLIENT_ID = process.env['CPILOT_SSO_CLIENT_ID'] ?? 'fast-sso-consumer'
 const LOGIN_PORT = Number(process.env['CPILOT_LOGIN_PORT'] ?? 53100)
 const LOGIN_REDIRECT = `http://127.0.0.1:${LOGIN_PORT}/callback`
 
+interface LoginResult {
+  ok: boolean
+  code?: string
+  message?: string
+  pending?: boolean
+}
+
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
@@ -329,8 +336,13 @@ async function registerIpc(): Promise<void> {
     return { ok: true, reverted, failed }
   })
 
+  let cancelLogin: ((result: LoginResult) => void) | null = null
+
   ipcMain.handle('auth:start', async () => {
-    log('ipc', 'auth:start', LOGIN_REDIRECT)
+    if (cancelLogin) {
+      return { ok: false, code: 'already_pending', message: '登录已在进行中，请先在浏览器完成授权' }
+    }
+
     const { verifier, challenge } = createPkcePair()
     const state = randomBytes(8).toString('hex')
     const nonce = randomBytes(8).toString('hex')
@@ -343,85 +355,100 @@ async function registerIpc(): Promise<void> {
       codeChallenge: challenge
     })
 
-    return new Promise<{ ok: boolean; code?: string; message?: string }>((resolve) => {
-      let settled = false
-      let timer: NodeJS.Timeout | undefined
+    let server: ReturnType<typeof createServer> | undefined
+    let settled = false
+    let timer: NodeJS.Timeout | undefined
 
-      const finish = (result: { ok: boolean; code?: string; message?: string }): void => {
-        if (settled) return
-        settled = true
-        if (timer) clearTimeout(timer)
-        server.close()
-        resolve(result)
+    const finish = (result: LoginResult): void => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      cancelLogin = null
+      server?.close()
+      mainWindow?.webContents.send('auth:result', result)
+      log('ipc', 'auth:result', result.ok ? 'ok' : (result.code ?? 'failed'))
+    }
+
+    server = createServer((request, response) => {
+      const url = new URL(request.url ?? '/', LOGIN_REDIRECT)
+      if (url.pathname !== '/callback') {
+        response.statusCode = 404
+        response.end()
+        return
       }
 
-      const server = createServer((request, response) => {
-        const url = new URL(request.url ?? '/', LOGIN_REDIRECT)
-        if (url.pathname !== '/callback') {
-          response.statusCode = 404
-          response.end()
-          return
-        }
+      const parsed = parseCallback(url.toString())
+      response.setHeader('content-type', 'text/html; charset=utf-8')
 
-        const parsed = parseCallback(url.toString())
-        response.setHeader('content-type', 'text/html; charset=utf-8')
+      if (parsed.error) {
+        response.end('<h3>登录未完成，请回到 CPilot 重试。</h3>')
+        finish({ ok: false, code: parsed.error, message: parsed.errorDescription })
+        return
+      }
+      if (parsed.state !== state) {
+        response.end('<h3>状态校验失败，请回到 CPilot 重新登录。</h3>')
+        finish({ ok: false, code: 'state_mismatch', message: '回调 state 与请求不一致' })
+        return
+      }
+      if (!parsed.code) {
+        response.end('<h3>缺少授权码。</h3>')
+        finish({ ok: false, code: 'missing_code', message: '回调缺少 code' })
+        return
+      }
 
-        if (parsed.error) {
-          response.end('<h3>登录未完成，请回到 CPilot 重试。</h3>')
-          finish({ ok: false, code: parsed.error, message: parsed.errorDescription })
-          return
-        }
-        if (parsed.state !== state) {
-          response.end('<h3>状态校验失败，请回到 CPilot 重新登录。</h3>')
-          finish({ ok: false, code: 'state_mismatch', message: '回调 state 与请求不一致' })
-          return
-        }
-        if (!parsed.code) {
-          response.end('<h3>缺少授权码。</h3>')
-          finish({ ok: false, code: 'missing_code', message: '回调缺少 code' })
-          return
-        }
-
-        void exchangeCode({
-          issuer: SSO_ISSUER,
-          clientId: SSO_CLIENT_ID,
-          redirectUri: LOGIN_REDIRECT,
-          code: parsed.code,
-          verifier
-        })
-          .then(async (tokens) => {
-            await writeAuth(userDataDir, secretCipher, {
-              ...tokens,
-              issuer: SSO_ISSUER,
-              clientId: SSO_CLIENT_ID
-            })
-            log('ipc', 'auth:start', 'ok')
-            response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
-            finish({ ok: true })
+      void exchangeCode({
+        issuer: SSO_ISSUER,
+        clientId: SSO_CLIENT_ID,
+        redirectUri: LOGIN_REDIRECT,
+        code: parsed.code,
+        verifier
+      })
+        .then(async (tokens) => {
+          await writeAuth(userDataDir, secretCipher, {
+            ...tokens,
+            issuer: SSO_ISSUER,
+            clientId: SSO_CLIENT_ID
           })
-          .catch((error: unknown) => {
-            log('ipc', 'auth:start', 'exchange failed', String(error))
-            response.end('<h3>换取令牌失败，请回到 CPilot 查看提示。</h3>')
-            finish({ ok: false, code: 'token_exchange_failed', message: String(error) })
-          })
-      })
-
-      server.on('error', (error) => {
-        finish({ ok: false, code: 'port_unavailable', message: `回调端口不可用：${String(error)}` })
-      })
-
-      timer = setTimeout(() => {
-        finish({
-          ok: false,
-          code: 'login_timeout',
-          message: '等待授权超时（2 分钟）。若浏览器显示 redirect_uri 不合法，说明平台尚未把该回调加入白名单。'
+          response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
+          finish({ ok: true })
         })
-      }, 120_000)
-
-      server.listen(LOGIN_PORT, '127.0.0.1', () => {
-        void shell.openExternal(authUrl)
-      })
+        .catch((error: unknown) => {
+          response.end('<h3>换取令牌失败，请回到 CPilot 查看提示。</h3>')
+          finish({ ok: false, code: 'token_exchange_failed', message: String(error) })
+        })
     })
+
+    const listening = await new Promise<boolean>((resolve) => {
+      server?.once('error', () => resolve(false))
+      server?.listen(LOGIN_PORT, '127.0.0.1', () => resolve(true))
+    })
+
+    if (!listening) {
+      return {
+        ok: false,
+        code: 'port_unavailable',
+        message: `回调端口 ${LOGIN_PORT} 被占用，请关闭占用程序后重试`
+      }
+    }
+
+    timer = setTimeout(() => {
+      finish({
+        ok: false,
+        code: 'login_timeout',
+        message: `等待授权超时。若浏览器显示 redirect_uri 不合法，说明平台尚未把 ${LOGIN_REDIRECT} 加入白名单。`
+      })
+    }, 90_000)
+
+    cancelLogin = finish
+
+    void shell.openExternal(authUrl)
+    // 立即返回，结果通过 auth:result 事件回推，避免界面卡在「正在唤起浏览器」
+    return { ok: true, pending: true }
+  })
+
+  ipcMain.handle('auth:cancel', async () => {
+    cancelLogin?.({ ok: false, code: 'cancelled', message: '已取消登录' })
+    return { ok: true }
   })
 
   ipcMain.handle('vault:status', async (): Promise<VaultStatus> =>
