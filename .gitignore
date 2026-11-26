@@ -11,3 +11,6 @@ Thumbs.db
 .workbuddy/
 .idea/
 .vscode/
+build-out/
+release-fresh/
+locktest/
