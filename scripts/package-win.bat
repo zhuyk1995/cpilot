@@ -13,14 +13,17 @@ set "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/"
 set "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/"
 
 REM ---------------------------------------------------------------
-REM [0/5] preflight: clear legacy output dirs, fail fast if locked
+REM [0/5] preflight: clear legacy dirs, but NEVER block on them
+REM this build writes to build-out\<version>, so a stale handle on
+REM release\win-unpacked* is irrelevant. warn, continue.
 REM ---------------------------------------------------------------
 echo [0/5] preflight
 if exist "release\win-unpacked.tmp" rd /s /q "release\win-unpacked.tmp" 2>nul
 if exist "release\win-unpacked" rd /s /q "release\win-unpacked" 2>nul
 
-if exist "release\win-unpacked.tmp" goto locked
-if exist "release\win-unpacked" goto locked
+if exist "release\win-unpacked.tmp" echo   NOTE: release\win-unpacked.tmp is locked, ignoring it.
+if exist "release\win-unpacked" echo   NOTE: release\win-unpacked is locked, ignoring it.
+if exist "release\win-unpacked.tmp" echo         stale handles clear on reboot; output does not use this dir.
 
 tasklist /fi "imagename eq CPilot.exe" 2>nul | find /i "CPilot.exe" >nul
 if not errorlevel 1 (
@@ -63,31 +66,15 @@ echo [5/5] copy artifact to release\
 if not exist "release" mkdir "release"
 copy /y "%OUTDIR%\*.exe" "release" >nul
 if errorlevel 1 goto nocopy
-copy /y "%OUTDIR%\*.blockmap" "release\" >nul 2>nul
+copy /y "%OUTDIR%\*.blockmap" "release" >nul 2>nul
 
 echo.
 echo DONE. Artifact:
 dir /b "release\*.exe"
 echo.
-if exist release explorer release
+for %%f in ("release\*.exe") do explorer /select,"%%~ff"
 pause
 exit /b 0
-
-:locked
-echo.
-echo [x] ABORT: cannot clean legacy output dirs - they are locked.
-echo.
-echo     Locked path:
-dir /b /s "release\win-unpacked.tmp" 2>nul
-dir /b /s "release\win-unpacked" 2>nul
-echo.
-echo     Fix, in order of effort:
-echo       1^) close every Explorer window parked inside release\
-echo       2^) make sure no CPilot.exe / electron.exe is running
-echo       3^) reboot - a handle left by a crashed build only clears on reboot
-echo.
-echo     The build is a no-op until this is cleared. Nothing was written.
-goto fail
 
 :nover
 echo [x] ABORT: cannot read version from package.json
