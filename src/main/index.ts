@@ -35,8 +35,9 @@ const isMac = process.platform === 'darwin'
 const hiddenStart = process.argv.includes('--hidden')
 /** 平台账户中心，同源反代 identity-api 的 /api/** */
 const API_BASE = process.env['CPILOT_API_BASE'] ?? 'https://account.callfansai.com'
+/** 平台 SSO（Keycloak）：realm consumer 下为桌面端单开的公共客户端 */
 const SSO_ISSUER = process.env['CPILOT_SSO_ISSUER'] ?? 'https://sso.callfansai.com/realms/consumer'
-const SSO_CLIENT_ID = process.env['CPILOT_SSO_CLIENT_ID'] ?? 'fast-sso-consumer'
+const SSO_CLIENT_ID = process.env['CPILOT_SSO_CLIENT_ID'] ?? 'cpilot'
 /** 桌面端回调：需要平台把该地址加入 redirect_uri 白名单 */
 const LOGIN_PORT = Number(process.env['CPILOT_LOGIN_PORT'] ?? 53100)
 const LOGIN_REDIRECT = `http://127.0.0.1:${LOGIN_PORT}/callback`

@@ -1,9 +1,9 @@
 /**
  * Keycloak 授权码 + PKCE（S256）。
  *
- * 之所以先在主进程实现并单测，是因为「桌面端回调白名单」还在平台侧排队：
- * 一旦 `http://127.0.0.1:<port>/callback` 被加进 redirect_uri，这里可以立刻接上，
- * 不用再改协议细节。
+ * 客户端为 realm `consumer` 下的公共客户端 `cpilot`（Client authentication = OFF），
+ * 回调地址 `http://127.0.0.1:53100/callback` 已在 Valid redirect URIs 中登记。
+ * 因为不带 client_secret，令牌端点只靠 code_verifier 校验，所以 PKCE 不能省。
  */
 
 import { createHash, randomBytes } from 'node:crypto'
