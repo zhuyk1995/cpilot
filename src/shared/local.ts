@@ -13,6 +13,8 @@ export interface LocalAppState {
   label: string
   /** 是否找到可执行文件（桌面端为安装目录 / 应用包） */
   installed: boolean
+  /** 应用当前是否在运行（配置改动需要重启才生效） */
+  running?: boolean
   /** 版本号；无法探测时为空（例如桌面端不提供 --version） */
   version?: string
   /** 实际命中的可执行文件绝对路径 */

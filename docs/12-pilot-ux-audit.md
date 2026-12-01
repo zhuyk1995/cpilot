@@ -577,3 +577,36 @@ sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 
 `npm run typecheck` 通过；单测 **172/172**（新增 5 条）；`electron-vite build` 通过（renderer 782.95 kB）。
 产物确认 `out/preload/index.js` 含 `autoProvision`、`out/main/index.js` 含 `local:provisioned` 与 `api-key/reveal`。
+
+## 18. 2026-12-01 第十二轮：更新提示落到标题栏 + 版本戳升级
+
+### 用户反馈
+
+「自动检查更新的提示呢 以及 手动触发检查更新也没有」——附设置页截图（版本行显示「检查更新 / 已是最新版本」）
+与服务端目录截图（已是 `CPilot-Setup-...b75d920-x64.exe` + `latest.json`）。
+
+### 核查结论
+
+- 服务端 `latest.json` 的 `version` 与客户端 `app.getVersion()` **完全相同**
+  （都是 `0.1.0-dev.202611260937.b75d920`），`isNewerVersion` 必然为 false：
+  手动检查只会得到「已是最新版本」，自动检查（只在 `hasUpdate` 时推事件）则什么都不会显示。
+  **逻辑没错，是包本身没升版本号**——第八轮为了保住「同名覆盖才命中国内源」刻意不升戳。
+- 因此用户看不到任何提示，不是更新链路没接通。
+
+### 落地
+
+1. **标题栏「有新版本」胶囊**：`TitleBar` 订阅 `update:available`，并用 `update:last` 补一次启动时的检查结果
+   （首次检查早于窗口就绪也不会丢）。有更新时在窗口按钮左侧显示「有新版本 0.1.0」，点击直接开更新弹窗；
+   弹窗用 portal 挂到 body，避免标题栏拖拽区吃掉点击。
+2. **手动检查有明确结果**：成功无更新 →「已是最新版本（刚刚检查）」；失败 → 红字人话；有新版本 → 显示「更新至 …」。
+3. **版本戳升级**：本轮改动提交为 `d2a8fa3`，`npm run ci:version` 生成
+   `0.1.0-dev.202612010204.d2a8fa3`，出 `release-pkg17`（文件名随版本变化）。
+4. 验证：`compareVersions(新, 旧) = 1`、`isNewerVersion = true`、反向 `false`；typecheck / 172 测试 / build 通过。
+
+### 需要人工完成的一步
+
+把 `release-pkg17/` 里的 **exe 与 latest.json 一起**上传到 `https://share.callfansai.com/cpilot/`。
+只传清单会让老客户端下载 404（清单描述的文件名是新的）。
+
+产物：`CPilot-Setup-0.1.0-dev.202612010204.d2a8fa3-x64.exe`（124,452,366 B，
+sha256 `36fdcae1ff72b0d8618da3697eb8b26678b458a55c3500073cffb8ef66e2d07f`）。

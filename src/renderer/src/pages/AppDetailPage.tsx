@@ -125,6 +125,7 @@ export function AppDetailPage() {
   const [installing, setInstalling] = useState(false)
   const [configuring, setConfiguring] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [restarting, setRestarting] = useState(false)
 
   const app = apps.find((item) => item.id === id)
   const targetId = app?.id
@@ -201,6 +202,8 @@ export function AppDetailPage() {
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
   const model = access?.model ?? state?.model
   const cliCommand = isCli ? 'claude' : undefined
+  /** 应用正在运行：配置改动要重启才会被读到 */
+  const running = Boolean(state?.running)
 
   const statusText = loading
     ? '检测中…'
@@ -247,7 +250,15 @@ export function AppDetailPage() {
         token: '',
         model: settings.model || undefined
       })
-      setMessage(result.ok ? '已完成配置，重新打开应用即可生效' : (result.message ?? '配置失败'))
+      setMessage(
+        result.ok
+          ? isCli
+            ? '配置已写入，新开一个终端再运行 claude 即可'
+            : running
+              ? '配置已写入，点上方「重启应用」后生效'
+              : '已完成配置，下次打开应用直接生效'
+          : (result.message ?? '配置失败')
+      )
       if (result.ok) {
         setAccess(result.state ?? null)
         redetect(true)
@@ -256,6 +267,26 @@ export function AppDetailPage() {
       setMessage(error instanceof Error ? error.message : '配置失败')
     } finally {
       setConfiguring(false)
+    }
+  }
+
+  /** 重启应用：结束进程后重新打开，让新写入的配置生效 */
+  const handleRestart = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) {
+      setMessage('浏览器预览环境不支持重启应用')
+      return
+    }
+    setRestarting(true)
+    setMessage(null)
+    try {
+      const result = await api.restart(app.id)
+      setMessage(result.message ?? (result.ok ? `正在重新启动 ${app.name}…` : '重启失败'))
+      if (result.ok) window.setTimeout(() => redetect(true), 2500)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '重启失败')
+    } finally {
+      setRestarting(false)
     }
   }
 
@@ -427,6 +458,24 @@ export function AppDetailPage() {
           未检测到 {targetName}
           {installer?.sizeHint ? `（安装包${installer.sizeHint}）` : ''}
           。安装好之后，这里会自动更新状态。
+        </Banner>
+      )}
+
+      {installed && running && !selfManaged && (
+        <Banner
+          className="mt-4 max-w-[720px]"
+          action={
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleRestart()}
+              disabled={restarting}
+            >
+              {restarting ? '重启中…' : '重启应用'}
+            </Button>
+          }
+        >
+          {app.name} 正在运行。配置改动要重启后才会生效。
         </Banner>
       )}
 

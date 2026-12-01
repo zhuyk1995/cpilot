@@ -1,17 +1,11 @@
-import { displayModelName, type ModelCatalog } from '@shared/api'
+import { modelDisplayName } from '@shared/model-name'
 import type { ModelCost } from '../../types'
 import { formatCredits } from '../../lib/format'
 import { Card } from '../ui/Card'
 
 const BAR_COLORS = ['#C25A31', '#3D7A6B', '#2B2721']
 
-export function ModelDistribution({
-  models,
-  catalog
-}: {
-  models: ModelCost[]
-  catalog?: ModelCatalog | null
-}) {
+export function ModelDistribution({ models }: { models: ModelCost[] }) {
   const max = Math.max(...models.map((model) => model.amount))
 
   return (
@@ -26,7 +20,7 @@ export function ModelDistribution({
           <div key={model.name}>
             <div className="flex items-baseline justify-between gap-3">
               <span className="truncate text-[12px] text-ink-2" title={model.name}>
-                {displayModelName(model.name, catalog)}
+                {modelDisplayName(model.name)}
               </span>
               <span className="shrink-0 text-[11px] text-muted tabular">{formatCredits(model.amount)}</span>
             </div>

@@ -4,6 +4,7 @@ import type { LocalAppState, LocalReport } from '../../shared/local'
 import { isNewerVersion } from '../../shared/update.ts'
 import { loadInstallers, type InstallerEntry } from '../install/manifest.ts'
 import { readAccess } from './access.ts'
+import { readRunningState } from './process.ts'
 import { readDesktopVersion } from './exe-version.ts'
 import {
   normalizeVersion,
@@ -181,7 +182,7 @@ export async function detectLocal(force = false, userDataDir?: string): Promise<
   const inventory = await queryWindowsInventory(force)
   const installers = await loadInstallers().catch(() => [])
 
-  const apps = await Promise.all(
+  const detected = await Promise.all(
     TARGETS.map(async (target) => {
       const state = await detectTarget(
         target,
@@ -192,6 +193,8 @@ export async function detectLocal(force = false, userDataDir?: string): Promise<
       return withUpdate(state)
     })
   )
+  // 一次 tasklist 补全运行状态：配置写完后界面要提示「重启才生效」
+  const apps = await readRunningState(detected)
 
   return {
     platform: process.platform,

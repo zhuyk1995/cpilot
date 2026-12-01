@@ -49,6 +49,9 @@ const api = {
     /** 启动应用（商店包走 AUMID，CLI 开终端） */
     open: (id: LocalTargetId): Promise<{ ok: boolean; message?: string }> =>
       ipcRenderer.invoke('local:open', id),
+    /** 重启应用：先结束进程再启动，配置改动才会生效 */
+    restart: (id: LocalTargetId): Promise<{ ok: boolean; message?: string }> =>
+      ipcRenderer.invoke('local:restart', id),
     /** 读取某应用的真实接入配置（网关地址 / 模型 / 密钥尾号） */
     access: (id: LocalTargetId): Promise<AccessSnapshot> => ipcRenderer.invoke('local:access', id),
     /** 写入模型与密钥：备份 → 原子写 → 回读校验 */

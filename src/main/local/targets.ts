@@ -75,6 +75,11 @@ export interface LocalTarget {
   downloadPageUrl?: string
   /** 终端里用于启动 CLI 的命令名 */
   cliCommand?: string
+  /**
+   * 进程名（不含 .exe），用于判断应用是否正在运行。
+   * CLI 目标不填：claude.exe 与桌面 Claude 同名，按名字分不清，会误判。
+   */
+  processNames?: string[]
 }
 
 /**
@@ -109,6 +114,7 @@ export const TARGETS: LocalTarget[] = [
     managedKeys: [],
     appxNames: ['Claude'],
     startAppPattern: /^Claude$/i,
+    processNames: ['claude'],
     downloadPageUrl: 'https://claude.ai/download'
   },
   {
@@ -134,6 +140,7 @@ export const TARGETS: LocalTarget[] = [
     managedKeys: ['OPENAI_API_KEY', 'ANTHROPIC_AUTH_TOKEN'],
     appxNames: ['OpenAI.Codex', 'ChatGPT'],
     startAppPattern: /^(ChatGPT|OpenAI)/i,
+    processNames: ['ChatGPT', 'Codex'],
     downloadPageUrl: 'https://chatgpt.com/download'
   },
   {
@@ -180,6 +187,7 @@ export const TARGETS: LocalTarget[] = [
     managedKeys: [],
     appxNames: ['DeepSeek', 'DeepSeekHarness', 'DSHDesktop'],
     startAppPattern: /^(DeepSeek Harness|DSH Desktop|DeepSeek|dsh)/i,
+    processNames: ['DSH Desktop', 'DeepSeek Harness', 'DeepSeek'],
     downloadPageUrl: DEEPSEEK_OFFICIAL_URL
   },
   {
@@ -206,6 +214,7 @@ export const TARGETS: LocalTarget[] = [
     managedKeys: [],
     appxNames: ['Loop'],
     startAppPattern: /^Loop$/i,
+    processNames: ['Loop'],
     downloadPageUrl: LOOP_DOWNLOAD_DIR
   }
 ]

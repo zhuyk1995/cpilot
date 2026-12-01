@@ -18,7 +18,6 @@ import { useLocalDetect } from '../lib/useLocalDetect'
 import { usePrefs } from '../lib/usePrefs'
 import { applyToInstalledAgents, ensureProvisionedKey, pendingTargets } from '../lib/applyAll'
 import { useProfile } from '../lib/useProfile'
-import { useModelCatalog } from '../lib/useModelCatalog'
 import type { AppFilter } from '../types'
 
 /** 加载骨架：保持与真实内容一致的版式，避免数据回来时整页跳动 */
@@ -86,7 +85,6 @@ export function OverviewPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState<AppFilter>('all')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
-  const catalog = useModelCatalog()
   const { state, refresh } = useDashboard(filter === 'all' ? undefined : filter)
   const { disabled: hiddenApps } = usePrefs()
   const { profile } = useProfile()
@@ -221,10 +219,10 @@ export function OverviewPage() {
 
             <div className="mt-4 grid grid-cols-[2fr_1fr] gap-4">
               <CostChart series={data.costSeries} total={data.costTotal} />
-              <ModelDistribution models={data.models} catalog={catalog} />
+              <ModelDistribution models={data.models} />
             </div>
 
-            <RequestTable requests={data.requests} filter={filter} catalog={catalog} />
+            <RequestTable requests={data.requests} filter={filter} />
           </>
         )}
       </div>

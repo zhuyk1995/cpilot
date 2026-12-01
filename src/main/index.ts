@@ -33,6 +33,7 @@ import { installApp, installerInfo, uninstallApp } from './install/apps'
 import { planUninstall, uninstallCpilot } from './uninstall'
 import { revertForUninstall } from './local/uninstall-plan'
 import { openApp } from './local/launch'
+import { restartApp } from './local/process'
 import { fetchModels, probeGateway } from './local/probe'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
@@ -362,6 +363,16 @@ async function registerIpc(): Promise<void> {
     if (!state) return { ok: false, message: '未识别的应用' }
     const result = await openApp(state)
     log('ipc', 'local:open', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    return result
+  })
+
+  /** 重启应用：结束进程后按原方式启动，让新写的配置生效 */
+  ipcMain.handle('local:restart', async (_event, id: LocalTargetId) => {
+    const report = await detectLocal(false, userDataDir)
+    const state = report.apps.find((item) => item.id === id)
+    if (!state) return { ok: false, message: '未识别的应用' }
+    const result = await restartApp(state)
+    log('ipc', 'local:restart', id, result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
   })
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelOption } from '@shared/local'
+import { modelDisplayName } from '@shared/model-name'
 import { Input } from './Input'
 import { cn } from '../../lib/format'
 
@@ -73,8 +74,13 @@ export function ModelPicker({
     }
   }
 
+  // 搜索同时匹配原始 id 与展示名，用户记得哪个都能找到
+  const keyword = filter.trim().toLowerCase()
   const filtered = (models ?? []).filter((item) =>
-    filter.trim() ? item.id.toLowerCase().includes(filter.trim().toLowerCase()) : true
+    keyword
+      ? item.id.toLowerCase().includes(keyword) ||
+        modelDisplayName(item.id).toLowerCase().includes(keyword)
+      : true
   )
 
   return (
@@ -98,6 +104,9 @@ export function ModelPicker({
         onChange={(event) => onChange(event.target.value)}
       />
 
+      {!open && value.trim() !== '' && modelDisplayName(value) !== value.trim() && (
+        <p className="mt-1 text-[12px] text-muted-2">{modelDisplayName(value)}</p>
+      )}
       {hint && !open && <p className="mt-1 text-[12px] text-muted-2">{hint}</p>}
 
       {open && (
@@ -144,7 +153,14 @@ export function ModelPicker({
                     item.id === value && 'bg-[#f7f3eb]'
                   )}
                 >
-                  <span className="truncate font-mono text-[12px] text-ink-2">{item.id}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] text-ink-2">
+                      {modelDisplayName(item.id)}
+                    </span>
+                    <span className="block truncate font-mono text-[11px] text-muted-2">
+                      {item.id}
+                    </span>
+                  </span>
                   {item.ownedBy && (
                     <span className="shrink-0 text-[11px] text-muted-2">{item.ownedBy}</span>
                   )}

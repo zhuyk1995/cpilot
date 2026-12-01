@@ -47,6 +47,7 @@ export interface CpilotLocalApi {
   }) => Promise<ApplyOutcome>
   revert: (backupId: string) => Promise<RevertOutcome>
   open: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
+  restart: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
   access: (id: LocalTargetId) => Promise<AccessSnapshot>
   writeAccess: (payload: {
     targetId: LocalTargetId

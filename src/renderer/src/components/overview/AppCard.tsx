@@ -56,6 +56,10 @@ export function AppCard({
         text: `可更新至 ${state.latestVersion ?? ''}`.trim()
       }
     }
+    // 正在运行：配置改动要重启才生效，详情页可一键重启
+    if (state.running) {
+      return { dot: 'bg-teal', text: '运行中 · 配置改动需重启' }
+    }
     return { dot: 'bg-teal', text: state.version ? `已就绪 · ${state.version}` : '已就绪' }
   })()
 

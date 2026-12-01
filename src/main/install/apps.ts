@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync } from 'node:fs'
+import { createWriteStream, existsSync } from 'node:fs'
 import { mkdir, stat, unlink } from 'node:fs/promises'
 import * as http from 'node:http'
 import * as https from 'node:https'
@@ -15,6 +14,7 @@ import type {
 } from '../../shared/local'
 import { findTarget, isOfficialDownloadUrl } from '../local/targets'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
+import { reuseDownloadedFile, sha256Of } from './reuse.ts'
 
 /**
  * 应用安装包来源。
@@ -72,7 +72,7 @@ function requestOnce(
         resolve({ status, stream: response, location: response.headers.location })
         return
       }
-      if (status >= 400) {
+      if (status >= 400 && status !== 416) {
         response.resume()
         reject(new Error('下载失败，请检查网络后重试'))
         return
@@ -100,6 +100,20 @@ async function downloadFile(
 
   const { status, stream, location } = await requestOnce(url, headers)
   if (location) return downloadFile(new URL(location, url).toString(), targetPath, onProgress, targetId, totalHint, redirects + 1)
+
+  // 416：本地文件已经不短于远端（上次其实下完了）。继续当失败会让用户永远装不上，
+  // 直接交给 sha256 校验判断是否可用；不匹配时由调用方删掉重下。
+  if (status === 416 && existing > 0) {
+    stream.resume()
+    emit(onProgress, targetId, {
+      phase: 'download',
+      received: existing,
+      total: existing,
+      percent: 100,
+      bytesPerSecond: 0
+    })
+    return { path: targetPath, received: existing }
+  }
 
   const resumed = status === 206 && existing > 0
   const length = Number(stream.headers['content-length'] ?? 0)
@@ -144,16 +158,6 @@ async function downloadFile(
   return { path: targetPath, received }
 }
 
-async function sha256Of(path: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha256')
-    const stream = createReadStream(path)
-    stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('error', reject)
-    stream.on('end', () => resolve(hash.digest('hex')))
-  })
-}
-
 async function runInstaller(path: string, args: string[]): Promise<InstallOutcome> {
   const name = basename(path).toLowerCase()
 
@@ -184,6 +188,27 @@ async function runInstaller(path: string, args: string[]): Promise<InstallOutcom
 
   const error = await shell.openPath(path)
   return error ? { ok: false, message: error } : { ok: true, message: '已打开安装包', path, launched: true }
+}
+
+/** 缓存里已有完好的包就直接用，省掉一次几十 MB 的重复下载 */
+async function reuseDownload(
+  entry: InstallerEntry,
+  targetPath: string,
+  onProgress: ProgressHandler | undefined,
+  targetId: LocalTargetId
+): Promise<number | null> {
+  const result = await reuseDownloadedFile({ path: targetPath, sha256: entry.sha256 })
+  if (!result.reused) return null
+
+  emit(onProgress, targetId, {
+    phase: 'download',
+    received: result.size,
+    total: result.size,
+    percent: 100,
+    bytesPerSecond: 0,
+    message: '已使用上次下载好的安装包'
+  })
+  return result.size
 }
 
 /**
@@ -218,12 +243,11 @@ export async function installApp(
     const targetPath = join(options.downloadDir, fileName)
 
     try {
-      const { received } = await downloadFile(
-        entry.downloadUrl,
-        targetPath,
-        options.onProgress,
-        targetId
-      )
+      // 已经下好且摘要一致：直接进安装，不再重复拉 46MB
+      const reused = await reuseDownload(entry, targetPath, options.onProgress, targetId)
+      let received: number =
+        reused ??
+        (await downloadFile(entry.downloadUrl, targetPath, options.onProgress, targetId)).received
 
       if (entry.sha256) {
         emit(options.onProgress, targetId, {
@@ -234,10 +258,18 @@ export async function installApp(
           bytesPerSecond: 0,
           message: '正在校验安装包完整性'
         })
-        const actual = await sha256Of(targetPath)
+        let actual = await sha256Of(targetPath).catch(() => '')
         if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
+          // 复用或断点续传的包不对：删掉重新下一遍，不给用户留一个「点了没反应」的按钮
           await unlink(targetPath).catch(() => undefined)
-          throw new Error('安装包校验没通过，已删除，请重试')
+          received = (
+            await downloadFile(entry.downloadUrl, targetPath, options.onProgress, targetId)
+          ).received
+          actual = await sha256Of(targetPath).catch(() => '')
+          if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
+            await unlink(targetPath).catch(() => undefined)
+            throw new Error('安装包校验没通过，已删除，请重试')
+          }
         }
       }
 
