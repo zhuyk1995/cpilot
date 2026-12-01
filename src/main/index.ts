@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import type {
@@ -14,6 +15,7 @@ import type {
 } from '../shared/local'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import { ApiError } from './api/client'
+import { revealApiKey } from './api/api-key'
 import { buildAuthorizeUrl, createPkcePair, exchangeCode, isExpiringSoon, parseCallback, refreshTokenSet } from './api/auth'
 import { fetchBalance, fetchEntitlements } from './api/billing'
 import { fetchUsage, fetchUsageLogs } from './api/usage'
@@ -22,19 +24,30 @@ import { clearAuth, readAuth, writeAuth, type SecretCipher } from './auth/store'
 import { resolveProfile } from './auth/profile'
 import { createModelCatalogClient } from './api/models'
 import { applyTargets } from './local/apply'
+import { readAccess, writeAccess } from './local/access'
+import { autoProvisionInstalled, type AutoProvisionResult } from './local/autoprovision'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal } from './local/detect'
+import { gatewaySettings, writeGateway } from './local/gateway'
+import { installApp, installerInfo, uninstallApp } from './install/apps'
+import { planUninstall, uninstallCpilot } from './uninstall'
+import { revertForUninstall } from './local/uninstall-plan'
+import { openApp } from './local/launch'
+import { fetchModels, probeGateway } from './local/probe'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
 import { readPrefs, setDisabled, setOption } from './local/prefs'
-import { clearApiKey, vaultStatus, writeApiKey } from './local/vault'
+import { clearApiKey, readApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
+import { createUpdater, type Updater } from './update'
+import { UPDATE_FEED_URL, isLegacySource, migrateFeedUrl } from './update/source'
+import type { DownloadProgress, InstallResult, UpdateCheckResult } from '../shared/update'
 
 const isMac = process.platform === 'darwin'
 /** 开机自启时带此参数：只驻留托盘，不打开主窗口 */
 const hiddenStart = process.argv.includes('--hidden')
-/** 平台账户中心，同源反代 identity-api 的 /api/** */
+/** 平台账户中心（正式域名待定，可用 CPILOT_API_BASE 覆盖，不要在界面上展示） */
 const API_BASE = process.env['CPILOT_API_BASE'] ?? 'https://account.callfansai.com'
 /** 平台 SSO（Keycloak）：realm consumer 下为桌面端单开的公共客户端 */
 const SSO_ISSUER = process.env['CPILOT_SSO_ISSUER'] ?? 'https://sso.callfansai.com/realms/consumer'
@@ -42,6 +55,58 @@ const SSO_CLIENT_ID = process.env['CPILOT_SSO_CLIENT_ID'] ?? 'cpilot'
 /** 桌面端回调：需要平台把该地址加入 redirect_uri 白名单 */
 const LOGIN_PORT = Number(process.env['CPILOT_LOGIN_PORT'] ?? 53100)
 const LOGIN_REDIRECT = `http://127.0.0.1:${LOGIN_PORT}/callback`
+
+/**
+ * 更新源配置。
+ *
+ * 安装包与清单同放在国内 HTTPS 静态目录（Gitee Release 单附件 100M 且企业仓库不公开，用不了）。
+ * 旧源 47.87.66.98:3000 是境外明文 HTTP，实测仅 ~6 KB/s，已弃用；
+ * 换源只改 update/source.ts 的 UPDATE_FEED_URL 一处，或打包后改 resources/update-feed.txt。
+ */
+const DEFAULT_UPDATE_FEED = UPDATE_FEED_URL
+
+/**
+ * 清单地址优先级：环境变量 > 安装目录里的 update-feed.txt > 打包时的默认值。
+ * update-feed.txt 是为了「换了服务器/端口/域名」时运维改一行文本就能切，不用重新出包。
+ *
+ * 旧源自动迁移：已安装用户的 update-feed.txt 里可能仍是 47 开头，
+ * 这里就地映射到国内源，**无需重装、无需手改文件**；环境变量是用户显式指定，保持原样不覆盖。
+ */
+function resolveUpdateFeed(): string {
+  const fromEnv = process.env['CPILOT_UPDATE_FEED']
+  if (fromEnv) return fromEnv
+
+  const candidates = [
+    join(process.resourcesPath ?? '', 'update-feed.txt'),
+    join(app.getAppPath(), 'build', 'update-feed.txt')
+  ]
+  for (const file of candidates) {
+    if (!file || !existsSync(file)) continue
+    const url = readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => /^https?:\/\//.test(line))
+    if (!url) continue
+    if (isLegacySource(url)) {
+      const migrated = migrateFeedUrl(url)
+      log('update', `feed migrated: ${url} -> ${migrated}`)
+      return migrated
+    }
+    return url
+  }
+  return DEFAULT_UPDATE_FEED
+}
+
+const UPDATE_CONFIG = {
+  apiBase: process.env['CPILOT_UPDATE_API'] ?? 'https://gitee.com/api/v5',
+  owner: process.env['CPILOT_UPDATE_OWNER'] ?? 'callfans',
+  repo: process.env['CPILOT_UPDATE_REPO'] ?? 'cpilot',
+  token: process.env['CPILOT_GITEE_TOKEN'],
+  manifestUrl: resolveUpdateFeed()
+}
+/** 启动后延迟 20 秒做首次检查，之后每 6 小时一次 */
+const UPDATE_INITIAL_DELAY = 20_000
+const UPDATE_INTERVAL = 6 * 60 * 60_000
 
 interface LoginResult {
   ok: boolean
@@ -54,6 +119,9 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 let userDataDir = ''
+let updater: Updater | null = null
+/** 启动检查时窗口可能还没建好，先把结果攒着，等渲染进程就绪后主动来取 */
+let pendingUpdate: UpdateCheckResult | null = null
 
 /** 令牌加密：有系统密钥库就用 safeStorage，否则退化为 base64（仅开发环境可能命中） */
 const secretCipher: SecretCipher = {
@@ -67,6 +135,33 @@ const secretCipher: SecretCipher = {
       ? safeStorage.decryptString(buffer)
       : buffer.toString('utf8')
   }
+}
+
+/**
+ * 自动配置串行队列：登录、安装完成、启动补齐三处都会触发，
+ * 串起来跑避免同一文件被并发写。成功写入后通知界面刷新。
+ */
+let provisionQueue: Promise<unknown> = Promise.resolve()
+
+function runAutoProvision(
+  options: { only?: LocalTargetId; force?: boolean } = {}
+): Promise<AutoProvisionResult> {
+  const task = provisionQueue.then(async () => {
+    const result = await autoProvisionInstalled(userDataDir, secretCipher, options).catch(
+      (): AutoProvisionResult => ({
+        total: 0,
+        okCount: 0,
+        applied: [],
+        failed: [],
+        message: ''
+      })
+    )
+    log('ipc', 'local:auto-provision', `${result.okCount}/${result.total}`, result.skipped ?? '')
+    if (result.okCount > 0) mainWindow?.webContents.send('local:provisioned', result)
+    return result
+  })
+  provisionQueue = task.catch(() => undefined)
+  return task
 }
 
 function trayIcon(): Electron.NativeImage {
@@ -150,6 +245,16 @@ function setupTray(): void {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: '打开主窗口', click: () => showMainWindow() },
+        {
+          label: '检查更新',
+          click: () => {
+            showMainWindow()
+            // 用户主动点：强制刷新，忽略 60 秒缓存
+            void ensureUpdater()
+              .check(true)
+              .catch((error: unknown) => log('tray', 'check update failed', String(error)))
+          }
+        },
         { type: 'separator' },
         {
           label: '退出 CPilot',
@@ -187,6 +292,54 @@ async function buildSettings(): Promise<AppSettings> {
   }
 }
 
+/** 惰性创建：userDataDir 在 ready 之后才有值 */
+function ensureUpdater(): Updater {
+  if (updater) return updater
+  updater = createUpdater({
+    currentVersion: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    downloadDir: join(userDataDir, 'updates'),
+    config: UPDATE_CONFIG,
+    logger: (line) => log('update', line),
+    onAvailable: (result) => {
+      pendingUpdate = result
+      const version = result.release?.version ?? ''
+      tray?.setToolTip(`CPilot · 可更新至 ${version}`)
+      mainWindow?.webContents.send('update:available', result)
+    },
+    onProgress: (progress: DownloadProgress) => {
+      mainWindow?.webContents.send('update:progress', progress)
+    },
+    launchInstaller: launchInstaller,
+    openExternal: async (url) => {
+      await shell.openExternal(url)
+    }
+  })
+  return updater
+}
+
+/** 平台相关的安装动作：Windows 起 NSIS 安装器（先退出自身释放文件占用），mac 打开 dmg */
+async function launchInstaller(installerPath: string): Promise<InstallResult> {
+  if (process.platform === 'win32') {
+    try {
+      // 不传 /S：让用户看得见安装过程，也能改安装目录
+      spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref()
+      log('update', 'installer spawned', installerPath)
+      setTimeout(() => app.quit(), 400)
+      return { ok: true, message: '安装程序已启动，应用即将退出' }
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : '启动安装程序失败' }
+    }
+  }
+
+  const error = await shell.openPath(installerPath)
+  if (error) return { ok: false, message: error }
+  return process.platform === 'darwin'
+    ? { ok: true, message: '已打开 dmg，请把 CPilot 拖入「应用程序」完成替换' }
+    : { ok: true, message: '已打开安装包' }
+}
+
 async function registerIpc(): Promise<void> {
   ipcMain.on('win:minimize', () => mainWindow?.minimize())
   ipcMain.on('win:maximize', () => {
@@ -196,14 +349,146 @@ async function registerIpc(): Promise<void> {
   })
   ipcMain.on('win:close', () => mainWindow?.close())
 
-  ipcMain.handle('local:detect', async () => {
-    const report = await detectLocal()
+  ipcMain.handle('local:detect', async (_event, force?: boolean) => {
+    const report = await detectLocal(Boolean(force), userDataDir)
     log('ipc', 'local:detect', `${report.durationMs}ms`)
     return report
   })
 
+  /** 启动应用：AUMID 激活 / exe 打开 / CLI 开终端 */
+  ipcMain.handle('local:open', async (_event, id: LocalTargetId) => {
+    const report = await detectLocal(false, userDataDir)
+    const state = report.apps.find((item) => item.id === id)
+    if (!state) return { ok: false, message: '未识别的应用' }
+    const result = await openApp(state)
+    log('ipc', 'local:open', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    return result
+  })
+
+  ipcMain.handle('local:access', async (_event, id: LocalTargetId) =>
+    readAccess(id, { userDataDir })
+  )
+
+  ipcMain.handle(
+    'local:access:write',
+    async (_event, payload: { targetId: LocalTargetId; baseUrl: string; token: string; model?: string }) => {
+      // 表单留空时沿用本地保管的密钥，避免每次接入都要重新粘贴
+      const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
+      const result = await writeAccess({ ...payload, token }, { userDataDir })
+      log('ipc', 'local:access:write', payload.targetId, result.ok ? 'ok' : (result.message ?? 'failed'))
+      if (result.ok) {
+        // 填了密钥就同步进本地保管，后续探活与其它应用都能复用
+        if (payload.token?.trim()) await writeApiKey(userDataDir, secretCipher, payload.token)
+        // 顺手把这次填的地址/模型记成全局默认，下次接入直接预填
+        await writeGateway(userDataDir, { baseUrl: payload.baseUrl, model: payload.model })
+      }
+      return result
+    }
+  )
+
+  /**
+   * 一键把平台下发的地址与主 Key 写进本机已安装的应用。
+   * 幂等：已接入的默认跳过，force 才重写。
+   */
+  ipcMain.handle(
+    'local:auto-provision',
+    async (_event, options?: { only?: LocalTargetId; force?: boolean }) =>
+      runAutoProvision(options ?? {})
+  )
+
+  ipcMain.handle('local:probe', async (_event, payload: { baseUrl: string; token: string }) => {
+    const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
+    if (!token) return { ok: false, code: 'unauthorized', message: '还没有可用的密钥，请先完成登录或联系管理员' }
+    const result = await probeGateway({ baseUrl: payload.baseUrl, token })
+    log('ipc', 'local:probe', result.code ?? '-', String(result.latencyMs ?? ''))
+    return result
+  })
+
+  ipcMain.handle('gateway:models', async (_event, payload: { baseUrl: string; token: string }) => {
+    const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
+    if (!token) {
+      return { ok: false, code: 'unauthorized', models: [], message: '还没有可用的密钥，请先完成登录或联系管理员' }
+    }
+    const result = await fetchModels({ baseUrl: payload.baseUrl, token })
+    log('ipc', 'gateway:models', result.ok ? `${result.models.length} models` : (result.code ?? 'failed'))
+    return result
+  })
+
+  ipcMain.handle('local:installer', async (_event, id: LocalTargetId, force?: boolean) =>
+    installerInfo(id, Boolean(force))
+  )
+
+  ipcMain.handle('local:install', async (_event, id: LocalTargetId) => {
+    const result = await installApp(id, {
+      downloadDir: join(userDataDir, 'downloads'),
+      onProgress: (progress) => mainWindow?.webContents.send('app:install-progress', progress)
+    })
+    log('ipc', 'local:install', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    // 装完立刻配好，不用用户再回详情页点一次
+    if (result.ok) void runAutoProvision({ only: id })
+    return result
+  })
+
+  ipcMain.handle('local:uninstall', async (_event, id: LocalTargetId) => {
+    const report = await detectLocal(false, userDataDir)
+    const state = report.apps.find((item) => item.id === id)
+    if (!state?.installed) return { ok: false, message: '未检测到本机安装' }
+    const result = await uninstallApp({
+      id,
+      label: state.label,
+      installSource: state.installSource
+    })
+    log('ipc', 'local:uninstall', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    return result
+  })
+
+  ipcMain.handle('gateway:get', async () => gatewaySettings(userDataDir, secretCipher))
+
+  ipcMain.handle(
+    'gateway:save',
+    async (_event, payload: { baseUrl?: string; model?: string; token?: string; clearKey?: boolean }) => {
+      if (payload.token) await writeApiKey(userDataDir, secretCipher, payload.token)
+      if (payload.clearKey) await clearApiKey(userDataDir)
+      await writeGateway(userDataDir, { baseUrl: payload.baseUrl, model: payload.model })
+      log('ipc', 'gateway:save', payload.baseUrl ?? '-', payload.token ? 'key-updated' : 'key-kept')
+      return gatewaySettings(userDataDir, secretCipher)
+    }
+  )
+
   /** 所有 HTTP 请求统一经此落日志；只含方法/路径/状态/耗时/错误码 */
   const httpLog = (line: string): void => log('http', line)
+
+  ipcMain.handle('update:check', async (_event, force?: boolean): Promise<UpdateCheckResult> => {
+    const result = await ensureUpdater().check(Boolean(force))
+    pendingUpdate = result.hasUpdate ? result : null
+    log(
+      'ipc',
+      'update:check',
+      result.ok ? `${result.current} -> ${result.release?.version ?? '-'}` : (result.code ?? 'failed')
+    )
+    return result
+  })
+
+  ipcMain.handle('update:last', async (): Promise<UpdateCheckResult | null> => {
+    return pendingUpdate ?? ensureUpdater().lastResult()
+  })
+
+  ipcMain.handle('update:download', async () => {
+    const result = await ensureUpdater().download()
+    log('ipc', 'update:download', result.ok ? (result.path ?? 'ok') : (result.message ?? 'failed'))
+    return result
+  })
+
+  ipcMain.handle('update:install', async () => {
+    const result = await ensureUpdater().install()
+    log('ipc', 'update:install', result.ok ? 'ok' : (result.message ?? 'failed'))
+    return result
+  })
+
+  ipcMain.handle('update:open-page', async () => {
+    await ensureUpdater().openPage()
+    return { ok: true }
+  })
 
   ipcMain.handle('app:settings', async () => buildSettings())
 
@@ -234,6 +519,37 @@ async function registerIpc(): Promise<void> {
     const error = await shell.openPath(dir)
     log('ipc', 'app:open-logs', dir, error || 'ok')
     return { ok: !error, message: error || undefined }
+  })
+
+  /** 卸载 CPilot 前先给渲染层看要还原哪些目标 */
+  ipcMain.handle('app:uninstall:plan', async () => planUninstall(userDataDir))
+
+  /** 卸载 CPilot：还原配置 → 校验 → 清密钥 → 拉起卸载器 → 自身退出 */
+  ipcMain.handle('app:uninstall', async () => {
+    const result = await uninstallCpilot({ userDataDir })
+    log('ipc', 'app:uninstall', result.ok ? 'ok' : (result.message ?? 'failed'), result.reverted.join(','))
+    if (result.ok) {
+      // 先让卸载器拿到文件句柄，再退出自身，避免自删失败
+      setTimeout(() => {
+        quitting = true
+        app.quit()
+      }, 800)
+    }
+    return result
+  })
+
+  /** 只允许 http(s)，避免被当成任意协议处理器 */
+  ipcMain.handle('app:open-url', async (_event, url: string) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { ok: false, message: '只支持打开 http(s) 链接' }
+      }
+      await shell.openExternal(parsed.toString())
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : '链接格式不正确' }
+    }
   })
 
   ipcMain.on('app:quit', () => {
@@ -314,6 +630,28 @@ async function registerIpc(): Promise<void> {
     }
   })
 
+  /**
+   * 登录后自动签发并保存主 Key（首次 reveal 会由平台生成）。
+   * 失败不影响登录本身：只记日志，用户仍可手动填密钥。
+   */
+  const provisionApiKey = async (token: string): Promise<boolean> => {
+    try {
+      const status = await vaultStatus(userDataDir, secretCipher)
+      if (status.configured) return true
+      const key = await revealApiKey({ baseUrl: API_BASE, logger: httpLog }, token)
+      if (!key) {
+        log('ipc', 'auth:provision-key', 'empty')
+        return false
+      }
+      await writeApiKey(userDataDir, secretCipher, key)
+      log('ipc', 'auth:provision-key', 'ok')
+      return true
+    } catch (error) {
+      log('ipc', 'auth:provision-key', 'failed', error instanceof Error ? error.message : String(error))
+      return false
+    }
+  }
+
   /** 用户资料：平台 /me 优先，失败回退 idToken claims；两者都没有就返回空 */
   ipcMain.handle('auth:profile', async () => {
     const access = await currentAccessToken()
@@ -331,21 +669,8 @@ async function registerIpc(): Promise<void> {
    * 远端密钥无法删除（个人账户只有一个主 Key，只有 rotate），文案里引导用户去官网处理。
    */
   ipcMain.handle('auth:logout', async () => {
-    const layout = layoutFor(userDataDir)
-    const entries = await readManifest(layout.manifestPath)
-    const reverted: string[] = []
-    const failed: string[] = []
-    const seen = new Set<string>()
-
-    // 每个目标只撤最近一次备份，避免把更早的历史状态盖回来
-    for (const entry of [...entries].reverse()) {
-      if (seen.has(entry.targetId)) continue
-      seen.add(entry.targetId)
-
-      const result = await revertBackup({ userDataDir, backupId: entry.backupId })
-      if (result.ok) reverted.push(entry.targetId)
-      else failed.push(entry.targetId)
-    }
+    // 与卸载共用一份还原语义：还原到「接入之前」，接入时新建的文件直接删除
+    const { reverted, failed } = await revertForUninstall(userDataDir)
 
     await clearApiKey(userDataDir)
     await clearAuth(userDataDir)
@@ -428,8 +753,12 @@ async function registerIpc(): Promise<void> {
             issuer: SSO_ISSUER,
             clientId: SSO_CLIENT_ID
           })
+          // 登录即签发主 Key：拿不到不阻断登录，后续仍可在设置里手动配置
+          const provisioned = await provisionApiKey(tokens.accessToken)
           response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
           finish({ ok: true })
+          // 拿到密钥就把已安装的应用一次配好，用户回到界面即可直接用
+          if (provisioned) void runAutoProvision()
         })
         .catch((error: unknown) => {
           response.end('<h3>换取令牌失败，请回到 CPilot 查看提示。</h3>')
@@ -474,6 +803,14 @@ async function registerIpc(): Promise<void> {
     vaultStatus(userDataDir, secretCipher)
   )
 
+  /** 老版本登录用户补签：vault 为空时从平台 reveal 主 Key */
+  ipcMain.handle('auth:provision-key', async (): Promise<{ ok: boolean; message?: string }> => {
+    const access = await currentAccessToken()
+    if (!access.ok) return { ok: false, message: '请先登录' }
+    const ok = await provisionApiKey(access.token)
+    return { ok, message: ok ? undefined : '平台暂时没有返回密钥，请稍后重试' }
+  })
+
   ipcMain.handle('vault:set', async (_event, key: string) => {
     try {
       const status = await writeApiKey(userDataDir, secretCipher, key)
@@ -503,7 +840,8 @@ async function registerIpc(): Promise<void> {
       backupId: entry.backupId,
       targetId: entry.targetId as LocalTargetId,
       createdAt: entry.createdAt,
-      sourcePath: entry.sourcePath
+      sourcePath: entry.sourcePath,
+      created: entry.created
     }))
   })
 
@@ -586,6 +924,15 @@ if (!gotLock) {
     await registerIpc()
     createWindow()
     setupTray()
+
+    // 启动后静默补齐：以前登录过但没配成功的应用，开机自动修好（未登录无密钥，直接跳过）
+    setTimeout(() => void runAutoProvision(), 6000)
+
+    // 后台感知版本升级：启动 20 秒后一次，此后每 6 小时一次
+    ensureUpdater().startAutoCheck({
+      initialDelayMs: UPDATE_INITIAL_DELAY,
+      intervalMs: UPDATE_INTERVAL
+    })
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

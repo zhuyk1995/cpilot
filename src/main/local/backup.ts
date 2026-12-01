@@ -3,7 +3,12 @@ import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { writeFileAtomic } from './atomic.ts'
-import { appendManifest, findReusableBackup, type ManifestEntry } from './manifest.ts'
+import {
+  appendManifest,
+  findReusableBackup,
+  readManifest,
+  type ManifestEntry
+} from './manifest.ts'
 import { layoutFor } from './paths.ts'
 
 export interface CreateBackupInput {
@@ -37,6 +42,31 @@ export interface BackupMeta {
 /** Windows 文件名不能含冒号，ISO 时间戳需要转义 */
 function stamp(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-')
+}
+
+/**
+ * 记录「这个配置文件是接入时新建的」。
+ * 没有原文件可备份，但恢复时必须知道该删掉它（否则残留受管键）。
+ */
+export async function recordCreatedFile(input: {
+  userDataDir: string
+  targetId: string
+  sourcePath: string
+}): Promise<void> {
+  const layout = layoutFor(input.userDataDir)
+  const entries = await readManifest(layout.manifestPath)
+  if (entries.some((entry) => entry.created && entry.sourcePath === input.sourcePath)) return
+
+  const createdAt = new Date().toISOString()
+  await appendManifest(layout.manifestPath, {
+    backupId: `created-${stamp(new Date())}-${input.targetId}`,
+    targetId: input.targetId,
+    sourcePath: input.sourcePath,
+    sha256: '',
+    createdAt,
+    dir: '',
+    created: true
+  })
 }
 
 export async function createBackup(input: CreateBackupInput): Promise<BackupResult> {

@@ -1,26 +1,25 @@
 import type { DashboardData } from '@shared/api'
 import type {
   Account,
-  AppAccessInfo,
   AppId,
   AppInfo,
-  AppOption,
   CostPoint,
-  InstallTask,
   ModelCost,
   RequestRecord,
   AppFilter
 } from '../types'
 
 /**
- * 一期静态 UI 的唯一数据出口。
- * 二期后端就绪后，将本模块替换为异步 API client（保持返回结构一致），页面无需改动。
+ * 仅浏览器预览用的兜底数据。
+ *
+ * 注意：应用安装状态、版本、接入配置、安装进度都已改为真实探测/真实写入，
+ * 这里只保留「没有主进程桥接时」概览页的账务占位与账号快照。
  */
 
 export const account: Account = {
-  name: '李坤',
-  email: 'kun.li@calfansai.com',
-  plan: 'CLAUDE-GPT'
+  name: '演示账号',
+  email: 'demo@onekit.app',
+  plan: 'Onekit'
 }
 
 /** 本机设备标识：首次启动生成、持久化、不可变；密钥名取其前 6 位 */
@@ -45,82 +44,15 @@ export const release = {
 export const apps: AppInfo[] = [
   { id: 'claude', name: 'Claude', version: '1.4.2', ready: true },
   { id: 'chatgpt', name: 'ChatGPT', version: '26.1007.2', ready: true },
-  { id: 'claude-code', name: 'Claude Code', version: '2.1.328', ready: true }
+  { id: 'claude-code', name: 'Claude Code', version: '2.1.328', ready: true },
+  { id: 'deepseek', name: 'DeepSeek', version: '', ready: false },
+  { id: 'loop', name: 'Loop', version: '', ready: false }
 ]
 
 /** 概览页展示的桌面应用卡（与参考界面一致：Claude 通过侧边栏进入，不在概览展示） */
-export const dashboardApps: AppInfo[] = apps.filter((app) => app.id !== 'claude')
-
-export const appAccess: Record<AppId, AppAccessInfo> = {
-  claude: {
-    configured: true,
-    keyTail: '6bc1',
-    model: 'Claude Opus 5.5',
-    platformVersion: '4.23118.1'
-  },
-  chatgpt: {
-    configured: true,
-    keyTail: '1b1e',
-    model: 'GPT-6.1 Sol',
-    platformVersion: '26.1007.2314'
-  },
-  'claude-code': {
-    configured: true,
-    keyTail: 'b421',
-    model: 'Claude Opus 5.5',
-    platformVersion: '2.1.328'
-  }
-}
-
-/** 可选项按应用配置，不是所有应用都有全部开关 */
-export const appOptions: Record<AppId, AppOption[]> = {
-  claude: [
-    {
-      id: 'zh-ui',
-      label: '中文界面',
-      desc: '通过创建指向中文界面的快捷方式实现，不修改应用本体。Claude 更新后会自动恢复。',
-      on: false
-    },
-    {
-      id: 'plugin-market',
-      label: '插件市场',
-      desc: '约 120 个插件 · 19MB · 1~2 分钟。开启后第一次新建会话可能多等约 1 分钟。',
-      on: false
-    },
-    {
-      id: 'plugin-market-full',
-      label: '官方插件市场（完整）',
-      desc: '约 300 个插件 · 65MB · 几分钟。与插件市场一并开启。',
-      on: false
-    }
-  ],
-  chatgpt: [
-    {
-      id: 'zh-ui',
-      label: '中文界面',
-      desc: '已在桌面创建「ChatGPT 中文版」快捷方式，不修改应用本体。',
-      on: true
-    }
-  ],
-  'claude-code': []
-}
-
-/** 安装任务：目前只有 Claude 处于「下载 Cowork 文件」阶段 */
-export const installTasks: Partial<Record<AppId, InstallTask>> = {
-  claude: {
-    active: true,
-    stage: '正在下载 Cowork 文件',
-    progress: 51,
-    banner:
-      'Claude、ChatGPT、Claude Code 已安装完成，可以使用。Cowork 文件约 2GB，下载完成后会自动重新打开 Claude，在此期间可以先使用其他应用。',
-    subTask: {
-      label: 'Cowork 文件',
-      percent: 18,
-      detail: '正在下载第 1/5 个 Cowork 文件: 362MB/1.90GB · 16.6MB/s · 约 2 分钟',
-      note: '需下载约 2GB，下载后自动预解压，另需约 8GB，请预留约 12GB 磁盘空间'
-    }
-  }
-}
+export const dashboardApps: AppInfo[] = apps.filter(
+  (app) => app.id !== 'claude' && app.id !== 'loop'
+)
 
 const DAYS = [1.2, 0.8, 1.6, 0.6, 2.4, 1.1, 0.9, 1.4, 0.7, 1.9, 1.3, 0.9, 2.1, 1.0, 0.8, 1.5, 1.2, 0.7, 1.8, 1.1, 0.9, 1.6, 1.2, 0.8, 1.4, 1138.6, 0.9, 1.1, 0.7, 1.3, 0.8]
 

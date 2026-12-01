@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Minus, Square, Copy, X } from 'lucide-react'
+import type { UpdateCheckResult } from '@shared/update'
+import { UpdateDialog } from '../settings/UpdateDialog'
 import { BRAND } from '../../brand'
 import { cn } from '../../lib/format'
 
@@ -18,12 +21,35 @@ function Mark() {
   )
 }
 
+/** 0.1.0-dev.202612010200.abc1234 → 0.1.0 */
+function shortVersion(version: string | undefined): string {
+  return version?.split('-')[0] ?? ''
+}
+
 export function TitleBar() {
   const platform = window.cpilot?.platform ?? 'win32'
   const isMac = platform === 'darwin'
   const [maximized, setMaximized] = useState(false)
+  /** 后台检查到的更新：放到标题栏，用户不会错过 */
+  const [update, setUpdate] = useState<UpdateCheckResult | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
 
   useEffect(() => window.cpilot?.win.onMaximizedChange(setMaximized), [])
+
+  useEffect(() => {
+    const api = window.cpilot?.update
+    if (!api) return
+
+    // 启动时的检查可能早于窗口就绪：先取一次存档，再订阅后续检查
+    void api
+      .last()
+      .then((last) => {
+        if (last?.hasUpdate) setUpdate(last)
+      })
+      .catch(() => undefined)
+
+    return api.onAvailable((result) => setUpdate(result))
+  }, [])
 
   const win = window.cpilot?.win
 
@@ -40,6 +66,17 @@ export function TitleBar() {
         <span className="text-[13px] text-muted-2">|</span>
         <span className="text-[13px] text-muted">{BRAND.tagline}</span>
       </div>
+
+      {update && (
+        <button
+          type="button"
+          onClick={() => setDialogOpen(true)}
+          className="no-drag ml-auto mr-1 flex items-center gap-1.5 rounded-full border border-[#E8C4B8] bg-[#FBF1EC] px-2.5 py-1 text-[11px] font-medium text-[#8A4A22] transition-colors hover:bg-[#F7E5DC]"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[#C0392B]" />
+          有新版本 {shortVersion(update.release?.version)}
+        </button>
+      )}
 
       {!isMac && (
         <div className="no-drag ml-auto flex h-full items-stretch">
@@ -73,6 +110,13 @@ export function TitleBar() {
           </button>
         </div>
       )}
+
+      {dialogOpen && update
+        ? createPortal(
+            <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />,
+            document.body
+          )
+        : null}
     </header>
   )
 }

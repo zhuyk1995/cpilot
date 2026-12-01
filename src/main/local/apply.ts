@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { LocalTargetId } from '../../shared/local'
 import { writeFileAtomic } from './atomic.ts'
-import { createBackup, type BackupResult } from './backup.ts'
+import { createBackup, recordCreatedFile, type BackupResult } from './backup.ts'
 import { JsonConfigError, applyManagedEnv, readManagedEnv, sameOutsideObject } from './json.ts'
 import { MANAGED_ENV_KEYS, TARGETS, type LocalTarget } from './targets.ts'
 import { applyManagedToml, readManagedToml, sameOutsideSection, sectionsExcept } from './toml.ts'
@@ -235,6 +235,8 @@ export async function applyTargets(options: {
 
       await mkdir(dirname(configPath), { recursive: true })
       await writeFileAtomic(configPath, after)
+
+      if (created) await recordCreatedFile({ userDataDir: options.userDataDir, targetId, sourcePath: configPath })
 
       const problem = await verifyWrite({
         path: configPath,

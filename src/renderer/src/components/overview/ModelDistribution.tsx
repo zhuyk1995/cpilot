@@ -15,22 +15,22 @@ export function ModelDistribution({
   const max = Math.max(...models.map((model) => model.amount))
 
   return (
-    <Card className="px-5 py-5">
+    <Card className="px-4 py-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-[14px] font-semibold text-ink">模型消耗分布</h3>
-        <span className="text-[12px] text-muted">近 30 天</span>
+        <h3 className="text-[13px] font-semibold text-ink">模型消耗分布</h3>
+        <span className="text-[11px] text-muted">近 30 天</span>
       </div>
 
-      <div className="mt-5 space-y-4">
+      <div className="mt-4 space-y-3">
         {models.map((model, index) => (
           <div key={model.name}>
             <div className="flex items-baseline justify-between gap-3">
-              <span className="truncate text-[13px] text-ink-2" title={model.name}>
+              <span className="truncate text-[12px] text-ink-2" title={model.name}>
                 {displayModelName(model.name, catalog)}
               </span>
-              <span className="shrink-0 text-[12px] text-muted tabular">{formatCredits(model.amount)}</span>
+              <span className="shrink-0 text-[11px] text-muted tabular">{formatCredits(model.amount)}</span>
             </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-track">
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
               <div
                 className="h-full min-w-[6px] rounded-full"
                 style={{

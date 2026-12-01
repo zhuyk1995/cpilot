@@ -23,7 +23,7 @@ export class ApiError extends Error {
 }
 
 export interface ApiClientOptions {
-  /** 例如 https://account.callfansai.com */
+  /** 平台账户中心地址，由主进程注入，界面不展示 */
   baseUrl: string
   /** 测试注入用 */
   fetchImpl?: typeof fetch
@@ -37,6 +37,9 @@ export interface RequestOptions {
   /** Bearer 令牌；匿名接口不传 */
   token?: string
   signal?: AbortSignal
+  /** 默认 GET；reveal / rotate 这类写操作用 POST */
+  method?: 'GET' | 'POST'
+  body?: Record<string, unknown>
 }
 
 interface ErrorBody {
@@ -80,18 +83,21 @@ export async function apiRequest<T>(
   const startedAt = Date.now()
   /** 只记路径，不记 query（可能含 token / 用户标识） */
   const safePath = new URL(url).pathname
+  const method = requestOptions.method ?? 'GET'
   const emit = (status: number, result: string): void => {
-    options.logger?.(`GET ${safePath} ${status} ${Date.now() - startedAt}ms ${result}`)
+    options.logger?.(`${method} ${safePath} ${status} ${Date.now() - startedAt}ms ${result}`)
   }
 
   let response: Response
   try {
     response = await doFetch(url, {
-      method: 'GET',
+      method,
       headers: {
         Accept: 'application/json',
+        ...(requestOptions.body ? { 'Content-Type': 'application/json' } : {}),
         ...(requestOptions.token ? { Authorization: `Bearer ${requestOptions.token}` } : {})
       },
+      body: requestOptions.body ? JSON.stringify(requestOptions.body) : undefined,
       signal: requestOptions.signal ?? AbortSignal.timeout(timeoutMs)
     })
   } catch (error) {
@@ -120,7 +126,7 @@ export async function apiRequest<T>(
   throw new ApiError({
     code,
     status: response.status,
-    message: body.message ?? `请求失败（HTTP ${response.status}）`,
+    message: body.message ?? '请求暂时失败，请稍后重试',
     retryAfterMs
   })
 }

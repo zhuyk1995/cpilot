@@ -1,0 +1,94 @@
+/**
+ * 登录即用：把平台下发的地址 + 主 Key 写进本机已安装的应用。
+ *
+ * 与详情页手工接入共用 writeAccess（备份 → 原子写 → 回读校验），
+ * 只补「已安装但还没接入」的应用，已接入的一律不动，
+ * 避免每次启动都把用户自己改过的配置覆盖回去。
+ */
+import type { LocalTargetId } from '../../shared/local'
+import { needsProvision } from '../../shared/provision.ts'
+import type { SecretCipher } from '../auth/store'
+import { writeAccess } from './access.ts'
+import { detectLocal } from './detect.ts'
+import { readGateway } from './gateway.ts'
+import { readApiKey } from './vault.ts'
+
+export interface AutoProvisionResult {
+  /** 本次需要处理的应用数 */
+  total: number
+  okCount: number
+  applied: string[]
+  failed: Array<{ label: string; message: string }>
+  /** 给界面的一句话；不需要提示时为空串 */
+  message: string
+  /** 跳过原因，仅用于日志 */
+  skipped?: 'no-base-url' | 'no-key' | 'nothing-to-do'
+}
+
+export interface AutoProvisionOptions {
+  /** 只处理这一个应用（安装完成后用） */
+  only?: LocalTargetId
+  /** 已接入也重写（用户主动点「应用生效」时用） */
+  force?: boolean
+  /** 已探测报告可复用，省一次 PowerShell 查询 */
+  report?: Awaited<ReturnType<typeof detectLocal>>
+}
+
+/**
+ * 幂等：已接入的应用默认跳过；无地址 / 无密钥时静默返回，不抛错。
+ */
+export async function autoProvisionInstalled(
+  userDataDir: string,
+  cipher: SecretCipher,
+  options: AutoProvisionOptions = {}
+): Promise<AutoProvisionResult> {
+  const empty = (skipped: AutoProvisionResult['skipped']): AutoProvisionResult => ({
+    total: 0,
+    okCount: 0,
+    applied: [],
+    failed: [],
+    message: '',
+    skipped
+  })
+
+  const gateway = await readGateway(userDataDir)
+  if (!gateway.baseUrl.trim()) return empty('no-base-url')
+
+  const token = await readApiKey(userDataDir, cipher)
+  if (!token) return empty('no-key')
+
+  const report = options.report ?? (await detectLocal(false, userDataDir))
+  const targets = report.apps.filter((item) => needsProvision(item, options))
+
+  if (targets.length === 0) return empty('nothing-to-do')
+
+  const applied: string[] = []
+  const failed: Array<{ label: string; message: string }> = []
+
+  for (const target of targets) {
+    try {
+      const result = await writeAccess(
+        {
+          targetId: target.id,
+          baseUrl: gateway.baseUrl,
+          token,
+          model: gateway.model || undefined
+        },
+        { userDataDir }
+      )
+      if (result.ok) applied.push(target.label)
+      else failed.push({ label: target.label, message: result.message ?? '写入失败' })
+    } catch {
+      failed.push({ label: target.label, message: '写入失败' })
+    }
+  }
+
+  const message =
+    failed.length === 0
+      ? `已自动配置好 ${applied.length} 个应用，可以直接打开使用`
+      : `已配置好 ${applied.length} 个，${failed
+          .map((item) => item.label)
+          .join('、')} 暂时没配置成功，请稍后重试`
+
+  return { total: targets.length, okCount: applied.length, applied, failed, message }
+}

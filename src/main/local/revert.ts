@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writeFileAtomic } from './atomic.ts'
 import { readManifest } from './manifest.ts'
@@ -38,6 +38,18 @@ export async function revertBackup(options: {
 
   if (!entry) {
     return { ok: false, failure: { code: 'NO_BACKUP', message: `找不到备份 ${options.backupId}` } }
+  }
+
+  // 接入时新建的文件：恢复 = 删掉它（幂等，已经不存在也算成功）
+  if (entry.created) {
+    try {
+      await unlink(entry.sourcePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        return { ok: false, failure: { code: 'IO_FAILED', message: String(error) } }
+      }
+    }
+    return { ok: true, restoredPath: entry.sourcePath }
   }
 
   let backupBuffer: Buffer

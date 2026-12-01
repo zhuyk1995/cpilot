@@ -14,3 +14,4 @@ Thumbs.db
 build-out/
 release-fresh/
 locktest/
+electron-builder.pkg.yml

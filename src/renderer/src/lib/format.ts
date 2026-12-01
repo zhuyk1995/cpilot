@@ -63,3 +63,22 @@ export function formatDateTime(iso: string): string {
     hour12: false
   })
 }
+
+/** 字节数 → 人类可读（1024 进制，保留一位小数） */
+export function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB']
+  let size = value
+  let unit = 0
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024
+    unit += 1
+  }
+  return `${size >= 100 || unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`
+}
+
+/** 传输速度 */
+export function formatSpeed(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '—'
+  return `${formatBytes(bytesPerSecond)}/s`
+}

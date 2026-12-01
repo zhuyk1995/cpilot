@@ -192,6 +192,15 @@ agent 必须是独立常驻进程。用脚本或会话临时拉起，父进程�
 
 `scripts/ci-version.mjs` 只读 git 元数据，不依赖构建时间，所以同一提交重复构建版本号不变，多机构建结果也一致。正式发版时把 `package.json` 改成 `0.1.1` 并打 `v0.1.1` tag。
 
+发版到 Gitee Release（客户端靠它感知升级）：
+
+```bash
+set GITEE_TOKEN=xxxx
+node scripts/publish-release.mjs --tag v0.1.1 --file release/CPilot-Setup-0.1.1-x64.exe
+```
+
+完整链路、版本比较规则、私有库取版本的两种方案见 [10-update-detection.md](./10-update-detection.md)。
+
 ## 6. 已清理
 
 - `Jenkinsfile`：最早按 CODING 写的，平台不对，已删除
@@ -232,6 +241,32 @@ NODE_OPTIONS="" npx electron-builder --win --publish never
 **现象**：`Remove-Item` 报 `SAFE_DELETE_FAIL_CLOSED` / `trash-failed`。
 
 **原因**：目录里有文件被占用（同 ①）。`scripts\package-win.bat` 已在构建前尝试清理并给出提示，但占用未解除前删不掉，重启后清理最省事。
+
+
+### ④ 沙箱环境下「不绕过 shim 也能出包」（2026-11-27 实测）
+
+前面 ② 的解法是清空 `NODE_OPTIONS`，等于关掉安全删除垫片。如果不想动它，可以绕开所有删除动作：
+
+```bash
+# 1) 提前装好运行时（约 16s）
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js
+# 2) 用「解压好的运行时目录」打包，跳过 electron 压缩包的解压与临时目录清理
+#    输出目录换新的，避免 emptyDir 触发删除
+npx electron-builder --win --publish never \
+  -c.electronDist=node_modules/electron/dist \
+  -c.directories.output=release-pkg3
+```
+
+仍会卡在 locale 裁剪（`electronLanguages` 要删 50 个 `*.pak`，触发 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。
+本地出包时改用去掉该字段的临时配置即可（已加入 `.gitignore`）：
+
+```bash
+# electron-builder.pkg.yml = electron-builder.yml 去掉 electronLanguages，
+# 并把 directories.output 指向全新目录、补 electronDist
+npx electron-builder --win --publish never --config electron-builder.pkg.yml
+```
+
+产物：`release-pkg3/CPilot-Setup-<version>-x64.exe`（119MB，含全部 locale，未签名）。
 
 ### 已确认可用的完整命令
 

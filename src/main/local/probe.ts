@@ -1,0 +1,186 @@
+import type { ModelListResult, ModelOption, ProbeResult } from '../../shared/local'
+
+/**
+ * 网关探测：一次 GET {baseUrl}/v1/models，同时服务「测试连接」与「获取模型列表」。
+ * 不消耗额度；超时 8 秒，慢网关也不至于把界面吊死。
+ */
+interface GatewayReply {
+  ok: boolean
+  status?: number
+  code: NonNullable<ProbeResult['code']>
+  message: string
+  latencyMs: number
+  models: ModelOption[]
+}
+
+function normalizeModels(body: unknown): ModelOption[] {
+  const list =
+    (body as { data?: unknown[] })?.data ?? (body as { models?: unknown[] })?.models ?? []
+  if (!Array.isArray(list)) return []
+
+  const seen = new Set<string>()
+  const options: ModelOption[] = []
+
+  for (const item of list) {
+    const raw =
+      typeof item === 'string' ? { id: item } : (item as { id?: string; owned_by?: string })
+    const id = typeof raw?.id === 'string' ? raw.id.trim() : ''
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    options.push({ id, ownedBy: typeof raw.owned_by === 'string' ? raw.owned_by : undefined })
+  }
+
+  return options.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+async function callModels(input: {
+  baseUrl: string
+  token: string
+  timeoutMs?: number
+}): Promise<GatewayReply> {
+  const startedAt = Date.now()
+  const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+
+  if (!baseUrl) {
+    return { ok: false, code: 'network', message: '请先填写网关地址', latencyMs: 0, models: [] }
+  }
+
+  let url: URL
+  try {
+    url = new URL(`${baseUrl}/v1/models`)
+  } catch {
+    return {
+      ok: false,
+      code: 'network',
+      message: '网关地址格式不对，应以 http(s):// 开头',
+      latencyMs: 0,
+      models: []
+    }
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${input.token.trim()}`,
+        accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(input.timeoutMs ?? 8000)
+    })
+
+    const latencyMs = Date.now() - startedAt
+    const status = response.status
+
+    if (status === 200) {
+      let models: ModelOption[] = []
+      try {
+        models = normalizeModels(await response.json())
+      } catch {
+        models = []
+      }
+      return { ok: true, status, code: 'ok', message: '连接正常', latencyMs, models }
+    }
+
+    if (status === 401 || status === 403) {
+      return {
+        ok: false,
+        status,
+        code: 'unauthorized',
+        message: '密钥已失效，请重新登录后再试',
+        latencyMs,
+        models: []
+      }
+    }
+    if (status === 402) {
+      return {
+        ok: false,
+        status,
+        code: 'payment_required',
+        message: '账号余额不足，请先充值',
+        latencyMs,
+        models: []
+      }
+    }
+    if (status === 429) {
+      return {
+        ok: false,
+        status,
+        code: 'rate_limited',
+        message: '操作太频繁，请稍后再试',
+        latencyMs,
+        models: []
+      }
+    }
+    if (status === 404) {
+      return {
+        ok: false,
+        status,
+        code: 'not_found',
+        message: '服务地址不对，请联系管理员确认',
+        latencyMs,
+        models: []
+      }
+    }
+
+    return {
+      ok: false,
+      status,
+      code: 'network',
+      message: '服务暂时不可用，请稍后再试',
+      latencyMs,
+      models: []
+    }
+  } catch (error) {
+    const latencyMs = Date.now() - startedAt
+    const name = error instanceof Error ? error.name : ''
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      return {
+        ok: false,
+        code: 'network',
+        message: '连接超时，请检查网络或代理',
+        latencyMs,
+        models: []
+      }
+    }
+    return {
+      ok: false,
+      code: 'network',
+      message: '连接失败，请检查网络后重试',
+      latencyMs,
+      models: []
+    }
+  }
+}
+
+/** 探活：状态分类 + 时延 + 模型数量 */
+export async function probeGateway(input: {
+  baseUrl: string
+  token: string
+  timeoutMs?: number
+}): Promise<ProbeResult> {
+  const reply = await callModels(input)
+  return {
+    ok: reply.ok,
+    status: reply.status,
+    code: reply.code,
+    message: reply.message,
+    latencyMs: reply.latencyMs,
+    modelCount: reply.ok ? reply.models.length : undefined
+  }
+}
+
+/** 模型目录：供接入表单的「获取模型列表」使用 */
+export async function fetchModels(input: {
+  baseUrl: string
+  token: string
+  timeoutMs?: number
+}): Promise<ModelListResult> {
+  const reply = await callModels(input)
+  return {
+    ok: reply.ok,
+    code: reply.code,
+    message: reply.message,
+    latencyMs: reply.latencyMs,
+    models: reply.models
+  }
+}

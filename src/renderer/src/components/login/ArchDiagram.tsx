@@ -39,7 +39,8 @@ export function ArchDiagram() {
   return (
     <svg
       viewBox="0 0 420 248"
-      className="w-full max-w-[440px]"
+      preserveAspectRatio="xMidYMid meet"
+      className="h-auto w-full max-w-[420px]"
       role="img"
       aria-label="Claude、ChatGPT、Claude Code 与密钥的接入示意"
     >

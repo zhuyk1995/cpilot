@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { JsonConfigError, applyManagedEnv, readManagedEnv, sameOutsideObject } from './json.ts'
+import {
+  JsonConfigError,
+  applyJsonString,
+  applyManagedEnv,
+  readJsonString,
+  readManagedEnv,
+  sameOutsideObject
+} from './json.ts'
 
 const VALUES = {
   ANTHROPIC_BASE_URL: 'https://api.example.test',
@@ -102,4 +109,37 @@ test('readManagedEnv 读回受管键现值', () => {
 test('readManagedEnv 对缺失键返回 undefined', () => {
   const current = readManagedEnv('{\n  "env": {}\n}\n', ['ANTHROPIC_BASE_URL'])
   assert.equal(current['ANTHROPIC_BASE_URL'], undefined)
+})
+
+// === 根层字符串键（model / inferenceGatewayBaseUrl） ===
+
+test('applyJsonString 原地替换根层键值', () => {
+  const before = '{\n  "model": "old",\n  "env": { "A": "1" }\n}\n'
+  const after = applyJsonString(before, 'model', 'claude-opus-5-5')
+
+  assert.equal(after, '{\n  "model": "claude-opus-5-5",\n  "env": { "A": "1" }\n}\n')
+  assert.equal(readJsonString(after, 'model'), 'claude-opus-5-5')
+})
+
+test('applyJsonString 键不存在时追加到末尾，且不动其他键', () => {
+  const before = '{\n  "theme": "dark"\n}\n'
+  const after = applyJsonString(before, 'model', 'gpt-6.1-sol')
+  const parsed = JSON.parse(after) as Record<string, unknown>
+
+  assert.equal(parsed['theme'], 'dark')
+  assert.equal(parsed['model'], 'gpt-6.1-sol')
+  assert.ok(after.includes('"theme": "dark"'))
+})
+
+test('applyJsonString 空文件生成最小对象', () => {
+  const after = applyJsonString('', 'model', 'x')
+  assert.deepEqual(JSON.parse(after), { model: 'x' })
+})
+
+test('applyJsonString 拒绝损坏的 JSON', () => {
+  assert.throws(() => applyJsonString('{ "a": ', 'model', 'x'), JsonConfigError)
+})
+
+test('readJsonString 对非字符串值返回 undefined', () => {
+  assert.equal(readJsonString('{\n  "model": { "id": 1 }\n}\n', 'model'), undefined)
 })

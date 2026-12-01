@@ -1,16 +1,31 @@
 import type {
+  AccessSnapshot,
+  ModelListResult,
+  AccessWriteOutcome,
+  AppInstallProgress,
   ApplyOutcome,
   AppSettings,
   BackupSummary,
   DeviceInfo,
+  GatewaySettings,
+  InstallerInfo,
+  InstallOutcome,
   LocalReport,
   LocalTargetId,
   PrefsSnapshot,
+  ProbeResult,
   RevertOutcome,
+  UninstallOutcome,
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
 import type { ProfileResult } from '@shared/profile'
+import type {
+  DownloadProgress,
+  DownloadResult,
+  InstallResult,
+  UpdateCheckResult
+} from '@shared/update'
 
 export {}
 
@@ -22,7 +37,7 @@ export interface CpilotWindowApi {
 }
 
 export interface CpilotLocalApi {
-  detect: () => Promise<LocalReport>
+  detect: (force?: boolean) => Promise<LocalReport>
   device: () => Promise<DeviceInfo>
   backups: () => Promise<BackupSummary[]>
   apply: (payload: {
@@ -31,12 +46,74 @@ export interface CpilotLocalApi {
     token: string
   }) => Promise<ApplyOutcome>
   revert: (backupId: string) => Promise<RevertOutcome>
+  open: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
+  access: (id: LocalTargetId) => Promise<AccessSnapshot>
+  writeAccess: (payload: {
+    targetId: LocalTargetId
+    baseUrl: string
+    token: string
+    model?: string
+  }) => Promise<AccessWriteOutcome>
+  probe: (payload: { baseUrl: string; token: string }) => Promise<ProbeResult>
+  autoProvision: (options?: { only?: LocalTargetId; force?: boolean }) => Promise<{
+    total: number
+    okCount: number
+    applied: string[]
+    failed: Array<{ label: string; message: string }>
+    message: string
+  }>
+  onProvisioned: (
+    callback: (result: { okCount: number; applied: string[]; message: string }) => void
+  ) => () => void
+  installer: (id: LocalTargetId, force?: boolean) => Promise<InstallerInfo | undefined>
+  install: (id: LocalTargetId) => Promise<InstallOutcome>
+  uninstall: (id: LocalTargetId) => Promise<UninstallOutcome>
+  onInstallProgress: (callback: (progress: AppInstallProgress) => void) => () => void
+}
+
+export interface CpilotGatewayApi {
+  get: () => Promise<GatewaySettings>
+  models: (payload: { baseUrl: string; token: string }) => Promise<ModelListResult>
+  save: (payload: {
+    baseUrl?: string
+    model?: string
+    token?: string
+    clearKey?: boolean
+  }) => Promise<GatewaySettings>
+}
+
+export interface CpilotUninstallPlanItem {
+  targetId: LocalTargetId
+  label: string
+  backupId: string
+  createdAt: string
+  sourcePath: string
+  /** 接入时新建的文件：还原时会整份删除 */
+  created?: boolean
+}
+
+export interface CpilotUninstallPlan {
+  items: CpilotUninstallPlanItem[]
+  corrupt?: boolean
+}
+
+export interface CpilotUninstallResult {
+  ok: boolean
+  reverted: string[]
+  failed: string[]
+  /** 已清理的本地状态（vault.bin / gateway.json / auth.bin / apps/） */
+  cleaned: string[]
+  message?: string
+  launched?: boolean
 }
 
 export interface CpilotAppApi {
   settings: () => Promise<AppSettings>
   setAutoStart: (enabled: boolean) => Promise<boolean>
   openLogs: () => Promise<{ ok: boolean; message?: string }>
+  openUrl: (url: string) => Promise<{ ok: boolean; message?: string }>
+  uninstallPlan: () => Promise<CpilotUninstallPlan>
+  uninstall: () => Promise<CpilotUninstallResult>
   quit: () => void
 }
 
@@ -54,6 +131,8 @@ export interface CpilotApiGroup {
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
   profile: () => Promise<ProfileResult>
+  /** 登录后自动签发主 Key；老用户 vault 为空时补签 */
+  provisionKey: () => Promise<{ ok: boolean; message?: string }>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (
@@ -68,15 +147,27 @@ export interface CpilotVaultApi {
   clear: () => Promise<{ ok: boolean }>
 }
 
+export interface CpilotUpdateApi {
+  check: (force?: boolean) => Promise<UpdateCheckResult>
+  last: () => Promise<UpdateCheckResult | null>
+  download: () => Promise<DownloadResult>
+  install: () => Promise<InstallResult>
+  openPage: () => Promise<{ ok: boolean }>
+  onAvailable: (callback: (result: UpdateCheckResult) => void) => () => void
+  onProgress: (callback: (progress: DownloadProgress) => void) => () => void
+}
+
 export interface CpilotApi {
   platform: string
   vault: CpilotVaultApi
+  gateway: CpilotGatewayApi
   api: CpilotApiGroup
   auth: CpilotAuthApi
   win: CpilotWindowApi
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  update: CpilotUpdateApi
 }
 
 declare global {

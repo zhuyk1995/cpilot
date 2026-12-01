@@ -18,9 +18,9 @@ export function DefinitionList({ items, className = '' }: DefinitionListProps) {
     <dl className={`divide-y divide-[#F2EDE4] ${className}`}>
       {items.map((item, index) => (
         <div key={index} className="flex items-start justify-between gap-6 py-2.5 first:pt-0 last:pb-0">
-          <dt className="shrink-0 text-[12px] text-muted">{item.label}</dt>
+          <dt className="shrink-0 text-[13px] leading-6 text-muted">{item.label}</dt>
           <dd
-            className={`min-w-0 text-right text-[12px] text-ink-2 ${item.mono ? 'font-mono break-all' : ''}`}
+            className={`min-w-0 text-right text-[13px] leading-6 text-ink-2 ${item.mono ? 'font-mono break-all' : ''}`}
           >
             {item.value}
           </dd>

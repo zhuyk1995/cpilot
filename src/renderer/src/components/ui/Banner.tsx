@@ -20,7 +20,7 @@ export function Banner({ children, action, tone = 'info', className = '' }: Bann
       role="status"
     >
       <Info size={13} strokeWidth={2} className="mt-[2px] shrink-0 opacity-70" />
-      <div className="min-w-0 flex-1 text-[12px] leading-relaxed">{children}</div>
+      <div className="min-w-0 flex-1 text-[13px] leading-[1.7]">{children}</div>
       {action && <div className="shrink-0">{action}</div>}
     </div>
   )

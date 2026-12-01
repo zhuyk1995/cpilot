@@ -1,60 +1,11 @@
-﻿import { ArrowUpRight } from 'lucide-react'
+﻿import { useState } from 'react'
+import { ArrowUpRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { LocalAppState } from '@shared/local'
 import type { AppInfo } from '../../types'
+import { AppGlyph } from '../ui/AppGlyph'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
-
-function ClaudeGlyph() {
-  return (
-    <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-[14px] border border-line bg-card">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        {Array.from({ length: 8 }).map((_, index) => (
-          <line
-            key={index}
-            x1="12"
-            y1="12"
-            x2="12"
-            y2="3.4"
-            stroke="#C25A31"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            transform={`rotate(${index * 45} 12 12)`}
-          />
-        ))}
-      </svg>
-    </span>
-  )
-}
-
-function ChatGptGlyph() {
-  return (
-    <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-[14px] bg-[#17140F]">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M12 2.8l2.5 4.3-2.5 4.3-2.5-4.3L12 2.8zM2.8 12l4.3-2.5 4.3 2.5-4.3 2.5L2.8 12zm9.2 9.2l-2.5-4.3 2.5-4.3 2.5 4.3-2.5 4.3zM21.2 12l-4.3 2.5-4.3-2.5 4.3-2.5 4.3 2.5z"
-          stroke="#fff"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </span>
-  )
-}
-
-function ClaudeCodeGlyph() {
-  return (
-    <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-[14px] bg-[#17140F]">
-      <span className="font-mono text-[13px] font-bold tracking-tight text-orange">&gt;_</span>
-    </span>
-  )
-}
-
-export function AppGlyph({ id }: { id: AppInfo['id'] }) {
-  if (id === 'chatgpt') return <ChatGptGlyph />
-  if (id === 'claude-code') return <ClaudeCodeGlyph />
-  return <ClaudeGlyph />
-}
 
 export function AppCard({
   app,
@@ -66,6 +17,31 @@ export function AppCard({
   loading?: boolean
 }) {
   const navigate = useNavigate()
+  const [message, setMessage] = useState<string | null>(null)
+
+  /**
+   * 概览只做状态展示，安装动作统一交给应用详情页。
+   * 详情页会按平台清单判断有没有官方直链：没有就显示「准备中」。
+   */
+  const handleInstall = (): void => {
+    navigate(`/apps/${app.id}`)
+  }
+
+  /** 打开按钮：一律启动本机安装的应用 */
+  const handleOpen = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) {
+      setMessage('浏览器预览不支持启动本机应用')
+      return
+    }
+    try {
+      const result = await api.open(app.id)
+      setMessage(result.message ?? (result.ok ? '已启动' : '启动失败'))
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '启动失败')
+    }
+    window.setTimeout(() => setMessage(null), 4000)
+  }
 
   const status = (() => {
     if (!state) {
@@ -74,35 +50,53 @@ export function AppCard({
     if (!state.installed) {
       return { dot: 'bg-[#C9C2B6]', text: '未安装' }
     }
+    if (state.updateAvailable) {
+      return {
+        dot: 'bg-orange',
+        text: `可更新至 ${state.latestVersion ?? ''}`.trim()
+      }
+    }
     return { dot: 'bg-teal', text: state.version ? `已就绪 · ${state.version}` : '已就绪' }
   })()
 
+  // 参考版式：logo + 名称/状态在上，两个操作按钮在下一行并撑满卡片宽度
   return (
-    <Card className="flex items-center gap-4 px-5 py-[18px] transition-shadow hover:shadow-card-hover">
-      <AppGlyph id={app.id} />
+    <Card className="flex flex-col gap-3 px-4 py-3.5 transition-shadow hover:shadow-card-hover">
+      <div className="flex items-center gap-3">
+        <AppGlyph id={app.id} size={44} />
 
-      <div className="min-w-0 flex-1">
-        <div className="text-[16px] font-semibold tracking-tight text-ink">{app.name}</div>
-        <div
-          className="mt-1 flex items-center gap-1.5 text-[12px] text-muted"
-          title={state?.binaryPath ?? state?.error ?? undefined}
-        >
-          <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${status.dot}`} />
-          <span className="truncate">{status.text}</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-semibold tracking-tight text-ink">{app.name}</div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted">
+            <span className={`h-[6px] w-[6px] shrink-0 rounded-full ${status.dot}`} />
+            <span className="truncate">{message ?? status.text}</span>
+          </div>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => navigate(`/apps/${app.id}`)}>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 flex-1 px-3 text-[12px]"
+          onClick={() => navigate(`/apps/${app.id}`)}
+        >
           管理
         </Button>
-        <Button
-          size="sm"
-          iconRight={<ArrowUpRight size={14} strokeWidth={2} />}
-          onClick={() => console.log('[renderer] open app', app.id)}
-        >
-          打开
-        </Button>
+        {state?.installed ? (
+          <Button
+            size="sm"
+            className="h-8 flex-1 px-3 text-[12px]"
+            iconRight={<ArrowUpRight size={13} strokeWidth={2} />}
+            onClick={() => void handleOpen()}
+          >
+            打开
+          </Button>
+        ) : (
+          <Button size="sm" className="h-8 flex-1 px-3 text-[12px]" onClick={handleInstall}>
+            安装
+          </Button>
+        )}
       </div>
     </Card>
   )

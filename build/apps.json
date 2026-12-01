@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "targetId": "claude",
+      "pageUrl": "https://claude.ai/download",
+      "sizeHint": "约 120MB",
+      "latestVersion": "4.23118.1"
+    },
+    {
+      "targetId": "chatgpt",
+      "pageUrl": "https://chatgpt.com/download",
+      "sizeHint": "约 90MB",
+      "latestVersion": "26.1120.5083"
+    },
+    {
+      "targetId": "claude-code",
+      "pageUrl": "https://docs.claude.com/en/docs/claude-code/setup",
+      "latestVersion": "2.1.328"
+    },
+    {
+      "targetId": "deepseek",
+      "pageUrl": "https://www.deepseek.com/harness/",
+      "notes": "官方 DeepSeek Harness 桌面客户端；官方安装包直链就绪后在此填入 downloadUrl 与 sha256"
+    },
+    {
+      "targetId": "loop",
+      "pageUrl": "https://share.callfansai.com/loop/",
+      "downloadUrl": "https://share.callfansai.com/loop/Loop_0.1.22_windows_x64-setup.exe",
+      "sha256": "9deba48c5c61b35297e9df4db71466d2bb5c957879356545d4a125b37fcbc874",
+      "sizeHint": "约 46MB",
+      "latestVersion": "0.1.22",
+      "notes": "安装包来自平台分发目录；运行时按目录列表自动检查更新"
+    }
+  ]
+}

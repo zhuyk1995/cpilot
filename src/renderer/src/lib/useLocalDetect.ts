@@ -5,7 +5,7 @@ export interface LocalDetectResult {
   /** null 表示首次探测尚未返回 */
   apps: Record<string, LocalAppState> | null
   loading: boolean
-  redetect: () => void
+  redetect: (force?: boolean) => void
 }
 
 /**
@@ -15,14 +15,14 @@ export interface LocalDetectResult {
 export function useLocalDetect(): LocalDetectResult {
   const [apps, setApps] = useState<Record<string, LocalAppState> | null>(null)
 
-  const redetect = useCallback(() => {
+  const redetect = useCallback((force = false) => {
     const api = window.cpilot?.local
     if (!api) {
       setApps({})
       return
     }
     api
-      .detect()
+      .detect(force)
       .then((report) => {
         setApps(Object.fromEntries(report.apps.map((item) => [item.id, item])))
       })

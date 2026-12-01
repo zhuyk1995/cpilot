@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import type { AccessSnapshot, AppInstallProgress, InstallerInfo, LocalAppState } from '@shared/local'
 import { PageShell } from '../components/layout/PageShell'
-import { AppGlyph } from '../components/overview/AppCard'
+import { AppGlyph } from '../components/ui/AppGlyph'
 import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
-import { DefinitionList } from '../components/ui/DefinitionList'
 import { ProgressBar } from '../components/ui/ProgressBar'
-import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
-import { appAccess, appOptions, apps, installTasks } from '../data/mock'
+import { apps } from '../data/mock'
+import { formatBytes, formatSpeed } from '../lib/format'
+import { useInstallProgress } from '../lib/installStore'
 import { useLocalDetect } from '../lib/useLocalDetect'
+import { notifyPrefsChanged } from '../lib/usePrefs'
 
 function StatusRow({
   done,
@@ -45,12 +47,12 @@ function StatusRow({
         <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
           <span>{title}</span>
           {badge && (
-            <span className="rounded-[5px] border border-line px-[6px] py-[1px] text-[11px] font-normal text-muted-2">
+            <span className="rounded-[5px] border border-line px-[6px] py-[1px] text-[12px] font-normal text-muted-2">
               {badge}
             </span>
           )}
         </div>
-        {desc && <div className="mt-1 text-[12px] leading-relaxed text-muted">{desc}</div>}
+        {desc && <div className="mt-1 text-[13px] leading-[1.7] text-muted">{desc}</div>}
         {children}
       </div>
 
@@ -80,11 +82,17 @@ function ActionRow({
     <div className="flex items-center gap-4 px-5 py-[18px]">
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">{title}</div>
-        <div className="mt-1 text-[12px] leading-relaxed text-muted">{desc}</div>
+        <div className="mt-1 text-[13px] leading-[1.7] text-muted">{desc}</div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {hint && <span className="text-[11px] text-muted-2">{hint}</span>}
-        <Button variant={variant} size="sm" disabled={disabled} onClick={onAction}>
+        {hint && <span className="text-[12px] text-muted-2">{hint}</span>}
+        <Button
+          variant={variant}
+          size="sm"
+          className="min-w-[76px]"
+          disabled={disabled}
+          onClick={onAction}
+        >
           {action}
         </Button>
       </div>
@@ -92,75 +100,219 @@ function ActionRow({
   )
 }
 
+const PHASE_LABEL: Record<AppInstallProgress['phase'], string> = {
+  download: '正在下载安装包',
+  verify: '正在校验安装包',
+  install: '正在启动安装程序',
+  done: '安装包已就绪',
+  error: '下载或安装失败'
+}
+
 export function AppDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { apps: localApps, loading, redetect } = useLocalDetect()
-  const [optionState, setOptionState] = useState<Record<string, boolean>>({})
-  const [paused, setPaused] = useState(false)
-  const [backup, setBackup] = useState<{ backupId: string; createdAt: string } | null>(null)
-  const [actionMessage, setActionMessage] = useState<string | null>(null)
+  const [backup, setBackup] = useState<{
+    backupId: string
+    createdAt: string
+    created?: boolean
+  } | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [disabled, setDisabled] = useState(false)
-  const [vaultHint, setVaultHint] = useState<string | null>(null)
+
+  const [access, setAccess] = useState<AccessSnapshot | null>(null)
+  const [installer, setInstaller] = useState<InstallerInfo | null>(null)
+  const [installing, setInstalling] = useState(false)
+  const [configuring, setConfiguring] = useState(false)
+  const [checking, setChecking] = useState(false)
+
   const app = apps.find((item) => item.id === id)
+  const targetId = app?.id
+  const progress = useInstallProgress(targetId ?? '')
 
-  // 本地保管的密钥指纹（vault 只回传后 4 位）
-  useEffect(() => {
-    const api = window.cpilot?.vault
+  const state: LocalAppState | undefined = targetId ? localApps?.[targetId] : undefined
+
+  const refreshAccess = useCallback(async (): Promise<void> => {
+    if (!targetId) return
+    const api = window.cpilot?.local
     if (!api) return
-    void api
-      .status()
-      .then((status) => setVaultHint(status.configured ? (status.hint ?? null) : null))
-      .catch(() => setVaultHint(null))
-  }, [])
+    try {
+      setAccess(await api.access(targetId))
+      setInstaller((await api.installer(targetId)) ?? null)
+    } catch {
+      setAccess(null)
+    }
+  }, [targetId])
 
-  // 读取界面偏好：可选项开关与停用状态
   useEffect(() => {
-    const api = window.cpilot?.prefs
-    if (!api || !app) return
+    void refreshAccess()
+  }, [refreshAccess])
 
-    void api
-      .read()
-      .then((prefs) => {
-        setDisabled(prefs.disabled.includes(app.id))
-        const own = prefs.options[app.id]
-        if (own) {
-          setOptionState((prev) => {
-            const next = { ...prev }
-            for (const [optionId, value] of Object.entries(own)) {
-              next[`${app.id}:${optionId}`] = value
-            }
-            return next
-          })
-        }
-      })
-      .catch(() => undefined)
-  }, [app])
-
-  // 读取本目标最近一次备份，决定「恢复」是否可用
+  // 备份列表：决定「恢复」是否可用
   useEffect(() => {
     const api = window.cpilot?.local
-    if (!api || !app) return
+    if (!api || !targetId) return
 
     void api
       .backups()
       .then((list) => {
+        // 取最早一次：那才是「接入之前」的状态；最近一次里可能已经带着上一把密钥
         const own = list
-          .filter((item) => item.targetId === app.id)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        setBackup(own[0] ? { backupId: own[0].backupId, createdAt: own[0].createdAt } : null)
+          .filter((item) => item.targetId === targetId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        setBackup(
+          own[0]
+            ? { backupId: own[0].backupId, createdAt: own[0].createdAt, created: own[0].created }
+            : null
+        )
       })
       .catch(() => setBackup(null))
-  }, [app])
+  }, [targetId])
+
+  // 界面偏好：停用状态
+  useEffect(() => {
+    const api = window.cpilot?.prefs
+    if (!api || !targetId) return
+    void api
+      .read()
+      .then((prefs) => setDisabled(prefs.disabled.includes(targetId)))
+      .catch(() => undefined)
+  }, [targetId])
+
+  // 下载完成 / 失败后重新探测，界面上的「已安装」才是真的
+  useEffect(() => {
+    if (!progress) return
+    if (progress.phase === 'done' || progress.phase === 'error') {
+      setInstalling(false)
+      setMessage(progress.message ?? null)
+      redetect(true)
+      void refreshAccess()
+    }
+  }, [progress, redetect, refreshAccess])
 
   if (!app) return <Navigate to="/overview" replace />
+
+  const installed = Boolean(state?.installed)
+  const isCli = app.id === 'claude-code'
+  // DeepSeek 桌面应用的模型信息在应用内设置，CPilot 不代写它的配置文件
+  const selfManaged = app.id === 'deepseek' || app.id === 'loop'
+  const connected = Boolean(access?.configured ?? state?.connected)
+  const version = state?.version
+  const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
+  const model = access?.model ?? state?.model
+  const cliCommand = isCli ? 'claude' : undefined
+
+  const statusText = loading
+    ? '检测中…'
+    : installed
+      ? version
+        ? `已就绪 · ${version}`
+        : '已就绪'
+      : '未安装'
+
+  const dotClass = `h-[6px] w-[6px] rounded-full ${
+    loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'
+  }`
+
+  const handleOpen = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) {
+      setMessage('浏览器预览环境不支持启动本机应用')
+      return
+    }
+    const result = await api.open(app.id)
+    setMessage(result.message ?? (result.ok ? '已启动' : '启动失败'))
+  }
+
+  /** 一键把「设置 → 模型与密钥」里的默认值写进本机应用，不暴露任何字段 */
+  const handleAutoConfigure = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    const gatewayApi = window.cpilot?.gateway
+    if (!api || !gatewayApi) {
+      setMessage('当前环境不支持自动配置')
+      return
+    }
+
+    setConfiguring(true)
+    setMessage(null)
+    try {
+      const settings = await gatewayApi.get()
+      if (!settings.baseUrl) {
+        setMessage('配置还没准备好，请先在「设置」里完成一次配置')
+        return
+      }
+      const result = await api.writeAccess({
+        targetId: app.id,
+        baseUrl: settings.baseUrl,
+        token: '',
+        model: settings.model || undefined
+      })
+      setMessage(result.ok ? '已完成配置，重新打开应用即可生效' : (result.message ?? '配置失败'))
+      if (result.ok) {
+        setAccess(result.state ?? null)
+        redetect(true)
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '配置失败')
+    } finally {
+      setConfiguring(false)
+    }
+  }
+
+  const handleInstall = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) {
+      setMessage('浏览器预览环境不支持下载安装')
+      return
+    }
+    setInstalling(true)
+    setMessage(null)
+    try {
+      const result = await api.install(app.id)
+      setMessage(result.message ?? (result.ok ? '安装程序已启动' : '安装失败'))
+      if (result.ok) redetect(true)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '安装失败')
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  /** 强制从清单拉一次最新版本，再重新探测比对 */
+  const handleCheckUpdate = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) return
+    setChecking(true)
+    try {
+      const info = await api.installer(app.id, true)
+      setInstaller(info ?? null)
+      redetect(true)
+      setMessage(
+        info?.latestVersion
+          ? `最新版本 ${info.latestVersion}，正在核对本机版本…`
+          : '暂时查不到最新版本，请稍后再试。'
+      )
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const handleUninstall = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) return
+    if (!window.confirm(`确认卸载 ${targetName}？对话记录与设置默认保留。`)) return
+
+    const result = await api.uninstall(app.id)
+    setMessage(result.message ?? (result.ok ? '已卸载' : '卸载失败'))
+    if (result.ok) redetect(true)
+  }
 
   const handleRevert = async (): Promise<void> => {
     const api = window.cpilot?.local
     if (!api || !backup) return
 
     const result = await api.revert(backup.backupId)
-    setActionMessage(
+    setMessage(
       result.ok
         ? result.alreadyRestored
           ? '配置已是备份状态，无需重复恢复。'
@@ -168,8 +320,9 @@ export function AppDetailPage() {
         : (result.message ?? '恢复失败')
     )
     if (result.ok) {
-      redetect()
+      redetect(true)
       setBackup(null)
+      void refreshAccess()
     }
   }
 
@@ -181,55 +334,36 @@ export function AppDetailPage() {
 
     try {
       await api.setDisabled({ appId: app.id, disabled: next })
-      setActionMessage(next ? '已停用，将从概览中隐藏。' : '已恢复管理。')
+      notifyPrefsChanged()
+      setMessage(next ? '已停用，将从概览中隐藏。' : '已恢复管理。')
     } catch {
       setDisabled(!next)
-      setActionMessage('操作失败，请查看日志。')
+      setMessage('操作失败，请查看日志。')
     }
   }
 
   const backupHint = backup
-    ? `备份于 ${new Date(backup.createdAt).toLocaleString('zh-CN', {
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      })}`
+    ? backup.created
+      ? '接入时新建，恢复将删除该文件'
+      : `备份于 ${new Date(backup.createdAt).toLocaleString('zh-CN', {
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        })}`
     : '暂无备份'
 
-  const state = localApps?.[app.id]
-  const installed = Boolean(state?.installed)
-  const connected = Boolean(state?.connected)
-  const version = state?.version
-  const isCli = app.id === 'claude-code'
-  const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
-  const access = appAccess[app.id]
-  const install = installTasks[app.id]
-  const installing = Boolean(install?.active)
-  const installingOther = apps.find((item) => item.id !== app.id && installTasks[item.id]?.active)
-
-  const statusText = installing
-    ? `正在安装 · ${install?.stage} · 总进度 ${install?.progress}%`
-    : loading
-      ? '检测中…'
-      : installed
-        ? version
-          ? `已就绪 · ${version}`
-          : '已就绪'
-        : '未安装'
-
-  // 安装中用空心橙圈，已安装用实心绿点，未安装用灰点
-  const dotClass = installing
-    ? 'h-[7px] w-[7px] rounded-full border-[1.5px] border-orange bg-transparent'
-    : `h-[6px] w-[6px] rounded-full ${loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'}`
+  const canDownload = installer?.hasDirectDownload
 
   return (
     <PageShell>
+      {/* 与设置页同一套版心：窗口变宽时内容居中，不贴左上角 */}
+      <div className="mx-auto w-full max-w-[900px]">
       <div className="flex items-start gap-4">
         <AppGlyph id={app.id} />
 
         <div className="min-w-0 flex-1">
-          <h1 className="text-[30px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
+          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
           <div className="mt-1.5 flex items-center gap-3 text-[12px] text-muted">
             <span className="flex items-center gap-1.5">
               <span className={dotClass} />
@@ -237,194 +371,232 @@ export function AppDetailPage() {
             </span>
             <button
               type="button"
-              onClick={redetect}
+              onClick={() => redetect(true)}
               className="flex items-center gap-1 text-orange transition-opacity hover:opacity-70"
             >
               <RefreshCw size={11} strokeWidth={2.2} />
               重新检测
             </button>
+            {installed && (
+              <button
+                type="button"
+                onClick={() => void handleCheckUpdate()}
+                disabled={checking}
+                className="text-orange transition-opacity hover:opacity-70 disabled:opacity-50"
+              >
+                {checking ? '检查中…' : '检查更新'}
+              </button>
+            )}
           </div>
         </div>
 
-        {!installing && (
-          <Button
-            className="mt-1"
-            iconRight={<span className="text-[13px] leading-none">↗</span>}
-            onClick={() => console.log('[renderer] open app', app.id)}
-          >
-            打开
-          </Button>
-        )}
+        <Button
+          className="mt-1 min-w-[76px]"
+          iconRight={<span className="text-[13px] leading-none">↗</span>}
+          onClick={() => void handleOpen()}
+          disabled={!installed}
+        >
+          打开
+        </Button>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
-        <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[11px] text-muted-2">
-          平台版本
+        <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[12px] text-muted-2">
+          {installed ? '已安装' : '未安装'}
         </span>
-        <span className="text-ink-2">
-          {targetName} {access.platformVersion}
-        </span>
+        <span className="text-ink-2">{targetName} {version ?? '—'}</span>
         <span
-          className={`rounded-[5px] border px-[7px] py-[2px] text-[11px] ${
+          className={`rounded-[5px] border px-[7px] py-[2px] text-[12px] ${
             connected ? 'border-line text-ink-2' : 'border-line text-muted-2'
           }`}
         >
-          {connected ? `已接入 ${BRAND.platformName}` : '未接入'}
+          {selfManaged ? '在应用内设置' : connected ? `已接入 ${BRAND.platformName}` : '未接入'}
         </span>
       </div>
 
-      {installing && install?.banner && <Banner className="mt-4 max-w-[720px]">{install.banner}</Banner>}
-      {!installing && installingOther && (
+      {!loading && !installed && (
+        <Banner
+          className="mt-4 max-w-[720px]"
+          tone="warn"
+          action={
+            <Button size="sm" onClick={() => void handleInstall()} disabled={installing || !canDownload}>
+              {canDownload ? '下载安装' : '安装包准备中'}
+            </Button>
+          }
+        >
+          未检测到 {targetName}
+          {installer?.sizeHint ? `（安装包${installer.sizeHint}）` : ''}
+          。安装好之后，这里会自动更新状态。
+        </Banner>
+      )}
+
+      {installed && state?.updateAvailable && (
+        <Banner
+          className="mt-4 max-w-[720px]"
+          action={
+            <Button size="sm" variant="outline" onClick={() => void handleInstall()} disabled={installing}>
+              立即更新
+            </Button>
+          }
+        >
+          发现新版本 {state.latestVersion}（当前 {version ?? '未知'}）
+          {installer?.notes ? `：${installer.notes}` : '。'}
+          覆盖安装不会改动接入配置。
+        </Banner>
+      )}
+
+      {progress && progress.phase !== 'done' && (
         <Banner className="mt-4 max-w-[720px]">
-          {installingOther.name} 正在安装，完成后即可操作本页。
+          {PHASE_LABEL[progress.phase]} · {progress.message ?? `${progress.percent}%`}
         </Banner>
       )}
 
       <h2 className="mt-8 text-[15px] font-semibold text-ink">安装状态</h2>
 
       <Card className="mt-3 divide-y divide-[#EFE9DF]">
+        {/* 配置状态：只显示结果，字段全部隐藏；未配置时一键写入默认值 */}
         <StatusRow
           done={connected}
-          title="专用密钥与接入配置"
-          right={connected ? `已配置 · 密钥尾号 ${access.keyTail}` : '未配置'}
-        >
-          {connected ? (
-            <DefinitionList
-              className="mt-2.5 max-w-[420px]"
-              items={[
-                {
-                  label: '密钥',
-                  value: vaultHint
-                    ? `本地已保存 · 后四位 ${vaultHint}`
-                    : `主 Key · 后四位 ${access.keyTail}`,
-                  mono: true
-                },
-                { label: '计费', value: '按积分计费（1 积分 = ¥1）' },
-                { label: '默认模型', value: access.model }
-              ]}
-            />
-          ) : (
-            <div className="mt-1 text-[12px] leading-relaxed text-muted">
-              尚未在本机配置文件中找到受管键 ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN。
-            </div>
-          )}
-        </StatusRow>
+          title="应用配置"
+          right={
+            selfManaged ? (
+              <span className="text-[12px] text-muted-2">在应用内设置</span>
+            ) : connected ? (
+              <button
+                type="button"
+                className="text-[12px] text-orange transition-opacity hover:opacity-70"
+                onClick={() => navigate('/settings')}
+              >
+                重新配置
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-[12px] text-orange transition-opacity hover:opacity-70 disabled:opacity-50"
+                onClick={() => void handleAutoConfigure()}
+                disabled={configuring}
+              >
+                {configuring ? '配置中…' : '自动配置'}
+              </button>
+            )
+          }
+          desc={
+            selfManaged
+              ? `模型与密钥请在 ${app.name} 应用内填写，本工具不改写它的设置`
+              : connected
+                ? `已自动配置 · 模型 ${model ?? '默认'}`
+                : '点「自动配置」即可完成，不需要改文件'
+          }
+        />
 
         <StatusRow
           done={installed}
           title={targetName}
-          badge="平台版本"
-          right={installed ? `已安装 · ${access.platformVersion}` : '未检测到'}
-          desc={state?.binaryPath ? <span className="font-mono text-[11px] break-all">{state.binaryPath}</span> : undefined}
+          badge={installed ? '已安装' : '未安装'}
+          right={installed ? `已安装 · ${version ?? '版本未知'}` : '未检测到'}
+          desc={
+            installed
+              ? '已安装在本机，点右上角「打开」即可使用'
+              : '本机还没有检测到这个应用，可在下方「管理」里下载安装'
+          }
         />
 
-        {appOptions[app.id].map((option) => {
-          const optionKey = `${app.id}:${option.id}`
-          const on = optionState[optionKey] ?? option.on
-
-          return (
-            <StatusRow
-              key={option.id}
-              done={on}
-              title={option.label}
-              badge="可选"
-              desc={option.desc}
-              right={
-                <Toggle
-                  on={on}
-                  label={option.label}
-                  onChange={(next) => {
-                    setOptionState((prev) => ({ ...prev, [optionKey]: next }))
-                    const api = window.cpilot?.prefs
-                    if (!api) return
-                    void api
-                      .setOption({ appId: app.id, optionId: option.id, value: next })
-                      .catch(() => setOptionState((prev) => ({ ...prev, [optionKey]: !next })))
-                  }}
-                />
-              }
-            />
-          )
-        })}
-
-        {install?.subTask && (
+        {progress && (
           <StatusRow
-            done={false}
-            title={install.subTask.label}
-            right={`${install.subTask.percent}%`}
-            desc={install.subTask.note}
+            done={progress.phase === 'done'}
+            title={PHASE_LABEL[progress.phase]}
+            right={`${progress.percent}%`}
+            desc={progress.message}
           >
             <div className="mt-2.5 space-y-1.5">
-              <ProgressBar percent={install.subTask.percent} />
-              <div className="text-[11px] text-muted-2">
-                {paused ? '已暂停，点上方「继续安装」恢复下载' : install.subTask.detail}
+              <ProgressBar percent={progress.percent} />
+              <div className="text-[12px] text-muted-2">
+                {progress.total > 0
+                  ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+                  : formatBytes(progress.received)}
+                {progress.bytesPerSecond > 0 ? ` · ${formatSpeed(progress.bytesPerSecond)}` : ''}
               </div>
             </div>
           </StatusRow>
         )}
       </Card>
 
-      {installing && (
-        <div className="mt-3">
-          <Button variant="outline" size="sm" onClick={() => setPaused((prev) => !prev)}>
-            {paused ? '继续安装' : '暂停安装'}
-          </Button>
-        </div>
-      )}
-
-      <p className="mt-3 max-w-[620px] text-[12px] leading-relaxed text-muted-2">
+      <p className="mt-3 max-w-[620px] text-[13px] leading-[1.7] text-muted-2">
         {installed
-          ? '本机安装的版本不会由 CPilot 自动更新。如需升级，请在下方「管理」中重新安装，接入配置保持不变。'
-          : '尚未检测到本机安装。接入平台后可在此完成下载与安装。'}
+          ? '需要升级时在下方「管理」里更新，已有配置会保持不变。'
+          : '还没安装。安装包准备好后可直接在这里下载安装。'}
       </p>
 
       <h2 className="mt-8 text-[15px] font-semibold text-ink">管理</h2>
 
       <Card className="mt-3 divide-y divide-[#EFE9DF]">
         <ActionRow
-          title={`${app.name} 接入配置`}
-          desc="恢复为接入 CPilot 之前的配置文件。恢复后该应用将不再接入平台。"
+          title="恢复本机配置"
+          desc={
+            backup?.created
+              ? '这个配置文件是 CPilot 新建的，恢复会把它删掉。'
+              : '把本机配置恢复到 CPilot 配置之前的样子。'
+          }
           action="恢复"
           disabled={!backup}
           hint={backupHint}
           onAction={() => void handleRevert()}
         />
         <ActionRow
-          title={`重新安装 ${app.name}`}
-          desc="卸载当前版本并安装平台提供的最新版本，用于更新本机应用。专用密钥和接入配置保持不变。"
-          action="重新安装"
-          disabled
-          hint="待接入"
+          title={
+            state?.updateAvailable
+              ? `更新 ${app.name} 到 ${state.latestVersion}`
+              : installed
+                ? `重新安装 ${app.name}`
+                : `安装 ${app.name}`
+          }
+          desc={
+            state?.updateAvailable
+              ? '覆盖安装最新版本，完成后自动检测，配置保持不变。'
+              : canDownload
+                ? '下载并启动安装程序，配置保持不变。'
+                : '官方安装包正在准备中，稍后再试。'
+          }
+          action={
+            state?.updateAvailable
+              ? '立即更新'
+              : canDownload
+                ? installed
+                  ? '重新安装'
+                  : '下载安装'
+                : '准备中'
+          }
+          hint={installing ? '进行中' : undefined}
+          disabled={installing || !canDownload}
+          onAction={() => void handleInstall()}
         />
         <ActionRow
           title={`卸载 ${targetName}`}
-          desc={`卸载本机安装的 ${targetName}。对话记录与设置默认保留，可在确认时选择一并删除。账号余额与专用密钥不受影响。`}
+          desc={`卸载 ${targetName}。对话记录与设置默认保留，账号余额不受影响。`}
           action="卸载"
           variant="danger"
-          disabled
-          hint="待接入"
+          disabled={!installed}
+          onAction={() => void handleUninstall()}
         />
         <ActionRow
           title={`${disabled ? '启用' : '停用'} ${app.name}`}
           desc={
             disabled
-              ? '恢复由本产品管理，并重新出现在概览中。'
-              : '不卸载应用，仅停止由本产品管理，并从概览中隐藏。之后可随时恢复管理。'
+              ? '恢复管理，并重新出现在概览里。'
+              : '不卸载，只是从概览里隐藏，之后可以随时恢复。'
           }
           action={disabled ? '启用' : '停用'}
           onAction={() => void handleToggleDisabled()}
         />
       </Card>
 
-      {actionMessage && (
-        <p className="mt-3 text-[12px] text-ink-2">{actionMessage}</p>
-      )}
+      {message && <p className="mt-3 max-w-[620px] text-[13px] leading-[1.7] text-ink-2">{message}</p>}
 
-      <div className="mt-6 flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/overview')}>
-          返回概览
-        </Button>
-        {state?.error && <span className="text-[11px] text-muted-2">探测提示：{state.error}</span>}
+      {cliCommand && (
+        <p className="mt-6 text-[12px] text-muted-2">
+          在终端执行 <span className="font-mono">{cliCommand}</span> 也可启动
+        </p>
+      )}
       </div>
     </PageShell>
   )

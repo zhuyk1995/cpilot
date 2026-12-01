@@ -1,0 +1,7 @@
+# CPilot 更新清单地址
+# 改这一个文件即可切换下载源，不需要重新打包。
+# 规则：取第一行以 http:// 或 https:// 开头的内容，其余行忽略。
+# 国内 HTTPS 源（推荐，实测 ~5 MB/s）；清单与安装包必须放在同一目录。
+# 旧源 http://47.87.66.98:3000/release/cpilot/ 是境外明文 HTTP（~6 KB/s），已弃用；
+# 若这里仍写着旧地址，客户端启动时会自动迁移到下面的地址，无需重装或手改。
+https://share.callfansai.com/cpilot/latest.json

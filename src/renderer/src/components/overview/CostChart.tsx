@@ -19,14 +19,14 @@ export function CostChart({ series, total }: { series: CostPoint[]; total: numbe
   const areaPath = `${linePath} L${WIDTH} ${HEIGHT} L0 ${HEIGHT} Z`
 
   return (
-    <Card className="px-5 py-5">
+    <Card className="px-4 py-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-[14px] font-semibold text-ink">近 30 天费用</h3>
-        <span className="text-[12px] text-muted">合计 {formatCredits(total)} {CREDIT_UNIT}</span>
+        <h3 className="text-[13px] font-semibold text-ink">近 30 天费用</h3>
+        <span className="text-[11px] text-muted">合计 {formatCredits(total)} {CREDIT_UNIT}</span>
       </div>
 
-      <div className="mt-6 flex gap-3">
-        <div className="relative h-[200px] w-11 shrink-0 text-[11px] text-muted-2">
+      <div className="mt-4 flex gap-3">
+        <div className="relative h-[150px] w-11 shrink-0 text-[11px] text-muted-2">
           {GRID_LINES.map((value) => (
             <span
               key={value}
@@ -38,7 +38,7 @@ export function CostChart({ series, total }: { series: CostPoint[]; total: numbe
           ))}
         </div>
 
-        <div className="relative h-[200px] flex-1">
+        <div className="relative h-[150px] flex-1">
           {GRID_LINES.map((value) => (
             <div
               key={value}

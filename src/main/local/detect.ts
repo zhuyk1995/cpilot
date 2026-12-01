@@ -1,41 +1,19 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { LocalAppState, LocalReport } from '../../shared/local'
-import { readDesktopVersion } from './exe-version'
-import { TARGETS, type LocalTarget } from './targets'
+import { isNewerVersion } from '../../shared/update.ts'
+import { loadInstallers, type InstallerEntry } from '../install/manifest.ts'
+import { readAccess } from './access.ts'
+import { readDesktopVersion } from './exe-version.ts'
+import {
+  normalizeVersion,
+  queryWindowsInventory,
+  resolveByPaths,
+  type WindowsInventory
+} from './inspect.ts'
+import { TARGETS, type LocalTarget } from './targets.ts'
 
 const isWin = process.platform === 'win32'
-
-/** 手工扫 PATH，不用 shell，避免 GUI 进程与终端 PATH 不一致时结果飘忽 */
-function resolveFromPath(name: string): string | undefined {
-  const raw = process.env['PATH'] ?? ''
-  const dirs = raw.split(isWin ? ';' : ':').filter(Boolean)
-  const exts = isWin ? (process.env['PATHEXT'] ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : ['']
-  for (const dir of dirs) {
-    for (const ext of exts) {
-      const candidate = join(dir, name + (isWin ? ext.toLowerCase() : ''))
-      if (existsSync(candidate)) return candidate
-      if (isWin) {
-        const upper = join(dir, name + ext.toUpperCase())
-        if (existsSync(upper)) return upper
-      }
-    }
-  }
-  return undefined
-}
-
-function resolveBinary(target: LocalTarget): string | undefined {
-  for (const candidate of target.executables) {
-    if (existsSync(candidate)) return candidate
-  }
-  for (const name of target.binaries) {
-    const hit = resolveFromPath(name)
-    if (hit) return hit
-  }
-  return undefined
-}
 
 /** 读版本号：带超时，失败一律降级为 undefined，绝不让探测卡住界面 */
 function readVersion(exe: string, args: string[], pattern: RegExp): Promise<string | undefined> {
@@ -67,94 +45,153 @@ function readVersion(exe: string, args: string[], pattern: RegExp): Promise<stri
   })
 }
 
-interface ConfigInspection {
-  configPath?: string
-  configExists: boolean
-  connected: boolean
-  keyFingerprint?: string
-  error?: string
-}
+/** 清单版本与本机版本比较：本机版本未知（网页应用）时不提示更新 */
+function withUpdate(state: LocalAppState): LocalAppState {
+  const latestVersion = state.latestVersion?.trim() || undefined
+  if (!latestVersion || !state.version) return state
 
-/** 兼容 JSON 与 TOML 两种写法，只取值的末 4 位用于展示 */
-const TOKEN_VALUE_PATTERN = /ANTHROPIC_AUTH_TOKEN["']?\s*[:=]\s*["']([^"']+)["']/
-
-/**
- * 只判断"文件是否存在""受管键是否出现"，并额外取密钥末 4 位作为指纹。
- * 完整键值不离开本函数：不写日志、不进 IPC 返回值、不进渲染层。
- */
-async function inspectConfig(files: string[], managedKeys: string[]): Promise<ConfigInspection> {
-  if (files.length === 0) {
-    return { configExists: false, connected: false }
-  }
-
-  const configPath = files[0]
-  const existing = files.find((file) => existsSync(file))
-  if (!existing) {
-    return { configPath, configExists: false, connected: false }
-  }
-
+  let updateAvailable = false
   try {
-    const text = await readFile(existing, 'utf8')
-    const connected = managedKeys.some((key) => text.includes(key))
-    const keyFingerprint = connected ? TOKEN_VALUE_PATTERN.exec(text)?.[1]?.slice(-4) : undefined
-    return {
-      configPath: existing,
-      configExists: true,
-      connected,
-      keyFingerprint
-    }
-  } catch (error) {
-    return {
-      configPath: existing,
-      configExists: true,
-      connected: false,
-      error: error instanceof Error ? error.message : 'read failed'
-    }
+    updateAvailable = isNewerVersion(latestVersion, state.version)
+  } catch {
+    updateAvailable = false
   }
+  return { ...state, latestVersion, updateAvailable }
 }
 
-async function detectTarget(target: LocalTarget): Promise<LocalAppState> {
-  const binaryPath = resolveBinary(target)
-  const installed = Boolean(binaryPath)
+async function detectTarget(
+  target: LocalTarget,
+  inventory: WindowsInventory,
+  userDataDir: string | undefined,
+  installer: InstallerEntry | undefined
+): Promise<LocalAppState> {
+  const access = await readAccess(target.id, { userDataDir })
+  const latestVersion = installer?.latestVersion?.trim() || undefined
+
+  // 1) 商店包（MSIX/AppX）：本机 Claude 与 ChatGPT 都属于这一类
+  const pkg = inventory.packages.find((item) => target.appxNames?.includes(item.name))
+  if (pkg) {
+    const launchId = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))?.appId
+    return {
+      id: target.id,
+      label: target.label,
+      installed: true,
+      version: normalizeVersion(pkg.version),
+      binaryPath: pkg.installLocation,
+      installSource: 'appx',
+      launchId,
+      configPath: access.configPath,
+      configExists: Boolean(access.configPath),
+      connected: access.configured,
+      keyFingerprint: access.tokenTail,
+      baseUrl: access.baseUrl,
+      model: access.model,
+      accessPath: access.configPath,
+      accessMethod: access.method,
+      latestVersion,
+      error: access.note ?? (launchId ? undefined : '未找到开始菜单入口，可能无法直接启动')
+    }
+  }
+
+  // 2) DeepSeek 桌面客户端是 NSIS 安装：不在 AppX 包里，但会在开始菜单注册入口。
+  //    已知路径没命中时，用开始菜单 AUMID 兜底，避免装在自定义目录就被判成「未安装」。
+  if (target.id === 'deepseek') {
+    const startApp = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))
+    if (startApp) {
+      return {
+        id: target.id,
+        label: target.label,
+        installed: true,
+        installSource: 'pwa',
+        launchId: startApp.appId,
+        configPath: access.configPath,
+        configExists: Boolean(access.configPath && existsSync(access.configPath)),
+        connected: access.configured,
+        keyFingerprint: access.tokenTail,
+        baseUrl: access.baseUrl,
+        model: access.model,
+        accessPath: access.configPath,
+        accessMethod: access.method,
+        latestVersion,
+        error: access.note
+      }
+    }
+  }
+
+  // 3) 已知路径 / PATH
+  const binaryPath = resolveByPaths(target.executables, target.binaries)
+  if (!binaryPath) {
+    return {
+      id: target.id,
+      label: target.label,
+      installed: false,
+      installSource: 'unknown',
+      configPath: access.configPath,
+      configExists: false,
+      connected: access.configured,
+      keyFingerprint: access.tokenTail,
+      baseUrl: access.baseUrl,
+      model: access.model,
+      accessPath: access.configPath,
+      accessMethod: access.method,
+      latestVersion,
+      error: access.note
+    }
+  }
 
   let version: string | undefined
   let error: string | undefined
 
-  if (binaryPath) {
-    try {
-      if (target.versionArgs.length > 0) {
-        // CLI 目标：跑 --version
-        version = await readVersion(binaryPath, target.versionArgs, target.versionPattern)
-        if (!version) error = 'version unavailable'
-      } else {
-        // 桌面端：读 exe / .app 元数据；读不到是常态，不记为故障
-        version = await readDesktopVersion(binaryPath)
-      }
-    } catch (e) {
-      error = e instanceof Error ? e.message : 'version probe failed'
+  try {
+    if (target.versionArgs.length > 0) {
+      version = await readVersion(binaryPath, target.versionArgs, target.versionPattern)
+      if (!version) error = '版本号读取失败'
+    } else {
+      // 桌面端：读 exe / .app 元数据；读不到是常态，不记为故障
+      version = await readDesktopVersion(binaryPath)
     }
+  } catch {
+    error = '版本号读取失败'
   }
-
-  const config = await inspectConfig(target.configFiles, target.managedKeys)
 
   return {
     id: target.id,
     label: target.label,
-    installed,
-    version,
+    installed: true,
+    version: normalizeVersion(version),
     binaryPath,
-    configPath: config.configPath,
-    configExists: config.configExists,
-    connected: config.connected,
-    keyFingerprint: config.keyFingerprint,
-    error: error ?? config.error
+    installSource: 'path',
+    launchId: binaryPath,
+    configPath: access.configPath ?? target.configFiles.find((file) => existsSync(file)),
+    configExists: Boolean(access.configPath && existsSync(access.configPath)),
+    connected: access.configured,
+    keyFingerprint: access.tokenTail,
+    baseUrl: access.baseUrl,
+    model: access.model,
+    accessPath: access.configPath,
+    accessMethod: access.method,
+    latestVersion,
+    error: error ?? access.note
   }
 }
 
-/** 只读探测：不写文件、不启动应用、不读密钥内容 */
-export async function detectLocal(): Promise<LocalReport> {
+/** 只读探测：不写文件、不启动应用、不读密钥明文 */
+export async function detectLocal(force = false, userDataDir?: string): Promise<LocalReport> {
   const startedAt = Date.now()
-  const apps = await Promise.all(TARGETS.map((target) => detectTarget(target)))
+  const inventory = await queryWindowsInventory(force)
+  const installers = await loadInstallers().catch(() => [])
+
+  const apps = await Promise.all(
+    TARGETS.map(async (target) => {
+      const state = await detectTarget(
+        target,
+        inventory,
+        userDataDir,
+        installers.find((item) => item.targetId === target.id)
+      )
+      return withUpdate(state)
+    })
+  )
 
   return {
     platform: process.platform,

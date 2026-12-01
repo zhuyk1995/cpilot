@@ -8,7 +8,7 @@ export function PageShell({ children }: { children: ReactNode }) {
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
-        <main className="min-w-0 flex-1 overflow-y-auto px-8 pb-10 pt-7">{children}</main>
+        <main className="min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-6">{children}</main>
       </div>
     </div>
   )

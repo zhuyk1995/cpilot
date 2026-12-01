@@ -7,14 +7,16 @@ import { CostChart } from '../components/overview/CostChart'
 import { ModelDistribution } from '../components/overview/ModelDistribution'
 import { RequestTable } from '../components/overview/RequestTable'
 import { StatsGrid } from '../components/overview/StatsGrid'
+import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Segmented } from '../components/ui/Segmented'
-import { BRAND } from '../brand'
 import { dashboardApps, getMockOverview } from '../data/mock'
 import { formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
+import { usePrefs } from '../lib/usePrefs'
+import { applyToInstalledAgents, ensureProvisionedKey, pendingTargets } from '../lib/applyAll'
 import { useProfile } from '../lib/useProfile'
 import { useModelCatalog } from '../lib/useModelCatalog'
 import type { AppFilter } from '../types'
@@ -24,25 +26,25 @@ function LoadingSkeleton() {
   const block = 'animate-pulse rounded bg-[#EFEAE1]'
 
   return (
-    <div className="mt-6 space-y-6">
+    <div className="mt-4 space-y-4">
       <div className="grid grid-cols-4 divide-x divide-line-soft rounded-card border border-line bg-card">
         {[0, 1, 2, 3].map((index) => (
-          <div key={index} className="px-5 py-5">
+          <div key={index} className="px-4 py-4">
             <div className={`${block} h-3 w-16`} />
-            <div className={`${block} mt-3 h-6 w-28`} />
-            <div className={`${block} mt-3 h-2.5 w-20`} />
+            <div className={`${block} mt-2.5 h-5 w-24`} />
+            <div className={`${block} mt-2 h-2.5 w-20`} />
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-[2fr_1fr] gap-5">
-        <div className="rounded-card border border-line bg-card px-5 py-5">
+      <div className="grid grid-cols-[2fr_1fr] gap-4">
+        <div className="rounded-card border border-line bg-card px-4 py-4">
           <div className={`${block} h-3.5 w-24`} />
-          <div className={`${block} mt-5 h-[200px] w-full`} />
+          <div className={`${block} mt-4 h-[150px] w-full`} />
         </div>
-        <div className="rounded-card border border-line bg-card px-5 py-5">
+        <div className="rounded-card border border-line bg-card px-4 py-4">
           <div className={`${block} h-3.5 w-24`} />
-          <div className="mt-6 space-y-4">
+          <div className="mt-5 space-y-3">
             {[0, 1, 2].map((index) => (
               <div key={index}>
                 <div className={`${block} h-3 w-32`} />
@@ -68,8 +70,8 @@ function Placeholder({
   onAction?: () => void
 }) {
   return (
-    <Card className="mt-6 flex flex-col items-start gap-3 px-6 py-7">
-      <div className="text-[14px] font-semibold text-ink">{title}</div>
+    <Card className="mt-4 flex flex-col items-start gap-2.5 px-5 py-5">
+      <div className="text-[13px] font-semibold text-ink">{title}</div>
       <div className="max-w-[560px] text-[12px] leading-relaxed text-muted">{description}</div>
       {actionLabel && onAction && (
         <Button variant="outline" size="sm" onClick={onAction}>
@@ -86,17 +88,8 @@ export function OverviewPage() {
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
   const catalog = useModelCatalog()
   const { state, refresh } = useDashboard(filter === 'all' ? undefined : filter)
-  const [hiddenApps, setHiddenApps] = useState<string[]>([])
+  const { disabled: hiddenApps } = usePrefs()
   const { profile } = useProfile()
-
-  useEffect(() => {
-    const api = window.cpilot?.prefs
-    if (!api) return
-    void api
-      .read()
-      .then((prefs) => setHiddenApps(prefs.disabled))
-      .catch(() => setHiddenApps([]))
-  }, [])
 
   const visibleApps = dashboardApps.filter((app) => !hiddenApps.includes(app.id))
 
@@ -108,101 +101,133 @@ export function OverviewPage() {
         ? getMockOverview(filter)
         : null
 
+  /** 登录后自动补齐配置：每个会话只尝试一次，失败只提示不打断 */
+  const [autoMessage, setAutoMessage] = useState('')
+
+  // 主进程配完会回推（登录成功 / 安装完成 / 启动补齐），就地刷新接入状态
+  useEffect(() => {
+    const api = window.cpilot?.local
+    if (!api?.onProvisioned) return
+    return api.onProvisioned((result) => {
+      if (result.okCount > 0) setAutoMessage(result.message)
+      redetect(true)
+    })
+  }, [redetect])
+
+  useEffect(() => {
+    if (!localApps) return
+    if (sessionStorage.getItem('cpilot:auto-applied')) return
+    if (pendingTargets(localApps).length === 0) return
+
+    sessionStorage.setItem('cpilot:auto-applied', '1')
+    // 先补签主 Key（老会话 vault 可能为空），再写入各应用
+    void ensureProvisionedKey()
+      .then(() => applyToInstalledAgents())
+      .then((result) => {
+        // 配置还没下发时静默跳过，不给小白弹一条看不懂的提示
+        if (result.total > 0) {
+          setAutoMessage(result.message)
+          redetect(true)
+        }
+      })
+      .catch(() => undefined)
+  }, [localApps, redetect])
+
   const handleRefresh = (): void => {
-    redetect()
+    redetect(true)
     refresh()
   }
 
   return (
     <PageShell>
-      <h1 className="text-[30px] font-bold tracking-[-0.01em] text-ink">概览</h1>
+      <div className="mx-auto w-full max-w-[1040px]">
+        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink">概览</h1>
 
-      <div className="mt-5 grid grid-cols-2 gap-5">
-        {visibleApps.map((app) => (
-          <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
-        ))}
-      </div>
+        {autoMessage && <Banner className="mt-3">{autoMessage}</Banner>}
 
-      <section className="mt-9 flex items-end justify-between gap-6">
-        <div>
-          {[profile?.name, profile?.plan].filter(Boolean).length > 0 && (
-            <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-2">
-              {[profile?.name, profile?.plan].filter(Boolean).join(' · ')}
+        {/* 三张卡片一行铺满，不留 2+1 的空档 */}
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          {visibleApps.map((app) => (
+            <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
+          ))}
+        </div>
+
+        <section className="mt-6 flex items-end justify-between gap-6">
+          <div>
+            {profile?.name && <div className="text-[11px] text-muted-2">{profile.name}</div>}
+            <div className="mt-1.5 text-[36px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
+              {data
+                ? data.balance.toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                  })
+                : '—'}
+              <span className="ml-1.5 text-[14px] font-medium text-muted">积分</span>
             </div>
-          )}
-          <div className="mt-2 text-[44px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
-            {data
-              ? data.balance.toLocaleString('en-US', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2
-                })
-              : '—'}
-            <span className="ml-2 text-[16px] font-medium text-muted">积分</span>
+            <div className="mt-1 text-[11px] text-muted">可用余额</div>
           </div>
-          <div className="mt-2.5 text-[12px] text-muted">可用余额</div>
-        </div>
 
-        <div className="flex flex-col items-end gap-2.5 pb-1">
-          <Segmented
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: '全部' },
-              { value: 'claude', label: 'Claude' },
-              { value: 'chatgpt', label: 'ChatGPT' },
-              { value: 'claude-code', label: 'Claude Code' }
-            ]}
+          <div className="flex flex-col items-end gap-2 pb-1">
+            <Segmented
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: '全部' },
+                { value: 'claude', label: 'Claude' },
+                { value: 'chatgpt', label: 'ChatGPT' },
+                { value: 'claude-code', label: 'Claude Code' }
+              ]}
+            />
+            <button
+              type="button"
+              onClick={handleRefresh}
+              className="flex items-center gap-1.5 text-[11px] text-muted-2 transition-colors hover:text-ink-2"
+            >
+              <RefreshCw size={12} strokeWidth={1.9} />
+              {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
+            </button>
+          </div>
+        </section>
+
+        {state.status === 'loading' && <LoadingSkeleton />}
+
+        {state.status === 'unauthenticated' && (
+          <Placeholder
+            title="登录后查看余额与用量"
+            description="登录后即可查看余额、消耗和请求明细。本机应用的安装与配置不需要登录也能完成。"
+            actionLabel="去登录"
+            onAction={() => navigate('/login')}
           />
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="flex items-center gap-1.5 text-[11px] text-muted-2 transition-colors hover:text-ink-2"
-          >
-            <RefreshCw size={12} strokeWidth={1.9} />
-            {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
-          </button>
-        </div>
-      </section>
+        )}
 
-      {state.status === 'loading' && <LoadingSkeleton />}
+        {state.status === 'error' && (
+          <Placeholder
+            title="数据加载失败"
+            description="数据暂时没加载出来，请稍后重试。如果一直不行，把日志文件夹发给管理员即可。"
+            actionLabel="重试"
+            onAction={refresh}
+          />
+        )}
 
-      {state.status === 'unauthenticated' && (
-        <Placeholder
-          title="登录后查看余额与用量"
-          description={`${state.message}。余额、消耗与请求明细都需要平台账号令牌；应用接入本身不需要登录。`}
-          actionLabel="去登录"
-          onAction={() => navigate('/login')}
-        />
-      )}
+        {data && (
+          <>
+            <div className="mt-4">
+              <StatsGrid data={data} />
+            </div>
 
-      {state.status === 'error' && (
-        <Placeholder
-          title="数据加载失败"
-          description={`${state.message}${state.code ? `（${state.code}）` : ''}`}
-          actionLabel="重试"
-          onAction={refresh}
-        />
-      )}
+            <p className="mt-3 text-[11px] leading-relaxed text-muted-2">
+              筛选只影响统计口径，不改变扣费。
+            </p>
 
-      {data && (
-        <>
-          <div className="mt-6">
-            <StatsGrid data={data} />
-          </div>
+            <div className="mt-4 grid grid-cols-[2fr_1fr] gap-4">
+              <CostChart series={data.costSeries} total={data.costTotal} />
+              <ModelDistribution models={data.models} catalog={catalog} />
+            </div>
 
-          <p className="mt-5 text-[12px] leading-relaxed text-muted-2">
-            按应用归因：调用带 {BRAND.product}{' '}
-            标记的计入对应应用，未标记的计入「直连」。个人账户只有一个积分池，筛选只影响归因，不影响扣费。
-          </p>
-
-          <div className="mt-6 grid grid-cols-[2fr_1fr] gap-5">
-            <CostChart series={data.costSeries} total={data.costTotal} />
-            <ModelDistribution models={data.models} catalog={catalog} />
-          </div>
-
-          <RequestTable requests={data.requests} filter={filter} catalog={catalog} />
-        </>
-      )}
+            <RequestTable requests={data.requests} filter={filter} catalog={catalog} />
+          </>
+        )}
+      </div>
     </PageShell>
   )
 }
