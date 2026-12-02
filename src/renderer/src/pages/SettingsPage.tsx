@@ -105,6 +105,22 @@ export function SettingsPage() {
   /** 全局接入默认值：地址 / 模型 / 密钥尾号；密钥明文永不回传 */
   const [gateway, setGateway] = useState<GatewaySettings | null>(null)
   const [gatewayForm, setGatewayForm] = useState({ baseUrl: '', token: '', model: '' })
+
+  /**
+   * 地址是否还是平台网关。
+   * 平台签发的密钥只对平台网关有效；填了第三方聚合站却继续用平台密钥，
+   * 请求必然 401，而且重新登录也解决不了（拿到的还是同一把）。
+   */
+  const hostOf = (value?: string): string => {
+    try {
+      return new URL(value ?? '').host
+    } catch {
+      return ''
+    }
+  }
+  const currentHost = hostOf(gatewayForm.baseUrl)
+  const platformHost = hostOf(gateway?.platformBaseUrl)
+  const foreignGateway = Boolean(currentHost && platformHost && currentHost !== platformHost)
   const [gatewaySaved, setGatewaySaved] = useState('')
   const [gatewaySavedFailed, setGatewaySavedFailed] = useState(false)
   /** 表单动作的统一反馈：成功用弱化色，失败用告警色 */
@@ -613,6 +629,12 @@ export function SettingsPage() {
                   }
                 />
               </label>
+              {foreignGateway && (
+                // 独立成一行（grid item）：放在 label 里会贴着下一个字段，读起来像挤在一起
+                <p className="text-[12px] leading-[1.7] text-muted sm:col-span-2">
+                  这不是平台网关。平台签发的密钥只对平台网关有效，用第三方网关请填它自己的密钥。
+                </p>
+              )}
               <label className="block text-[12px] text-muted">
                 密钥
                 <Input

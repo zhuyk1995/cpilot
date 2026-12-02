@@ -138,6 +138,11 @@ export interface GatewaySettings {
   model: string
   keyTail?: string
   hasKey: boolean
+  /**
+   * 平台默认网关。密钥由平台签发，只对平台网关有效；
+   * 当前地址与它不同源时，界面提示「密钥可能不被接受」。
+   */
+  platformBaseUrl?: string
 }
 
 /** 接入读取结果：任何一项都可能为空，UI 需要按空态渲染 */

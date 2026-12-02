@@ -141,6 +141,35 @@ GET /api/v1/consumer/usage/total
 - 取不到：`auth:provision-key empty keys=<响应顶层键名>`；
 - 触发方式：设置 → 模型与密钥 → **从平台重新获取密钥**，然后看日志。
 
+### 密钥是「推理凭证」，不是登录凭证（2026-12-02）
+
+`reveal` 返回的 `key` 只做一件事：**调用平台推理网关**。
+登录是另一套（OIDC / SSO）：access_token 与 idToken 只用于调账号接口
+（`/consumer/me`、`/consumer/usage` 等），不会写进任何应用配置。
+
+客户端拿到 key 后写到三处，每一处都和网关地址成对出现：
+
+| 目标 | 配置项 |
+| --- | --- |
+| Claude Code | `~/.claude/settings.json` → `env.ANTHROPIC_BASE_URL` + `env.ANTHROPIC_AUTH_TOKEN` |
+| ChatGPT / Codex | `~/.codex/config.toml` → `base_url` + `[shell_environment_policy.set].OPENAI_API_KEY` |
+| Claude 桌面版 | `configLibrary/<id>.json` → `inferenceGatewayBaseUrl` + `inferenceGatewayApiKey` |
+
+所以结论是：**key 只对签发它的那个网关有效**。平台默认网关是
+`https://api.callfansai.com`（`CPILOT_GATEWAY_URL` 可覆盖，私有部署时即部署方地址）。
+
+换网关必须换 key：
+
+- **继续用平台网关** → 用平台签发的 key。注意 `reveal` 对同一账户返回的始终是那一把，
+  所以「重新获取密钥」看到的尾号不会变，这不是没生效。
+- **换成第三方聚合站**（例如 `claude-gpt.cc`，它是独立的中转平台，有自己的账号与密钥体系）→
+  必须填该站自己签发的 key；平台 key 在那里必然 401，重新登录也改变不了。
+- **走第三方网关时，概览的用量对不上**：消耗 / 请求数来自平台 `entitlements` 与 `usage`，
+  请求没经过平台就不会被计入，界面上的数字会停住。
+
+界面对此有两个提示：地址与平台网关不同源时，在输入框下注明「这不是平台网关」；
+401 时显示实际请求地址，并把排查方向指向「地址与密钥是否同一套」。
+
 ### 关于「密钥已失效」与网关地址
 
 `GET {baseUrl}/v1/models` 返回 401 时，**先确认地址与密钥是不是同一套**。

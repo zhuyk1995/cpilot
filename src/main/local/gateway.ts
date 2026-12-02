@@ -68,6 +68,7 @@ export async function gatewaySettings(
     baseUrl: stored.baseUrl,
     model: stored.model,
     keyTail: vault.configured ? vault.hint : undefined,
-    hasKey: vault.configured
+    hasKey: vault.configured,
+    platformBaseUrl: defaultGateway().baseUrl
   }
 }
