@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus, Square, Copy, X } from 'lucide-react'
+import { ArrowUpRight, Copy, Minus, Square, X } from 'lucide-react'
 import type { UpdateCheckResult } from '@shared/update'
 import { UpdateDialog } from '../settings/UpdateDialog'
 import { BRAND } from '../../brand'
@@ -21,9 +21,19 @@ function Mark() {
   )
 }
 
-/** 0.1.0-dev.202612010200.abc1234 → 0.1.0 */
-function shortVersion(version: string | undefined): string {
-  return version?.split('-')[0] ?? ''
+/**
+ * 徽标上的版本：开发快照的 `0.1.0-dev.202612020237.84c94eb` 太长也太技术，
+ * 换成构建时间（本地时区）更好认；正式版本直接显示版本号。完整版本号放在 title 里。
+ */
+function updateLabel(version: string | undefined): string {
+  if (!version) return ''
+  const stamp = version.match(/-dev\.(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/)
+  if (!stamp) return version
+  const at = new Date(
+    Date.UTC(Number(stamp[1]), Number(stamp[2]) - 1, Number(stamp[3]), Number(stamp[4]), Number(stamp[5]))
+  )
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`
 }
 
 export function TitleBar() {
@@ -55,62 +65,65 @@ export function TitleBar() {
   const win = window.cpilot?.win
 
   return (
-    <header
-      className={cn(
-        'drag relative z-40 flex h-10 shrink-0 items-center bg-canvas',
-        isMac ? 'pl-20 pr-3' : 'pl-6'
-      )}
-    >
-      <div className="flex items-center gap-2">
+    <header className="drag relative z-40 flex h-10 shrink-0 items-center bg-canvas">
+      {/* 品牌区：mac 左侧要给红绿灯让位 */}
+      <div className={cn('flex min-w-0 items-center gap-2', isMac ? 'pl-[78px]' : 'pl-6')}>
         <Mark />
-        <span className="text-[13px] font-semibold tracking-tight text-ink">{BRAND.product}</span>
-        <span className="text-[13px] text-muted-2">|</span>
-        <span className="text-[13px] text-muted">{BRAND.tagline}</span>
+        <span className="shrink-0 text-[13px] font-semibold tracking-tight text-ink">
+          {BRAND.product}
+        </span>
+        <span className="h-3 w-px shrink-0 bg-line" aria-hidden="true" />
+        <span className="truncate text-[12px] text-muted">{BRAND.tagline}</span>
       </div>
 
-      {update && (
-        <button
-          type="button"
-          onClick={() => setDialogOpen(true)}
-          className="no-drag ml-auto mr-1 flex items-center gap-1.5 rounded-full border border-warn-line bg-warn-soft px-2.5 py-1 text-[11px] font-medium text-warn transition-colors hover:border-orange/50"
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-danger" />
-          有新版本 {shortVersion(update.release?.version)}
-        </button>
-      )}
+      {/* 右侧只有一个组：徽标紧贴窗口按钮。原来徽标和按钮各带一个 ml-auto，被平分到了标题栏正中 */}
+      <div className="no-drag ml-auto flex h-full shrink-0 items-center gap-1.5 pr-1">
+        {update && (
+          <button
+            type="button"
+            onClick={() => setDialogOpen(true)}
+            title={`当前 ${update.current}，可更新至 ${update.release?.version ?? ''}`}
+            className="flex h-6 items-center gap-1.5 rounded-full border border-warn-line/80 bg-warn-soft px-2.5 text-[11px] font-medium text-warn transition-colors hover:border-orange/50 hover:text-orange"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
+            新版本 {updateLabel(update.release?.version)}
+            <ArrowUpRight size={11} strokeWidth={2.2} className="opacity-70" aria-hidden="true" />
+          </button>
+        )}
 
-      {!isMac && (
-        <div className="no-drag ml-auto flex h-full items-stretch">
-          <button
-            type="button"
-            aria-label="最小化"
-            onClick={() => win?.minimize()}
-            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
-          >
-            <Minus size={14} strokeWidth={1.6} />
-          </button>
-          <button
-            type="button"
-            aria-label={maximized ? '还原' : '最大化'}
-            onClick={() => win?.maximize()}
-            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
-          >
-            {maximized ? (
-              <Copy size={12} strokeWidth={1.6} />
-            ) : (
-              <Square size={12} strokeWidth={1.6} />
-            )}
-          </button>
-          <button
-            type="button"
-            aria-label="关闭"
-            onClick={() => win?.close()}
-            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-[#e81123] hover:text-white"
-          >
-            <X size={15} strokeWidth={1.6} />
-          </button>
-        </div>
-      )}
+        {!isMac && (
+          <div className="flex h-full items-stretch">
+            <button
+              type="button"
+              aria-label="最小化"
+              onClick={() => win?.minimize()}
+              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
+            >
+              <Minus size={14} strokeWidth={1.6} />
+            </button>
+            <button
+              type="button"
+              aria-label={maximized ? '还原' : '最大化'}
+              onClick={() => win?.maximize()}
+              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
+            >
+              {maximized ? (
+                <Copy size={12} strokeWidth={1.6} />
+              ) : (
+                <Square size={12} strokeWidth={1.6} />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label="关闭"
+              onClick={() => win?.close()}
+              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-[#e81123] hover:text-white"
+            >
+              <X size={15} strokeWidth={1.6} />
+            </button>
+          </div>
+        )}
+      </div>
 
       {dialogOpen && update
         ? createPortal(

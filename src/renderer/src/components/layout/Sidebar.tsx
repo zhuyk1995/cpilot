@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { LayoutDashboard, Settings } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import type { AppId } from '../../types'
@@ -17,15 +18,61 @@ interface NavItem {
   hasStatus?: boolean
 }
 
-const NAV: NavItem[] = [
-  { to: '/overview', label: '概览', icon: LayoutDashboard },
+const APP_ITEMS: NavItem[] = [
   { to: '/apps/claude', label: 'Claude', glyph: 'claude', hasStatus: true },
   { to: '/apps/chatgpt', label: 'ChatGPT', glyph: 'chatgpt', hasStatus: true },
   { to: '/apps/claude-code', label: 'Claude Code', glyph: 'claude-code', hasStatus: true },
   { to: '/apps/deepseek', label: 'DeepSeek', glyph: 'deepseek', hasStatus: true },
-  { to: '/apps/loop', label: 'Loop', glyph: 'loop', hasStatus: true },
-  { to: '/settings', label: '设置', icon: Settings }
+  { to: '/apps/loop', label: 'Loop', glyph: 'loop', hasStatus: true }
 ]
+
+const ITEM_BASE =
+  'flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-[13px] transition-colors'
+
+/**
+ * 状态点只表达「需要你知道的事」：
+ * 可更新 / 正在安装 / 未安装 / 已停用。已就绪不再画绿点——五个绿点只是噪音，
+ * 而且卡片和详情页都写了同一件事。
+ */
+function StatusMark({
+  installed,
+  updateAvailable,
+  installing,
+  disabled
+}: {
+  installed?: boolean
+  updateAvailable?: boolean
+  installing: boolean
+  disabled: boolean
+}) {
+  if (disabled) {
+    return (
+      <span className="shrink-0 rounded-[4px] border border-line px-1 text-[10px] leading-[15px] font-normal text-muted-2">
+        已停用
+      </span>
+    )
+  }
+  if (installing) {
+    return (
+      <span
+        className="h-[7px] w-[7px] shrink-0 rounded-full border-[1.5px] border-orange"
+        title="正在安装"
+      />
+    )
+  }
+  if (updateAvailable) {
+    return <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-orange" title="可更新" />
+  }
+  if (!installed) {
+    return (
+      <span
+        className="h-[6px] w-[6px] shrink-0 rounded-full border-[1.5px] border-muted-2/40"
+        title="未安装"
+      />
+    )
+  }
+  return null
+}
 
 export function Sidebar() {
   // 状态点一律走真实探测，与详情页保持同源
@@ -34,59 +81,95 @@ export function Sidebar() {
   const installingIds = new Set(useInstallingIds())
   const { disabled } = usePrefs()
 
-  return (
-    <aside className="flex w-[200px] shrink-0 flex-col border-r border-line/70 px-4 pb-3 pt-3">
-      <nav className="flex flex-col gap-0.5">
-        {NAV.map((item) => {
-          const Icon = item.icon
-          const appId = item.to.replace('/apps/', '')
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                cn(
-                  'flex min-h-9 w-[168px] items-center gap-2.5 rounded-xl px-2.5 py-1 text-[13px] font-semibold transition-colors',
-                  isActive ? 'bg-card text-ink shadow-card' : 'text-ink hover:bg-ink/5'
-                )
-              }
-            >
-              {item.glyph ? (
-                <AppGlyph id={item.glyph} size={20} />
-              ) : Icon ? (
-                <Icon size={17} strokeWidth={1.9} className="shrink-0" />
-              ) : null}
-              <span
-                className={cn(
-                  'min-w-0 flex-1 truncate leading-[1.35]',
-                  item.hasStatus && disabled.includes(appId) && 'text-muted-2'
-                )}
-              >
-                {item.label}
-              </span>
-              {item.hasStatus &&
-                (disabled.includes(appId) ? (
-                  <span className="shrink-0 rounded-[4px] border border-line px-1 py-[1px] text-[10px] font-normal text-muted-2">
-                    已停用
-                  </span>
-                ) : installingIds.has(appId) ? (
-                  <span
-                    className="h-[7px] w-[7px] shrink-0 rounded-full border-[1.5px] border-orange"
-                    title="正在安装"
-                  />
-                ) : localApps?.[appId]?.updateAvailable ? (
-                  <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-orange" title="可更新" />
-                ) : localApps?.[appId]?.installed ? (
-                  <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-teal" title="已就绪" />
-                ) : (
-                  <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-off]" title="未安装" />
-                ))}
-            </NavLink>
+  const renderItem = (item: NavItem): ReactElement => {
+    const Icon = item.icon
+    const appId = item.to.replace('/apps/', '')
+    const state = localApps?.[appId]
+    const isDisabled = disabled.includes(appId)
+
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        title={item.label}
+        className={({ isActive }) =>
+          cn(
+            ITEM_BASE,
+            isActive
+              ? 'bg-card font-semibold text-ink shadow-card'
+              : 'font-medium text-ink-2 hover:bg-ink/5 hover:text-ink'
           )
-        })}
+        }
+      >
+        {item.glyph ? (
+          <AppGlyph id={item.glyph} size={20} />
+        ) : Icon ? (
+          <Icon size={17} strokeWidth={1.9} className="shrink-0" />
+        ) : null}
+
+        <span
+          className={cn('min-w-0 flex-1 truncate leading-[1.35]', isDisabled && 'text-muted-2')}
+        >
+          {item.label}
+        </span>
+
+        {item.hasStatus && (
+          <StatusMark
+            installed={state?.installed}
+            updateAvailable={state?.updateAvailable}
+            installing={installingIds.has(appId)}
+            disabled={isDisabled}
+          />
+        )}
+      </NavLink>
+    )
+  }
+
+  return (
+    <aside className="flex w-[200px] shrink-0 flex-col border-r border-line/70 px-3 pb-3 pt-2">
+      <nav className="flex flex-col gap-0.5">
+        <NavLink
+          to="/overview"
+          className={({ isActive }) =>
+            cn(
+              ITEM_BASE,
+              isActive
+                ? 'bg-card font-semibold text-ink shadow-card'
+                : 'font-medium text-ink-2 hover:bg-ink/5 hover:text-ink'
+            )
+          }
+        >
+          <LayoutDashboard size={17} strokeWidth={1.9} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">概览</span>
+        </NavLink>
+
+        <div className="mt-2 mb-1 px-2.5 text-[10px] font-medium tracking-[0.08em] text-muted-2">
+          应用
+        </div>
+        {APP_ITEMS.map(renderItem)}
       </nav>
 
-      <div className="mt-auto w-[168px] truncate px-2.5 pb-1 text-[11px] text-muted">{profile?.email ?? ''}</div>
+      {/* 设置与账号固定在底部：和上面的应用列表不是同一层信息 */}
+      <div className="mt-auto pt-2">
+        <div className="mb-1 h-px bg-line/70" aria-hidden="true" />
+        <NavLink
+          to="/settings"
+          className={({ isActive }) =>
+            cn(
+              ITEM_BASE,
+              isActive
+                ? 'bg-card font-semibold text-ink shadow-card'
+                : 'font-medium text-ink-2 hover:bg-ink/5 hover:text-ink'
+            )
+          }
+        >
+          <Settings size={17} strokeWidth={1.9} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">设置</span>
+        </NavLink>
+        <div className="mt-1.5 truncate px-2.5 text-[11px] leading-4 text-muted-2" title={profile?.email ?? ''}>
+          {profile?.email ?? ''}
+        </div>
+      </div>
     </aside>
   )
 }

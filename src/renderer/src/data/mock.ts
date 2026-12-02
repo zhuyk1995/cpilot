@@ -54,7 +54,14 @@ export const dashboardApps: AppInfo[] = apps.filter(
   (app) => app.id !== 'claude' && app.id !== 'loop'
 )
 
-const DAYS = [1.2, 0.8, 1.6, 0.6, 2.4, 1.1, 0.9, 1.4, 0.7, 1.9, 1.3, 0.9, 2.1, 1.0, 0.8, 1.5, 1.2, 0.7, 1.8, 1.1, 0.9, 1.6, 1.2, 0.8, 1.4, 1138.6, 0.9, 1.1, 0.7, 1.3, 0.8]
+/** 预览用的 30 天曲线：工作日高、周末低，总和归一到月消耗（否则图上会出现一根假的尖峰） */
+const DAY_SHAPE = Array.from({ length: 30 }, (_, index) => {
+  const wave = 0.62 + 0.3 * Math.sin((index / 29) * Math.PI * 1.7)
+  const weekendDip = index % 7 === 5 || index % 7 === 6 ? 0.55 : 1
+  return wave * weekendDip
+})
+const DAY_SHAPE_SUM = DAY_SHAPE.reduce((sum, value) => sum + value, 0)
+const DAYS = DAY_SHAPE.map((value) => (value / DAY_SHAPE_SUM) * 1173.88)
 
 function toSeries(values: number[]): CostPoint[] {
   return values.map((amount, index) => ({ day: index + 1, amount }))

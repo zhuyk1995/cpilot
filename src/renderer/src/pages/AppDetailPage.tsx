@@ -35,12 +35,17 @@ function StatusRow({
 }) {
   return (
     <div className={`flex items-start gap-3 px-5 py-[18px] ${className}`}>
+      {/* 未完成不画对勾：以前两步都显示 ✓，等于告诉用户「都做好了」 */}
       <span
         className={`mt-[3px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${
-          done ? 'bg-done-soft text-teal' : 'bg-track text-muted-2'
+          done ? 'bg-done-soft text-teal' : 'border border-line'
         }`}
       >
-        <Check size={11} strokeWidth={3.2} />
+        {done ? (
+          <Check size={11} strokeWidth={3.2} />
+        ) : (
+          <span className="h-1 w-1 rounded-full bg-muted-2/50" aria-hidden="true" />
+        )}
       </span>
 
       <div className="min-w-0 flex-1">
@@ -394,7 +399,7 @@ export function AppDetailPage() {
         <AppGlyph id={app.id} />
 
         <div className="min-w-0 flex-1">
-          <h1 className="text-[26px] font-bold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
+          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>
           <div className="mt-1.5 flex items-center gap-3 text-[12px] text-muted">
             <span className="flex items-center gap-1.5">
               <span className={dotClass} />
@@ -435,7 +440,9 @@ export function AppDetailPage() {
         <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[12px] text-muted-2">
           {installed ? '已安装' : '未安装'}
         </span>
-        <span className="text-ink-2">{targetName} {version ?? '—'}</span>
+        <span className="text-ink-2">
+          {version ? `${targetName} ${version}` : targetName}
+        </span>
         <span
           className={`rounded-[5px] border px-[7px] py-[2px] text-[12px] ${
             connected ? 'border-line text-ink-2' : 'border-line text-muted-2'
@@ -447,7 +454,7 @@ export function AppDetailPage() {
 
       {!loading && !installed && (
         <Banner
-          className="mt-4 max-w-[720px]"
+          className="mt-4"
           tone="warn"
           action={
             <Button size="sm" onClick={() => void handleInstall()} disabled={installing || !canDownload}>
@@ -463,7 +470,7 @@ export function AppDetailPage() {
 
       {installed && running && !selfManaged && (
         <Banner
-          className="mt-4 max-w-[720px]"
+          className="mt-4"
           action={
             <Button
               size="sm"
@@ -481,7 +488,7 @@ export function AppDetailPage() {
 
       {installed && state?.updateAvailable && (
         <Banner
-          className="mt-4 max-w-[720px]"
+          className="mt-4"
           action={
             <Button size="sm" variant="outline" onClick={() => void handleInstall()} disabled={installing}>
               立即更新
@@ -495,14 +502,14 @@ export function AppDetailPage() {
       )}
 
       {progress && progress.phase !== 'done' && (
-        <Banner className="mt-4 max-w-[720px]">
+        <Banner className="mt-4">
           {PHASE_LABEL[progress.phase]} · {progress.message ?? `${progress.percent}%`}
         </Banner>
       )}
 
-      <h2 className="mt-8 text-[15px] font-semibold text-ink">安装状态</h2>
+      <h2 className="mt-8 text-[14px] font-semibold text-ink">安装状态</h2>
 
-      <Card className="mt-3 divide-y divide-line">
+      <Card className="mt-3 divide-y divide-line-soft">
         {/* 配置状态：只显示结果，字段全部隐藏；未配置时一键写入默认值 */}
         <StatusRow
           done={connected}
@@ -576,9 +583,9 @@ export function AppDetailPage() {
           : '还没安装。安装包准备好后可直接在这里下载安装。'}
       </p>
 
-      <h2 className="mt-8 text-[15px] font-semibold text-ink">管理</h2>
+      <h2 className="mt-8 text-[14px] font-semibold text-ink">管理</h2>
 
-      <Card className="mt-3 divide-y divide-line">
+      <Card className="mt-3 divide-y divide-line-soft">
         <ActionRow
           title="恢复本机配置"
           desc={

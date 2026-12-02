@@ -78,11 +78,12 @@ export function AppCard({
         </div>
       </div>
 
+      {/* 「管理」是次要动作：去掉描边，让每张卡片只留一个实心主按钮 */}
       <div className="flex items-center gap-2">
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-8 flex-1 px-3 text-[12px]"
+          className="h-8 flex-1 px-3 text-[12px] font-medium text-ink-2 hover:bg-ink/5"
           onClick={() => navigate(`/apps/${app.id}`)}
         >
           管理

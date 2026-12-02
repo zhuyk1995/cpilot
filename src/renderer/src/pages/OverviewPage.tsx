@@ -12,7 +12,7 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Segmented } from '../components/ui/Segmented'
 import { dashboardApps, getMockOverview } from '../data/mock'
-import { formatClock } from '../lib/format'
+import { CREDIT_UNIT, formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
 import { usePrefs } from '../lib/usePrefs'
@@ -139,51 +139,48 @@ export function OverviewPage() {
   return (
     <PageShell>
       <div className="mx-auto w-full max-w-[1040px]">
-        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em] text-ink">概览</h1>
+        {/* 页头：标题 + 刷新。刷新从筛选器下面挪出来，避免和余额抢位置 */}
+        <header className="flex items-end justify-between gap-6">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink">
+              概览
+            </h1>
+            {profile?.name && (
+              <p className="mt-1 truncate text-[11px] text-muted-2">{profile.name}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="-mr-1 flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] text-muted-2 transition-colors hover:bg-ink/5 hover:text-ink-2"
+          >
+            <RefreshCw size={12} strokeWidth={1.9} />
+            {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
+          </button>
+        </header>
 
         {autoMessage && <Banner className="mt-3">{autoMessage}</Banner>}
 
-        {/* 三张卡片一行铺满，不留 2+1 的空档 */}
+        {/* 应用状态：三张卡片一行铺满，不留 2+1 的空档 */}
         <div className="mt-4 grid grid-cols-3 gap-3">
           {visibleApps.map((app) => (
             <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
           ))}
         </div>
 
-        <section className="mt-6 flex items-end justify-between gap-6">
-          <div>
-            {profile?.name && <div className="text-[11px] text-muted-2">{profile.name}</div>}
-            <div className="mt-1.5 text-[36px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
+        {/* 余额：整页唯一的视觉重心 */}
+        <section className="mt-7">
+          <div className="text-[11px] font-medium text-muted">可用余额</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-[34px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
               {data
                 ? data.balance.toLocaleString('en-US', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2
                   })
                 : '—'}
-              <span className="ml-1.5 text-[14px] font-medium text-muted">积分</span>
-            </div>
-            <div className="mt-1 text-[11px] text-muted">可用余额</div>
-          </div>
-
-          <div className="flex flex-col items-end gap-2 pb-1">
-            <Segmented
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { value: 'all', label: '全部' },
-                { value: 'claude', label: 'Claude' },
-                { value: 'chatgpt', label: 'ChatGPT' },
-                { value: 'claude-code', label: 'Claude Code' }
-              ]}
-            />
-            <button
-              type="button"
-              onClick={handleRefresh}
-              className="flex items-center gap-1.5 text-[11px] text-muted-2 transition-colors hover:text-ink-2"
-            >
-              <RefreshCw size={12} strokeWidth={1.9} />
-              {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
-            </button>
+            </span>
+            <span className="text-[12px] font-medium text-muted">{CREDIT_UNIT}</span>
           </div>
         </section>
 
@@ -209,16 +206,38 @@ export function OverviewPage() {
 
         {data && (
           <>
-            <div className="mt-4">
-              <StatsGrid data={data} />
-            </div>
+            {/* 统计区自带筛选：筛选本来就只作用于统计、趋势和明细，和余额无关 */}
+            <section className="mt-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[13px] font-semibold text-ink">用量概览</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-2">
+                    筛选只影响统计口径，不改变扣费
+                  </p>
+                </div>
+                <Segmented
+                  value={filter}
+                  onChange={setFilter}
+                  options={[
+                    { value: 'all', label: '全部' },
+                    { value: 'claude', label: 'Claude' },
+                    { value: 'chatgpt', label: 'ChatGPT' },
+                    { value: 'claude-code', label: 'Claude Code' }
+                  ]}
+                />
+              </div>
 
-            <p className="mt-3 text-[11px] leading-relaxed text-muted-2">
-              筛选只影响统计口径，不改变扣费。
-            </p>
+              <div className="mt-3">
+                <StatsGrid data={data} />
+              </div>
+            </section>
 
             <div className="mt-4 grid grid-cols-[2fr_1fr] gap-4">
-              <CostChart series={data.costSeries} total={data.costTotal} />
+              <CostChart
+                series={data.costSeries}
+                total={data.costTotal}
+                updatedAt={data.updatedAt}
+              />
               <ModelDistribution models={data.models} />
             </div>
 
