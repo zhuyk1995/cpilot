@@ -10,6 +10,9 @@ import sharp from 'sharp'
  *
  * 形状要点：圆头不能太大、柄要接近平行并微微外扩、底部收成平口——
  * 否则在小尺寸下会被误读成「地图定位针」。
+ *
+ * 底色：米白纸感 + 品牌橙钥匙孔（不是橙色大色块）。浅色桌面上靠一圈 13% 的
+ * 细描边交代边界，深色任务栏上靠米白方块跳出，两边的观感都成立。
  */
 
 const SIZE = 1024
@@ -31,19 +34,21 @@ const STEM_FOOT = 44
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
-      <stop offset="0" stop-color="#D06438"/>
-      <stop offset="1" stop-color="#B04A24"/>
+      <stop offset="0" stop-color="#FCF8F1"/>
+      <stop offset="1" stop-color="#EEE4D5"/>
     </linearGradient>
   </defs>
   <rect width="${SIZE}" height="${SIZE}" rx="${RADIUS}" fill="url(#bg)"/>
-  <circle cx="${CENTER}" cy="${HEAD_CY}" r="${HEAD_R}" fill="#FFF3EA"/>
+  <rect x="6" y="6" width="${SIZE - 12}" height="${SIZE - 12}" rx="${RADIUS - 6}"
+        fill="none" stroke="rgba(20,18,15,0.13)" stroke-width="4"/>
+  <circle cx="${CENTER}" cy="${HEAD_CY}" r="${HEAD_R}" fill="#C2552D"/>
   <path d="M ${CENTER - STEM_HALF_TOP} ${STEM_TOP}
            L ${CENTER - STEM_HALF_BOTTOM} ${STEM_BOTTOM - STEM_FOOT}
            Q ${CENTER - STEM_HALF_BOTTOM - 6} ${STEM_BOTTOM} ${CENTER - STEM_HALF_BOTTOM + 60} ${STEM_BOTTOM}
            L ${CENTER + STEM_HALF_BOTTOM - 60} ${STEM_BOTTOM}
            Q ${CENTER + STEM_HALF_BOTTOM + 6} ${STEM_BOTTOM} ${CENTER + STEM_HALF_BOTTOM} ${STEM_BOTTOM - STEM_FOOT}
            L ${CENTER + STEM_HALF_TOP} ${STEM_TOP} Z"
-        fill="#FFF3EA"/>
+        fill="#C2552D"/>
 </svg>`
 
 await mkdir('build', { recursive: true })

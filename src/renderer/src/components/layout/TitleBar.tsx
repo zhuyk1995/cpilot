@@ -8,19 +8,26 @@ import { cn } from '../../lib/format'
 
 /**
  * 品牌标记：与应用图标同一枚钥匙孔（一次登录，所有应用直接用）。
- * 18px 的方块里只保留「圆头 + 柄」两个形状，笔画按像素对齐，缩到 11px 也不糊。
+ *
+ * 图标底色换成米白之后，标题栏里不必再套一个色块——画布本身就是米白的，
+ * 色块会变成一块看不见的方块。这里直接画橙色钥匙孔，深浅两套主题跟着 --color-orange 走。
  */
 function Mark() {
   return (
-    <span className="grid h-[18px] w-[18px] place-items-center rounded-[5px] bg-orange">
-      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-        <circle cx="6" cy="4.15" r="2.85" fill="#FFF3EA" />
-        <path
-          d="M5.15 5.9 4.55 9.1q-.12.75.6.75h1.7q.72 0 .6-.75L6.85 5.9Z"
-          fill="#FFF3EA"
-        />
-      </svg>
-    </span>
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0 text-orange"
+    >
+      <circle cx="8" cy="5.2" r="3.7" fill="currentColor" />
+      <path
+        d="M6.85 7.5 6 12.1q-.16 1 .82 1h2.36q.98 0 .82-1L9.15 7.5Z"
+        fill="currentColor"
+      />
+    </svg>
   )
 }
 
