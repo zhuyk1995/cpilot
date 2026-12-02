@@ -30,13 +30,13 @@ test('清单覆盖默认下载页并带出最新版本', async () => {
   assert.equal(claude?.pageUrl, 'https://claude.example/download')
 })
 
-test('五个应用都在安装包清单里：DeepSeek 是本机桌面应用，不是网页', async () => {
+test('六个应用都在安装包清单里：DeepSeek 是本机桌面应用，不是网页', async () => {
   await withManifest([
     { targetId: 'deepseek', pageUrl: 'https://www.deepseek.com/harness/' }
   ])
 
   const entries = await loadInstallers(true)
-  assert.equal(entries.length, 5)
+  assert.equal(entries.length, 6)
   const deepseek = entries.find((item) => item.targetId === 'deepseek')
   assert.equal(deepseek?.pageUrl, 'https://www.deepseek.com/harness/')
   assert.equal((await installerInfo('deepseek', true))?.pageUrl, 'https://www.deepseek.com/harness/')
@@ -86,12 +86,12 @@ test('官方直链白名单：只认 deepseek.com 与 deepseek-ai 的 GitHub Rel
   assert.equal(isOfficialDownloadUrl(undefined), false)
 })
 
-test('清单缺失或损坏时退化为五个内置默认值', async () => {
+test('清单缺失或损坏时退化为六个内置默认值', async () => {
   process.env['CPILOT_APPS_MANIFEST'] = join(tmpdir(), 'not-exists-cpilot', 'apps.json')
   resetInstallerCache()
 
   const entries = await loadInstallers(true)
-  assert.equal(entries.length, 5)
+  assert.equal(entries.length, 6)
   assert.ok(entries.every((item) => item.pageUrl.startsWith('https://')))
   assert.ok(entries.find((item) => item.targetId === 'deepseek'))
 })

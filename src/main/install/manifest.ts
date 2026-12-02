@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { InstallerInfo, LocalTargetId } from '../../shared/local'
 import { isOfficialDownloadUrl, TARGETS } from '../local/targets.ts'
+import { fetchLatestGithubRelease } from './github-feed.ts'
 import { fetchLatestLoopRelease } from './loop-feed.ts'
 
 /**
@@ -105,7 +106,8 @@ export async function loadInstallers(force = false): Promise<InstallerEntry[]> {
     return entries
   }
 
-  const entries = await applyLoopLiveRelease(defaults)
+  const looped = await applyLoopLiveRelease(defaults)
+  const entries = await applyAigcLiveRelease(looped)
   cached = { at: Date.now(), entries }
   return entries
 }
@@ -133,6 +135,36 @@ async function applyLoopLiveRelease(entries: InstallerEntry[]): Promise<Installe
       downloadUrl: release.downloadUrl,
       sha256: undefined,
       notes: '安装包来自平台分发目录，新版本暂按文件大小校验'
+    }
+  })
+}
+
+/** AIGC Studio：GitHub Releases 的 Windows 安装包直链与版本 */
+const AIGC_ASSET = /^AIGC-Studio-\d+\.\d+\.\d+-win-x64\.exe$/i
+
+async function applyAigcLiveRelease(entries: InstallerEntry[]): Promise<InstallerEntry[]> {
+  if (!entries.some((entry) => entry.targetId === 'aigc-studio')) return entries
+
+  const release = await fetchLatestGithubRelease(
+    'lei-q',
+    'callfans-aigc-studio',
+    AIGC_ASSET
+  )
+  if (!release) return entries
+
+  return entries.map((entry) => {
+    if (entry.targetId !== 'aigc-studio') return entry
+    // 版本没变说明 sha256 仍然对应这个安装包；版本变了就丢弃旧摘要，
+    // 改用安装器里的文件大小校验，绝不用旧哈希去校验新文件。
+    if (release.version === entry.latestVersion && entry.sha256) {
+      return { ...entry, downloadUrl: release.downloadUrl }
+    }
+    return {
+      ...entry,
+      latestVersion: release.version,
+      downloadUrl: release.downloadUrl,
+      sha256: undefined,
+      notes: '安装包来自 GitHub Releases，新版本暂按文件大小校验'
     }
   })
 }

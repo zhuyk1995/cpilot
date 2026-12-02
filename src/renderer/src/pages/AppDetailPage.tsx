@@ -202,7 +202,7 @@ export function AppDetailPage() {
   const installed = Boolean(state?.installed)
   const isCli = app.id === 'claude-code'
   // DeepSeek 桌面应用的模型信息在应用内设置，CPilot 不代写它的配置文件
-  const selfManaged = app.id === 'deepseek' || app.id === 'loop'
+  const selfManaged = app.id === 'deepseek' || app.id === 'loop' || app.id === 'aigc-studio'
   const connected = Boolean(access?.configured ?? state?.connected)
   const version = state?.version
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`

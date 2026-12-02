@@ -44,7 +44,7 @@ export function AppCard({
   }
 
   // DeepSeek / Loop 在应用内自己设置，CPilot 不代写配置，「配置改动需重启」对它们没有意义
-  const selfManaged = app.id === 'deepseek' || app.id === 'loop'
+  const selfManaged = app.id === 'deepseek' || app.id === 'loop' || app.id === 'aigc-studio'
 
   const status = (() => {
     if (!state) {

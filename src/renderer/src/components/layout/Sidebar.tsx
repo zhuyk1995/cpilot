@@ -23,7 +23,8 @@ const APP_ITEMS: NavItem[] = [
   { to: '/apps/chatgpt', label: 'ChatGPT', glyph: 'chatgpt', hasStatus: true },
   { to: '/apps/claude-code', label: 'Claude Code', glyph: 'claude-code', hasStatus: true },
   { to: '/apps/deepseek', label: 'DeepSeek', glyph: 'deepseek', hasStatus: true },
-  { to: '/apps/loop', label: 'Loop', glyph: 'loop', hasStatus: true }
+  { to: '/apps/loop', label: 'Loop', glyph: 'loop', hasStatus: true },
+  { to: '/apps/aigc-studio', label: 'AIGC Studio', glyph: 'aigc-studio', hasStatus: true }
 ]
 
 const ITEM_BASE =

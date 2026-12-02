@@ -120,6 +120,7 @@ export async function readAccess(
     if (targetId === 'chatgpt') return await readChatGpt()
     if (targetId === 'deepseek') return readSelfManaged('DeepSeek')
     if (targetId === 'loop') return readSelfManaged('Loop')
+    if (targetId === 'aigc-studio') return readSelfManaged('AIGC Studio')
     return await readClaudeDesktop()
   } catch {
     return {

@@ -116,10 +116,29 @@ function LoopGlyph({ size }: { size: number }) {
   )
 }
 
+function AigcStudioGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#6D5AE6]"
+      style={{ width: size, height: size }}
+    >
+      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 3.4 13.9 9.1 19.6 11l-5.7 1.9L12 18.6l-1.9-5.7L4.4 11l5.7-1.9Z"
+          fill="#fff"
+        />
+        <circle cx="18.6" cy="4.8" r="1.3" fill="#fff" opacity="0.75" />
+      </svg>
+    </span>
+  )
+}
+
 export function AppGlyph({ id, size = 44 }: { id: AppId; size?: number }) {
   if (id === 'chatgpt') return <ChatGptGlyph size={size} />
   if (id === 'claude-code') return <ClaudeCodeGlyph size={size} />
   if (id === 'deepseek') return <DeepSeekGlyph size={size} />
   if (id === 'loop') return <LoopGlyph size={size} />
+  if (id === 'aigc-studio') return <AigcStudioGlyph size={size} />
   return <ClaudeGlyph size={size} />
 }

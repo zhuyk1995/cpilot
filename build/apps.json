@@ -31,6 +31,15 @@
       "sizeHint": "约 46MB",
       "latestVersion": "0.1.22",
       "notes": "安装包来自平台分发目录；运行时按目录列表自动检查更新"
+    },
+    {
+      "targetId": "aigc-studio",
+      "pageUrl": "https://github.com/lei-q/callfans-aigc-studio/releases/latest",
+      "downloadUrl": "https://github.com/lei-q/callfans-aigc-studio/releases/download/v0.4.42/AIGC-Studio-0.4.42-win-x64.exe",
+      "sha256": "b4016581e40fa62b2f20af18da6d20c164853ae45268d4d4283c833dc46170bc",
+      "sizeHint": "约 138MB",
+      "latestVersion": "0.4.42",
+      "notes": "Windows x64 安装包；版本与直链从 GitHub Releases 自动检查，SHA256 取自发布的 SHA256SUMS.txt"
     }
   ]
 }

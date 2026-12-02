@@ -1,7 +1,13 @@
 /** 应用归因筛选：对应 API 的 sourceApp 维度（API 没有「设备」维度） */
 export type AppFilter = 'all' | 'claude' | 'chatgpt' | 'claude-code'
 
-export type AppId = 'claude' | 'chatgpt' | 'claude-code' | 'deepseek' | 'loop'
+export type AppId =
+  | 'claude'
+  | 'chatgpt'
+  | 'claude-code'
+  | 'deepseek'
+  | 'loop'
+  | 'aigc-studio'
 
 export interface Account {
   name: string

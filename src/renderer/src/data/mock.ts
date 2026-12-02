@@ -46,7 +46,8 @@ export const apps: AppInfo[] = [
   { id: 'chatgpt', name: 'ChatGPT', version: '26.1007.2', ready: true },
   { id: 'claude-code', name: 'Claude Code', version: '2.1.328', ready: true },
   { id: 'deepseek', name: 'DeepSeek', version: '', ready: false },
-  { id: 'loop', name: 'Loop', version: '', ready: false }
+  { id: 'loop', name: 'Loop', version: '', ready: false },
+  { id: 'aigc-studio', name: 'AIGC Studio', version: '', ready: false }
 ]
 
 /** 概览页展示的桌面应用卡（与参考界面一致：Claude 通过侧边栏进入，不在概览展示） */

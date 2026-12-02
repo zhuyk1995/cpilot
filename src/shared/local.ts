@@ -3,7 +3,13 @@
  * 只放纯类型，不放运行时代码，避免两侧构建产物互相牵连。
  */
 
-export type LocalTargetId = 'claude' | 'chatgpt' | 'claude-code' | 'deepseek' | 'loop'
+export type LocalTargetId =
+  | 'claude'
+  | 'chatgpt'
+  | 'claude-code'
+  | 'deepseek'
+  | 'loop'
+  | 'aigc-studio'
 
 /** 安装来源：商店包 / 已知路径 / 开始菜单入口 / 未识别 */
 export type InstallSource = 'appx' | 'path' | 'pwa' | 'unknown'

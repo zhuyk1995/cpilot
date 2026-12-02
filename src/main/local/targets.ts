@@ -232,6 +232,34 @@ export const TARGETS: LocalTarget[] = [
     // 0.1.22 的界面进程是 echo-hand；老版本叫 Loop。loop-agent 是常驻代理，不代表界面在跑
     processNames: ['echo-hand', 'Loop'],
     downloadPageUrl: LOOP_DOWNLOAD_DIR
+  },
+  {
+    id: 'aigc-studio',
+    label: 'AIGC Studio',
+    kind: 'desktop',
+    binaries: [],
+    // GitHub Releases 的 NSIS 安装包；实际落点等真机装一次再补精确路径，
+    // 现在靠卸载注册表（DisplayName + InstallLocation）兜底，不猜进程名。
+    executables: isWin
+      ? [
+          join(localAppData, 'Programs', 'AIGC Studio', 'AIGC Studio.exe'),
+          join(localAppData, 'Programs', 'AIGC-Studio', 'AIGC-Studio.exe'),
+          join(localAppData, 'AIGC Studio', 'AIGC Studio.exe'),
+          join(programFiles, 'AIGC Studio', 'AIGC Studio.exe')
+        ]
+      : isMac
+        ? ['/Applications/AIGC Studio.app']
+        : [],
+    versionArgs: [],
+    versionPattern: /(\d+\.\d+\.\d+)/,
+    configFiles: [],
+    configFormat: 'json',
+    managedKeys: [],
+    registryNames: ['AIGC Studio', 'AIGC 创作台', 'callfans-aigc-studio'],
+    executableNames: ['AIGC Studio.exe', 'AIGC-Studio.exe', 'aigc-studio.exe'],
+    // 进程名未知：留空，避免把别的 Electron 应用误判成它
+    processNames: [],
+    downloadPageUrl: 'https://github.com/lei-q/callfans-aigc-studio/releases/latest'
   }
 ]
 
