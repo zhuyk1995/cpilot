@@ -10,7 +10,8 @@
  *   node --experimental-loader ./scripts/probe/loader.mjs ./scripts/probe/detect.mjs --restart loop
  */
 import { execFileSync } from 'node:child_process'
-import { detectLocal } from '../../src/main/local/detect.ts'
+import { detectLocal, detectLocalFast } from '../../src/main/local/detect.ts'
+import { setInventoryCacheDir } from '../../src/main/local/inspect.ts'
 import { restartApp } from '../../src/main/local/process.ts'
 
 const argv = process.argv.slice(2)
@@ -30,8 +31,14 @@ const pidOf = (exe) => {
   }
 }
 
+// 与主进程一致：先告诉清单缓存落盘在哪，fast 阶段才能吃到上次的快照
+setInventoryCacheDir(userDataDir)
+
+const fast = await detectLocalFast(userDataDir)
+console.log(`fast: ${fast.durationMs}ms  stale=${fast.stale}  apps=${fast.apps.length}`)
+
 const report = await detectLocal(true, userDataDir)
-console.log(`耗时 ${report.durationMs}ms  userData=${userDataDir}`)
+console.log(`full: ${report.durationMs}ms  userData=${userDataDir}`)
 for (const app of report.apps) {
   console.log(
     [

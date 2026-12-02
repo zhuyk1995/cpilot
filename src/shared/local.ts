@@ -13,6 +13,11 @@ export interface LocalAppState {
   label: string
   /** 是否找到可执行文件（桌面端为安装目录 / 应用包） */
   installed: boolean
+  /**
+   * 还没法判断装没装：首屏拿不到系统清单时（首次启动、清单缓存为空），
+   * 商店包类应用只能等后台查询回来。界面应显示「检测中…」而不是「未安装」。
+   */
+  pending?: boolean
   /** 应用当前是否在运行（配置改动需要重启才生效） */
   running?: boolean
   /** 版本号；无法探测时为空（例如桌面端不提供 --version） */
@@ -52,6 +57,10 @@ export interface LocalReport {
   scannedAt: string
   durationMs: number
   apps: LocalAppState[]
+  /** fast = 只用本地路径/注册表/上次清单得出的结果；full = 已重新查询系统清单 */
+  phase?: 'fast' | 'full'
+  /** 本次结果基于过期缓存，后台还会再刷一次 */
+  stale?: boolean
 }
 
 /** 已安装且配置可用 */

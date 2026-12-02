@@ -55,7 +55,8 @@ import { applyTargets } from './local/apply'
 import { readAccess, writeAccess } from './local/access'
 import { autoProvisionInstalled, type AutoProvisionResult } from './local/autoprovision'
 import { getOrCreateDeviceId } from './local/device'
-import { detectLocal } from './local/detect'
+import { detectLocal, detectLocalFast } from './local/detect'
+import { setInventoryCacheDir } from './local/inspect'
 import { gatewaySettings, writeGateway } from './local/gateway'
 import { installApp, installerInfo, uninstallApp } from './install/apps'
 import { planUninstall, uninstallCpilot } from './uninstall'
@@ -143,9 +144,36 @@ const UPDATE_CONFIG = {
   token: process.env['CPILOT_GITEE_TOKEN'],
   manifestUrl: resolveUpdateFeed()
 }
-/** 启动后延迟 20 秒做首次检查，之后每 6 小时一次 */
-const UPDATE_INITIAL_DELAY = 20_000
+/** 版本检查间隔（首次检查并入启动队列，不再单独计时） */
 const UPDATE_INTERVAL = 6 * 60 * 60_000
+
+/**
+ * 启动后的后台任务排队执行：等首屏绘制完再开始，彼此错开 600ms。
+ *
+ * 以前是 5s / 6s / 20s 三个各跑各的定时器——低配机器上它们和首屏抢 CPU 与网络，
+ * 用户看到的就是"窗口出来了但半天点不动"。排队后顺序固定，也不再依赖魔法数字。
+ */
+function queueStartupTasks(tasks: Array<() => Promise<unknown> | unknown>): void {
+  const start = (): void => {
+    let index = 0
+    const next = (): void => {
+      const task = tasks[index]
+      index += 1
+      if (!task) return
+      Promise.resolve()
+        .then(task)
+        .catch((error: unknown) => log('app', 'startup task failed', String(error)))
+        .finally(() => setTimeout(next, 600))
+    }
+    setTimeout(next, 200)
+  }
+
+  if (mainWindow?.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', start)
+  } else {
+    start()
+  }
+}
 
 interface LoginResult {
   ok: boolean
@@ -158,6 +186,8 @@ let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 let userDataDir = ''
+/** 后台补刷的单飞句柄：避免焦点/首屏/手动重探并发拉起多次系统查询 */
+let detecting: Promise<void> | undefined
 let updater: Updater | null = null
 /** 启动检查时窗口可能还没建好，先把结果攒着，等渲染进程就绪后主动来取 */
 let pendingUpdate: UpdateCheckResult | null = null
@@ -167,7 +197,6 @@ let pendingWhatsNew: { from: string; to: string } | null = null
 let alertRunner: (() => Promise<void>) | null = null
 
 /** 提醒的节奏：启动 12 秒后先查一次，之后每 3 小时一次（托盘常驻也能收到） */
-const ALERT_INITIAL_DELAY = 12_000
 const ALERT_INTERVAL = 3 * 60 * 60_000
 
 /** 令牌加密：有系统密钥库就用 safeStorage，否则退化为 base64（仅开发环境可能命中） */
@@ -617,10 +646,36 @@ async function registerIpc(): Promise<void> {
   })
   ipcMain.on('win:close', () => mainWindow?.close())
 
+  /** 后台补一次完整探测（单飞），完成后把结果推给界面；不阻塞任何交互 */
+  const refreshDetection = (): Promise<void> => {
+    if (detecting) return detecting
+    detecting = (async () => {
+      const report = await detectLocal(false, userDataDir)
+      log('ipc', 'local:detect', `phase=full bg ${report.durationMs}ms`)
+      mainWindow?.webContents.send('local:detect:update', report)
+    })()
+      .catch((error: unknown) => log('ipc', 'local:detect', 'bg failed', String(error)))
+      .finally(() => {
+        detecting = undefined
+      }) as Promise<void>
+    return detecting
+  }
+
+  /**
+   * 本机探测：首屏只等 fast（吃上次清单快照，百毫秒级），
+   * 快照过期就顺手在后台补一次 full，回来后用事件推给渲染层。
+   * 带 force 的是用户点「重新检测」，老老实实等完整结果。
+   */
   ipcMain.handle('local:detect', async (_event, force?: boolean) => {
-    const report = await detectLocal(Boolean(force), userDataDir)
-    log('ipc', 'local:detect', `${report.durationMs}ms`)
-    return report
+    if (force) {
+      const report = await detectLocal(true, userDataDir)
+      log('ipc', 'local:detect', `phase=full force ${report.durationMs}ms`)
+      return report
+    }
+    const fast = await detectLocalFast(userDataDir)
+    log('ipc', 'local:detect', `phase=fast ${fast.durationMs}ms stale=${fast.stale}`)
+    if (fast.stale) void refreshDetection()
+    return fast
   })
 
   /** 启动应用：AUMID 激活 / exe 打开 / CLI 开终端 */
@@ -1239,6 +1294,8 @@ if (!gotLock) {
   void app.whenReady().then(async () => {
     userDataDir = app.getPath('userData')
     initLogger(userDataDir)
+    // 系统清单落盘缓存：冷启动先吃它，避免首屏等 2–3 秒
+    setInventoryCacheDir(userDataDir)
     log('app', 'ready', { version: app.getVersion(), userDataDir })
     log('app', 'login item', { openAtLogin: autoStartEnabled() })
 
@@ -1273,25 +1330,20 @@ if (!gotLock) {
     createWindow()
     setupTray()
 
-    // 托盘里的今日用量与已接入应用：启动后取一次，之后每小时一次
-    setTimeout(() => void refreshTray(), 5_000)
+    // 定时器只负责「之后每隔多久」，首次执行统一交给下面的启动队列
     setInterval(() => void refreshTray(), TRAY_REFRESH_INTERVAL)
-
-    // 余额 / 预算提醒：启动后查一次，之后每 3 小时一次（托盘常驻也能收到）
-    setTimeout(() => void alertRunner?.(), ALERT_INITIAL_DELAY)
     setInterval(() => void alertRunner?.(), ALERT_INTERVAL)
 
     // 系统主题变化（或上面改了 themeSource）时同步窗口底色；界面侧由 CSS 变量自己响应
     nativeTheme.on('updated', () => syncWindowTheme())
 
-    // 启动后静默补齐：以前登录过但没配成功的应用，开机自动修好（未登录无密钥，直接跳过）
-    setTimeout(() => void runAutoProvision(), 6000)
-
-    // 后台感知版本升级：启动 20 秒后一次，此后每 6 小时一次
-    ensureUpdater().startAutoCheck({
-      initialDelayMs: UPDATE_INITIAL_DELAY,
-      intervalMs: UPDATE_INTERVAL
-    })
+    // 托盘用量 → 余额提醒 → 静默补齐配置 → 版本检查；都在界面可交互之后按顺序跑
+    queueStartupTasks([
+      () => refreshTray(),
+      () => alertRunner?.(),
+      () => runAutoProvision(),
+      () => ensureUpdater().startAutoCheck({ initialDelayMs: 0, intervalMs: UPDATE_INTERVAL })
+    ])
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

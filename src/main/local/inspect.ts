@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { InstallSource } from '../../shared/local'
 import { cleanRegistryPath } from './install-locate.ts'
@@ -66,10 +66,83 @@ const EMPTY: WindowsInventory = { packages: [], startApps: [], uninstalls: [] }
 
 /** 8 秒拿不到就当没有：界面不能被一次系统查询卡住 */
 const QUERY_TIMEOUT = 8000
-const CACHE_TTL = 5000
+/**
+ * 清单缓存有效期：5 分钟。
+ *
+ * 这份数据的用途是「本机装了哪些应用」，用户不会每几秒装一次软件；
+ * 而重新拉一次要 2.5–3 秒（查商店包 + 开始菜单 + 卸载注册表），
+ * 所以宁可吃 5 分钟前的快照，也不要每次窗口聚焦都卡 3 秒。
+ * 用户点「重新检测」会带 force，直接绕过缓存。
+ */
+const CACHE_TTL = 5 * 60_000
+/** 落盘文件名：冷启动先读它，界面能立刻有内容 */
+const CACHE_FILE = 'local-inventory.json'
 
 let cache: { at: number; value: WindowsInventory } | undefined
 let inflight: Promise<WindowsInventory> | undefined
+/** 落盘位置（userDataDir），主进程启动时设置；没设置就只用内存缓存 */
+let cacheDir: string | undefined
+
+export function setInventoryCacheDir(dir: string | undefined): void {
+  cacheDir = dir
+}
+
+/** 清掉内存里的快照（测试与「完全重新检测」用；磁盘缓存不动） */
+export function resetInventoryCache(): void {
+  cache = undefined
+}
+
+const cachePath = (): string | undefined => (cacheDir ? join(cacheDir, CACHE_FILE) : undefined)
+
+function readDiskCache(): { at: number; value: WindowsInventory } | undefined {
+  const path = cachePath()
+  if (!path || !existsSync(path)) return undefined
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as {
+      at?: number
+      packages?: AppxPackage[]
+      startApps?: StartApp[]
+      uninstalls?: UninstallEntry[]
+    }
+    if (!raw.at || !Array.isArray(raw.packages)) return undefined
+    return {
+      at: raw.at,
+      value: {
+        packages: raw.packages,
+        startApps: raw.startApps ?? [],
+        uninstalls: raw.uninstalls ?? []
+      }
+    }
+  } catch {
+    return undefined
+  }
+}
+
+function writeDiskCache(at: number, value: WindowsInventory): void {
+  const path = cachePath()
+  if (!path || !cacheDir) return
+  try {
+    mkdirSync(cacheDir, { recursive: true })
+    writeFileSync(path, `${JSON.stringify({ at, ...value })}\n`)
+  } catch {
+    // 写不进去只影响下次冷启动的速度，不影响功能
+  }
+}
+
+/**
+ * 同步取一份「上次的清单」，不触发任何系统查询。
+ * 首屏用它先渲染；是否过期由 stale 返回给调用方决定要不要后台补刷。
+ */
+export function peekWindowsInventory(): { inventory: WindowsInventory; stale: boolean } {
+  const now = Date.now()
+  if (cache) return { inventory: cache.value, stale: now - cache.at > CACHE_TTL }
+  const disk = readDiskCache()
+  if (disk) {
+    cache = disk
+    return { inventory: disk.value, stale: now - disk.at > CACHE_TTL }
+  }
+  return { inventory: EMPTY, stale: true }
+}
 
 const SCRIPT = [
   "$ErrorActionPreference = 'SilentlyContinue'",
@@ -121,6 +194,14 @@ export async function queryWindowsInventory(force = false): Promise<WindowsInven
   if (process.platform !== 'win32') return EMPTY
 
   if (!force && cache && Date.now() - cache.at < CACHE_TTL) return cache.value
+  // 内存里没有、磁盘上有且还新鲜：直接用，不必再查一次系统
+  if (!force) {
+    const disk = readDiskCache()
+    if (disk && Date.now() - disk.at < CACHE_TTL) {
+      cache = disk
+      return disk.value
+    }
+  }
   if (inflight) return inflight
 
   inflight = (async (): Promise<WindowsInventory> => {
@@ -149,6 +230,7 @@ export async function queryWindowsInventory(force = false): Promise<WindowsInven
           .filter((item) => item.name !== '')
       }
       cache = { at: Date.now(), value }
+      writeDiskCache(cache.at, value)
       return value
     } catch (error) {
       const value: WindowsInventory = {

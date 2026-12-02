@@ -81,9 +81,23 @@ export async function restartApp(state: LocalAppState): Promise<RestartResult> {
   return openApp(state)
 }
 
-/** 应用运行状态：给详情页/概览用 */
-export async function readRunningState(states: LocalAppState[]): Promise<LocalAppState[]> {
-  const running = await listRunningProcesses()
-  if (running.size === 0) return states
+/** 缓存里的进程快照（不触发查询）；没有就返回 undefined */
+export function peekRunningProcesses(): Set<string> | undefined {
+  return cache?.names
+}
+
+/**
+ * 应用运行状态：给详情页/概览用。
+ *
+ * `blocking: false` 时只用已有快照，不现查 tasklist——查一次要 500ms 上下，
+ * 首屏路径等不起；running 只是「要不要提示重启」，晚一步由后台补刷完全够用。
+ */
+export async function readRunningState(
+  states: LocalAppState[],
+  options: { blocking?: boolean } = {}
+): Promise<LocalAppState[]> {
+  const blocking = options.blocking ?? true
+  const running = blocking ? await listRunningProcesses() : peekRunningProcesses()
+  if (!running || running.size === 0) return states
   return states.map((state) => ({ ...state, running: isTargetRunning(state, running) }))
 }

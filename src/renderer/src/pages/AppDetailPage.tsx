@@ -117,7 +117,7 @@ const PHASE_LABEL: Record<AppInstallProgress['phase'], string> = {
 export function AppDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { apps: localApps, loading, redetect } = useLocalDetect()
+  const { apps: localApps, loading, redetect, scannedAt } = useLocalDetect()
   const [backup, setBackup] = useState<{
     backupId: string
     createdAt: string
@@ -211,7 +211,8 @@ export function AppDetailPage() {
   /** 应用正在运行：配置改动要重启才会被读到 */
   const running = Boolean(state?.running)
 
-  const statusText = loading
+  const pending = Boolean(state?.pending)
+  const statusText = loading || pending
     ? '检测中…'
     : installed
       ? version
@@ -219,8 +220,17 @@ export function AppDetailPage() {
         : '已就绪'
       : '未安装'
 
+  /** 结果可能来自缓存：把扫描时间说清楚，用户才知道是不是刚查的 */
+  const scannedLabel = (() => {
+    if (!scannedAt) return ''
+    const diff = Date.now() - new Date(scannedAt).getTime()
+    if (diff < 60_000) return '刚刚'
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
+    return `${Math.floor(diff / 3_600_000)} 小时前`
+  })()
+
   const dotClass = `h-[6px] w-[6px] rounded-full ${
-    loading ? 'bg-idle' : installed ? 'bg-teal' : 'bg-off'
+    loading || pending ? 'bg-idle' : installed ? 'bg-teal' : 'bg-off'
   }`
 
   const handleOpen = async (): Promise<void> => {
@@ -451,9 +461,10 @@ export function AppDetailPage() {
         >
           {selfManaged ? '在应用内设置' : connected ? `已接入 ${BRAND.platformName}` : '未接入'}
         </span>
+        {scannedLabel && <span className="text-muted-2">· 检测于 {scannedLabel}</span>}
       </div>
 
-      {!loading && !installed && (
+      {!loading && !pending && !installed && (
         <Banner
           className="mt-4"
           tone="warn"

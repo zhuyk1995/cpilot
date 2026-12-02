@@ -9,6 +9,7 @@ import { readRunningState } from './process.ts'
 import { readDesktopVersion } from './exe-version.ts'
 import {
   normalizeVersion,
+  peekWindowsInventory,
   queryWindowsInventory,
   resolveByPaths,
   type WindowsInventory
@@ -69,6 +70,28 @@ async function detectTarget(
 ): Promise<LocalAppState> {
   const access = await readAccess(target.id, { userDataDir })
   const latestVersion = installer?.latestVersion?.trim() || undefined
+
+  // 0) 首屏还没有系统清单（首次启动 / 缓存为空）：商店包类应用无从判断，
+  //    标成 pending 让界面显示「检测中…」，等后台查询回来再定，不能先报「未安装」。
+  if (target.appxNames?.length && inventory.packages.length === 0) {
+    return {
+      id: target.id,
+      label: target.label,
+      installed: false,
+      pending: true,
+      installSource: 'unknown',
+      configPath: access.configPath,
+      configExists: Boolean(access.configPath && existsSync(access.configPath)),
+      connected: access.configured,
+      keyFingerprint: access.tokenTail,
+      baseUrl: access.baseUrl,
+      model: access.model,
+      accessPath: access.configPath,
+      accessMethod: access.method,
+      latestVersion,
+      error: access.note
+    }
+  }
 
   // 1) 商店包（MSIX/AppX）：本机 Claude 与 ChatGPT 都属于这一类
   const pkg = inventory.packages.find((item) => target.appxNames?.includes(item.name))
@@ -202,10 +225,15 @@ async function detectTarget(
   }
 }
 
-/** 只读探测：不写文件、不启动应用、不读密钥明文 */
-export async function detectLocal(force = false, userDataDir?: string): Promise<LocalReport> {
-  const startedAt = Date.now()
-  const inventory = await queryWindowsInventory(force)
+/** 探测公共流程：给定清单、跑所有目标、补运行状态 */
+async function buildReport(
+  inventory: WindowsInventory,
+  userDataDir: string | undefined,
+  startedAt: number,
+  phase: 'fast' | 'full',
+  stale = false
+): Promise<LocalReport> {
+  const blocking = phase === 'full'
   const installers = await loadInstallers().catch(() => [])
 
   const detected = await Promise.all(
@@ -220,12 +248,31 @@ export async function detectLocal(force = false, userDataDir?: string): Promise<
     })
   )
   // 一次 tasklist 补全运行状态：配置写完后界面要提示「重启才生效」
-  const apps = await readRunningState(detected)
+  const apps = await readRunningState(detected, { blocking })
 
   return {
     platform: process.platform,
     scannedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
+    phase,
+    stale,
     apps
   }
+}
+
+/** 只读探测（完整）：重新查询系统清单，2–3 秒 */
+export async function detectLocal(force = false, userDataDir?: string): Promise<LocalReport> {
+  const startedAt = Date.now()
+  const inventory = await queryWindowsInventory(force)
+  return buildReport(inventory, userDataDir, startedAt, 'full')
+}
+
+/**
+ * 首屏用的快速探测：不发任何系统查询，只吃上次的清单快照 + 本地路径 / 注册表。
+ * 百毫秒级返回，先把能确定的画出来；清单过期时由调用方安排后台补一次 full。
+ */
+export async function detectLocalFast(userDataDir?: string): Promise<LocalReport> {
+  const startedAt = Date.now()
+  const { inventory, stale } = peekWindowsInventory()
+  return buildReport(inventory, userDataDir, startedAt, 'fast', stale)
 }

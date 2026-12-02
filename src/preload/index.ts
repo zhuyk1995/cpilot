@@ -47,6 +47,16 @@ const api = {
     /** 按备份撤销 */
     revert: (backupId: string): Promise<RevertOutcome> =>
       ipcRenderer.invoke('local:revert', backupId),
+    /**
+     * 后台完整探测回来时推送（首屏先返回 fast，full 结果晚一步到）。
+     * 返回取消订阅函数。
+     */
+    onDetectUpdate: (callback: (report: LocalReport) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, report: LocalReport): void =>
+        callback(report)
+      ipcRenderer.on('local:detect:update', listener)
+      return () => ipcRenderer.removeListener('local:detect:update', listener)
+    },
     /** 启动应用（商店包走 AUMID，CLI 开终端） */
     open: (id: LocalTargetId): Promise<{ ok: boolean; message?: string }> =>
       ipcRenderer.invoke('local:open', id),

@@ -39,6 +39,8 @@ export interface CpilotWindowApi {
 
 export interface CpilotLocalApi {
   detect: (force?: boolean) => Promise<LocalReport>
+  /** 后台完整探测结果（首屏返回 fast 之后异步到达） */
+  onDetectUpdate: (callback: (report: LocalReport) => void) => () => void
   device: () => Promise<DeviceInfo>
   backups: () => Promise<BackupSummary[]>
   apply: (payload: {

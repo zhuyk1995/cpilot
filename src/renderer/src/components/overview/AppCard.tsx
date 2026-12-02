@@ -50,6 +50,10 @@ export function AppCard({
     if (!state) {
       return { dot: 'bg-idle', text: loading ? '检测中…' : '状态未知' }
     }
+    // 还没拿到系统清单（首屏 fast 阶段）：别急着说未安装
+    if (state.pending) {
+      return { dot: 'bg-idle', text: '检测中…' }
+    }
     if (!state.installed) {
       return { dot: 'bg-off', text: '未安装' }
     }
