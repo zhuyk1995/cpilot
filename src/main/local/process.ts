@@ -8,6 +8,7 @@
 import { execFile } from 'node:child_process'
 import type { LocalAppState } from '../../shared/local'
 import { openApp } from './launch.ts'
+import { matchRunning, parseTasklistCsv } from './process-names.ts'
 import { findTarget } from './targets.ts'
 
 const isWin = process.platform === 'win32'
@@ -36,13 +37,7 @@ export async function listRunningProcesses(force = false): Promise<Set<string>> 
   const output = await run('tasklist', ['/NH', '/FO', 'CSV'])
   if (!output) return cache?.names ?? new Set()
 
-  const names = new Set<string>()
-  for (const line of output.split(/\r?\n/)) {
-    const match = /^"([^"]+)"/.exec(line.trim())
-    if (!match) continue
-    names.add(match[1].toLowerCase().replace(/\.exe$/, ''))
-  }
-
+  const names = parseTasklistCsv(output)
   cache = { at: Date.now(), names }
   return names
 }
@@ -52,7 +47,7 @@ export function isTargetRunning(state: LocalAppState, running: Set<string>): boo
   const target = findTarget(state.id)
   const names = target?.processNames ?? []
   if (names.length === 0) return false
-  return names.some((name) => running.has(name.toLowerCase()))
+  return matchRunning(names, running)
 }
 
 /** 结束进程；不存在或没权限都当作已结束，不阻塞后续启动 */
