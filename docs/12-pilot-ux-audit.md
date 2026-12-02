@@ -610,3 +610,58 @@ sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 
 产物：`CPilot-Setup-0.1.0-dev.202612010204.d2a8fa3-x64.exe`（124,452,366 B，
 sha256 `36fdcae1ff72b0d8618da3697eb8b26678b458a55c3500073cffb8ef66e2d07f`）。
+
+## 19. 2026-12-01 第十三轮：Loop 重复下载失败、模型可读名、应用运行状态与重启
+
+### 1. Loop 重复下载失败：根因是 416，不是网络
+
+证据（本机实测）：
+
+- `%APPDATA%\CPilot\downloads\Loop_0.1.22_windows_x64-setup.exe` 已存在，48,470,724 B，
+  sha256 `9deba48c…cbc874`，与 `build/apps.json` 完全一致——**包其实早就下完了**；
+- 该文件存在 → `downloadFile()` 带 `Range: bytes=48470724-` 续传 → 服务器返回
+  **416 Range Not Satisfiable**（`Content-Range: bytes */48470724`）；
+- `requestOnce()` 把所有 `>= 400` 一律 reject 成「下载失败，请检查网络后重试」，于是每点一次都失败一次。
+
+修复：
+
+1. `requestOnce` 放行 416；`downloadFile` 遇到「416 + 本地非空」直接视为已下载完成（进度置 100%），
+   交给摘要校验决定能不能装。
+2. 新增 `src/main/install/reuse.ts`：安装前先按 `sha256` 复用缓存包（省掉一次 46MB）；
+   摘要不符或清单没有摘要就删掉重下，杜绝下次再撞 416。
+3. 校验失败自动重下一次（删文件 → 无 Range 重下 → 再校验），不再把「请再点一次」丢给用户。
+4. 新增 4 条单测（不存在 / 摘要一致 / 摘要不符 / 无摘要）。
+
+### 2. 模型名可读化
+
+`/api/v1/public/models` 与网关 `/v1/models` 返回的都是内部 id（`claude-opus-5-5-c-max`、
+`gpt-image-2.5-flare`），此前直接摆到界面上。新增 `src/shared/model-name.ts`：
+
+- 品牌词表（Claude / GPT Image / GPT / Gemini / DeepSeek / Qwen Audio / Qwen Image / Qwen / GLM /
+  MiniMax / Seedance / Seedream / Wan），更具体的排前面；
+- 版本段合并（`5-5` → `5.5`）、渠道后缀（`-c-max` → `C-Max`）、缩写大写（ASR / TTS / GCP / VL）；
+- 认不出的 id **原样返回**，绝不改写写进配置的原始 id。
+
+落地位置：概览「模型消耗分布」、最近请求明细、设置页模型选择器（显示可读名 + 原始 id 小字，
+搜索两者都匹配）。用平台真实的 76 个模型 id 全量验证，无遗漏品牌；5 条单测。
+
+### 3. 应用运行状态提示 + 一键重启
+
+配置写的是磁盘文件，应用正在运行时不会重新读，用户会以为「没生效」。
+
+- `targets` 增加 `processNames`；`detectLocal` 末尾用**一次** `tasklist` 补全 `running`（3 秒缓存）；
+- 详情页：运行中显示提示条「配置改动要重启后才会生效」+「重启应用」按钮
+  （`taskkill` → 等 1.2s 避开单实例锁 → 按原方式启动）；写配置后的提示也按运行状态区分；
+- 概览卡片：运行中显示「运行中 · 配置改动需重启」；
+- Claude Code 是 CLI，`claude.exe` 与桌面 Claude 重名无法区分，故不参与进程检测，
+  写入后提示「新开一个终端再运行 claude」。
+
+### 验证与产物
+
+typecheck 通过；单测 **182/182**（新增 4 + 6 条）；build 通过（renderer 788.11 kB）。
+出包 `release-pkg18/CPilot-Setup-0.1.0-dev.202612010547.458df6e-x64.exe`
+（124,454,352 B，sha256 `8f141182b00bb84ba73efeb0d21c0893c73a9658de8c0bbd80daac0b4e093b78`），
+`latest.json` 同步生成（`release-pkg18/` 与 `dist/`）。
+
+> 上一轮 pkg17（`...202612010204.d2a8fa3`）未上传也未作废，服务端仍是 pkg16 的清单；
+> 这次只上传 pkg18 的 exe + latest.json 即可，版本号更高，能覆盖中间那一版。
