@@ -13,6 +13,8 @@ import { createHash } from 'node:crypto'
 import { createWriteStream, mkdirSync } from 'node:fs'
 import { rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { UpdateErrorCode } from '../../shared/update'
 
 export interface DownloadOptions {
@@ -134,23 +136,26 @@ export async function downloadToFile(options: DownloadOptions): Promise<Download
   }
 
   try {
-    const stream = createWriteStream(partPath)
-    try {
-      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-        const buffer = Buffer.from(chunk)
+    const source = Readable.fromWeb(response.body as unknown as Parameters<typeof Readable.fromWeb>[0])
+    const metered = new Transform({
+      transform(chunk, _encoding, callback) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
         received += buffer.byteLength
         hash.update(buffer)
         bumpIdle()
-        if (!stream.write(buffer)) {
-          await new Promise<void>((resolve) => stream.once('drain', () => resolve()))
-        }
         emit()
+        callback(null, buffer)
       }
-    } finally {
-      await new Promise<void>((resolve, reject) => {
-        stream.end((error?: Error | null) => (error ? reject(error) : resolve()))
-      })
-    }
+    })
+
+    /**
+     * 以前是手写 for-await + write/drain，有两个坑：
+     *   1. 写流没挂 error 监听，磁盘写失败（被安全软件锁、空间不足、路径被删）
+     *      会以未捕获异常冒到主进程，弹「A JavaScript error occurred in the main process」；
+     *   2. 流若被销毁，`once('drain')` 永远不会触发，下载会静默卡死。
+     * pipeline 会在任一端出错时销毁两端并把错误抛到这里，两个问题一起解决。
+     */
+    await pipeline(source, metered, createWriteStream(partPath))
 
     clearTimers()
     options.onProgress?.(received, expected)

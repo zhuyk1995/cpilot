@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -183,6 +183,38 @@ test('连上后长时间没有新字节：按停滞失败，且不留残余文�
         assert.equal(outcome.code, 'timeout')
         assert.match(outcome.message ?? '', /停滞/)
         await assert.rejects(readFile(dest))
+      }
+    )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+/**
+ * 回归：写流不可用时（磁盘满、路径被占、被安全软件锁）必须走失败分支。
+ * 改造前这里会因为写流没有 error 监听，把 ERR_STREAM_DESTROYED / EISDIR
+ * 冒成未捕获异常，主进程弹出「A JavaScript error occurred in the main process」。
+ */
+test('写盘失败：返回失败结果，不抛未捕获异常', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  // 把目标路径指向一个已存在的目录：createWriteStream 会 EISDIR
+  const blocked = join(dir, 'blocked')
+  await mkdir(blocked, { recursive: true })
+
+  try {
+    await withServer(
+      (_req, res) => {
+        res.writeHead(200, { 'content-length': String(payload.length) })
+        res.end(payload)
+      },
+      async (baseUrl) => {
+        const result = await downloadToFile({
+          url: `${baseUrl}/CPilot-Setup.exe`,
+          destPath: blocked
+        })
+        assert.equal(result.ok, false)
+        assert.equal(result.code, 'network')
+        assert.match(result.message ?? '', /下载中断/)
       }
     )
   } finally {

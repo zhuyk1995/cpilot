@@ -1342,6 +1342,34 @@ async function runUninstallCleanup(): Promise<number> {
   return failed ? 1 : 0
 }
 
+/**
+ * 兜底：异步回调里的错误（写流、网络、定时器）不该把界面顶掉。
+ *
+ * Electron 默认弹「A JavaScript error occurred in the main process」并附原始堆栈，
+ * 对用户只是惊吓，对排查也没有额外信息。这里统一记账：
+ *   - 写一份到 %TEMP%/cpilot-crash.log（同步写，进程随后崩溃也不丢）；
+ *   - 同时进常规日志；
+ *   - 不退出进程——这类错误通常只影响单个任务，功能自己会走失败分支。
+ *
+ * 真正的修复仍在源头（下载写流已改 pipeline），这里只保证同类问题不再以弹窗形式出现。
+ */
+function recordCrash(kind: string, detail: unknown): void {
+  const text =
+    detail instanceof Error
+      ? (detail.stack ?? `${detail.name}: ${detail.message}`)
+      : String(detail)
+  const line = `[${kind}] ${new Date().toISOString()}\n${text}\n\n`
+  log('app', kind, text.split('\n')[0] ?? '')
+  try {
+    appendFileSync(join(tmpdir(), 'cpilot-crash.log'), line)
+  } catch {
+    // 临时目录也写不进去时只能放弃，不能因为记日志再抛一次
+  }
+}
+
+process.on('uncaughtException', (error) => recordCrash('uncaughtException', error))
+process.on('unhandledRejection', (reason) => recordCrash('unhandledRejection', reason))
+
 const cleanupMode = process.argv.includes(CLEANUP_FLAG)
 if (cleanupMode) {
   void app.whenReady().then(async () => {

@@ -4,6 +4,8 @@ import { mkdir, stat, unlink } from 'node:fs/promises'
 import * as http from 'node:http'
 import * as https from 'node:https'
 import { basename, dirname, join } from 'node:path'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { app, shell } from 'electron'
 import type {
   AppInstallProgress,
@@ -128,9 +130,11 @@ async function downloadFile(
   let lastTick = Date.now()
   let lastBytes = received
 
-  await new Promise<void>((resolve, reject) => {
-    stream.on('data', (chunk: Buffer) => {
-      received += chunk.length
+  /** 只做计量与进度，不碰流控——流控交给 pipeline */
+  const metered = new Transform({
+    transform(chunk, _encoding, callback) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
+      received += buffer.length
       const now = Date.now()
       if (now - lastTick >= 200) {
         const speed = ((received - lastBytes) * 1000) / (now - lastTick)
@@ -145,15 +149,20 @@ async function downloadFile(
           message: total ? undefined : '安装包大小未知，正在接收'
         })
       }
-      if (!sink.write(chunk)) stream.pause()
-      sink.once('drain', () => stream.resume())
-    })
-    stream.on('end', () => sink.end(() => resolve()))
-    stream.on('error', (error) => {
-      sink.destroy()
-      reject(error)
-    })
+      callback(null, buffer)
+    }
   })
+
+  try {
+    // 以前手写 'data' + write/drain：写流出错时没有 error 监听，
+    // 会以「Cannot call write after a stream was destroyed」冒到主进程弹框；
+    // 而且每次 write 返回 false 都挂一个 drain 监听，长下载里会累积。
+    await pipeline(stream, metered, sink)
+  } catch (error) {
+    // 半截包留着会让下次「复用」拿到坏文件，直接删掉重来
+    await unlink(targetPath).catch(() => undefined)
+    throw error
+  }
 
   emit(onProgress, targetId, { phase: 'download', received, total: total || received, percent: 100, bytesPerSecond: 0 })
   return { path: targetPath, received }
