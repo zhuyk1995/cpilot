@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { LayoutDashboard, Settings } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import type { AppId } from '../../types'
-import { cn } from '../../lib/format'
+import { cn, formatPhoneAccount, isPhoneAccount, maskPhoneAccount } from '../../lib/format'
 import { useInstallingIds } from '../../lib/installStore'
 import { useLocalDetect } from '../../lib/useLocalDetect'
 import { usePrefs } from '../../lib/usePrefs'
@@ -79,6 +79,9 @@ export function Sidebar() {
   // 状态点一律走真实探测，与详情页保持同源
   const { apps: localApps } = useLocalDetect()
   const { profile } = useProfile()
+  // 有邮箱用邮箱；只有手机号的账户显示脱敏号码，不把 +86 长串直接摊在界面上
+  const account = profile?.email || profile?.phone
+  const accountIsPhone = isPhoneAccount(account)
   const installingIds = new Set(useInstallingIds())
   const { disabled } = usePrefs()
 
@@ -167,9 +170,14 @@ export function Sidebar() {
           <Settings size={17} strokeWidth={1.9} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">设置</span>
         </NavLink>
-        <div className="mt-1.5 truncate px-2.5 text-[11px] leading-4 text-muted-2" title={profile?.email ?? ''}>
-          {profile?.email ?? ''}
-        </div>
+        {account && (
+          <div
+            className="mt-1.5 truncate px-2.5 text-[11px] leading-4 text-muted-2"
+            title={accountIsPhone ? formatPhoneAccount(account) : account}
+          >
+            {accountIsPhone ? maskPhoneAccount(account) : account}
+          </div>
+        )}
       </div>
     </aside>
   )

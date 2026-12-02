@@ -7,6 +7,7 @@ test('归一化顶层字段', () => {
   assert.deepEqual(normalizeProfile({ name: '李坤', email: 'a@b.test', plan: 'PRO' }), {
     name: '李坤',
     email: 'a@b.test',
+    phone: undefined,
     plan: 'PRO'
   })
 })
@@ -15,11 +16,17 @@ test('归一化 data 包裹与字段别名', () => {
   const profile = normalizeProfile({
     data: { nickname: 'nick', phone: '13800000000', subscription: 'BASIC' }
   })
-  assert.deepEqual(profile, { name: 'nick', email: '13800000000', plan: 'BASIC' })
+  // 手机号进 phone，不再冒充 email
+  assert.deepEqual(profile, { name: 'nick', email: undefined, phone: '13800000000', plan: 'BASIC' })
 })
 
 test('字段缺失留空，不编造', () => {
-  assert.deepEqual(normalizeProfile({ name: '' }), { name: undefined, email: undefined, plan: undefined })
+  assert.deepEqual(normalizeProfile({ name: '' }), {
+    name: undefined,
+    email: undefined,
+    phone: undefined,
+    plan: undefined
+  })
   assert.deepEqual(normalizeProfile(null), {})
 })
 

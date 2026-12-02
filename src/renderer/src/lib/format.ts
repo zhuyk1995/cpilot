@@ -82,3 +82,6 @@ export function formatSpeed(bytesPerSecond: number): string {
   if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '—'
   return `${formatBytes(bytesPerSecond)}/s`
 }
+
+// 账号展示工具放在 shared，能进单测；这里转出去，调用方仍然从 lib/format 引
+export { formatPhoneAccount, isPhoneAccount, maskPhoneAccount } from '@shared/account'

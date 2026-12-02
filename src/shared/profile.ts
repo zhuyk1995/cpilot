@@ -3,6 +3,12 @@
 export interface UserProfile {
   name?: string
   email?: string
+  /**
+   * 手机号。平台有一部分账号只有手机号（手机号注册，没有邮箱），
+   * 早先归一化时把它塞进了 email，界面就按邮箱渲染出 `+8618317004274`。
+   * 现在独立一个字段，展示层再决定怎么脱敏。
+   */
+  phone?: string
   /** 平台套餐；仅允许来自平台 API，不从 idToken 猜 */
   plan?: string
 }

@@ -11,7 +11,7 @@ export interface ProfileInput {
 }
 
 function hasAny(profile: UserProfile): boolean {
-  return Boolean(profile.email || profile.name || profile.plan)
+  return Boolean(profile.email || profile.phone || profile.name || profile.plan)
 }
 
 /**

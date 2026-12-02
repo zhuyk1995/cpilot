@@ -4,6 +4,7 @@
  */
 export interface IdTokenClaims {
   email?: string
+  phone?: string
   name?: string
 }
 
@@ -33,6 +34,7 @@ export function decodeIdTokenClaims(idToken?: string): IdTokenClaims {
 
   return {
     email: text(payload.email) ?? text(payload.upn),
+    phone: text(payload.phone_number) ?? text(payload.phone),
     name: text(payload.name) ?? text(payload.nickname) ?? text(payload.preferred_username)
   }
 }

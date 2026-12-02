@@ -18,6 +18,7 @@ import { BRAND } from '../brand'
 import { CHANGELOG } from '../data/changelog'
 import { device } from '../data/mock'
 import { applyToInstalledAgents } from '../lib/applyAll'
+import { formatPhoneAccount, isPhoneAccount } from '../lib/format'
 import { useAppearance } from '../lib/appearance'
 import { useProfile } from '../lib/useProfile'
 
@@ -80,6 +81,9 @@ export function SettingsPage() {
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [info, setInfo] = useState({ version: '—', deviceId: device.id, logDir: '' })
   const { profile } = useProfile()
+  // 有的账户只有手机号：标签与格式都跟着值走，不硬套「邮箱」
+  const account = profile?.email || profile?.phone
+  const accountIsPhone = isPhoneAccount(account)
   const {
     preference: theme,
     resolved: resolvedTheme,
@@ -478,10 +482,13 @@ export function SettingsPage() {
           <SectionTitle>账号</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
             <Row
-              title="邮箱"
+              title={accountIsPhone ? '手机号' : '邮箱'}
               value={
-                <span className="max-w-[280px] truncate text-[13px] text-muted" title={profile?.email ?? ''}>
-                  {profile?.email ?? '—'}
+                <span
+                  className="max-w-[280px] truncate text-[13px] text-muted"
+                  title={account ?? ''}
+                >
+                  {account ? (accountIsPhone ? formatPhoneAccount(account) : account) : '—'}
                 </span>
               }
             >

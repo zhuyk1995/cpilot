@@ -25,7 +25,10 @@ export function normalizeProfile(raw: unknown): UserProfile {
 
   return {
     name: pick('name', 'nickname', 'displayName', 'preferred_username'),
-    email: pick('email', 'phone', 'mobile'),
+    // 注意：这里不再用 phone 兜底 email。混在一起会让界面把手机号当邮箱显示，
+    // 标签写着「邮箱」值却是 `+8618317004274`，用户一看就觉得怪。
+    email: pick('email', 'mail'),
+    phone: pick('phone', 'mobile', 'phoneNumber', 'phone_number'),
     plan: pick('plan', 'subscription', 'tier')
   }
 }
