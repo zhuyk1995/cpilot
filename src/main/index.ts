@@ -215,17 +215,25 @@ function runAutoProvision(
   return task
 }
 
-function trayIcon(): Electron.NativeImage {
+/**
+ * 打包内的应用图标：托盘与窗口（任务栏）共用同一份 png。
+ *
+ * 之前窗口没设 icon，Windows 上任务栏取的是 exe 内嵌图标——换图标出包后，
+ * 只要 Windows 图标缓存还认旧的 exe，任务栏就一直是老图标。设上 icon 之后
+ * 任务栏跟着包内的 icon.png 走，与托盘保持一致。
+ */
+function appIconPath(): string | undefined {
   const candidates = [
     join(process.resourcesPath ?? '', 'icon.png'),
     join(app.getAppPath(), 'build', 'icon.png')
   ]
-  for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) {
-      return nativeImage.createFromPath(candidate).resize({ width: 16, height: 16 })
-    }
-  }
-  return nativeImage.createEmpty()
+  return candidates.find((candidate) => candidate && existsSync(candidate))
+}
+
+function trayIcon(): Electron.NativeImage {
+  const path = appIconPath()
+  if (!path) return nativeImage.createEmpty()
+  return nativeImage.createFromPath(path).resize({ width: 16, height: 16 })
 }
 
 /** 当前实际生效的主题：themeSource 已经等于用户偏好（system 时由系统决定明暗） */
@@ -246,6 +254,8 @@ function createWindow(): void {
     minHeight: 700,
     show: false,
     backgroundColor: THEME_BACKGROUND[currentTheme()],
+    // 任务栏/Alt+Tab 用这张图，不再依赖 exe 内嵌图标（见 appIconPath 注释）
+    icon: appIconPath(),
     autoHideMenuBar: true,
     ...(isMac
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
