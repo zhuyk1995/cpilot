@@ -116,17 +116,24 @@ Artifact cpilot-out uploaded successfully!
 双击 `scripts\package-win.bat`：
 
 ```
-[1/4] npm ci
-[2/4] npm run ci:version     # 0.1.0-dev.<提交时间>.<短哈希>
-[3/4] npm run build
-[4/4] npm run dist:win:ci    # electron-builder --win --publish never
+[0/6] 预检            # 清 release\win-unpacked* 残留，删不掉也不阻塞
+[1/6] npm ci
+[2/6] npm run ci:version     # 0.1.0-dev.<提交时间>.<短哈希>
+[3/6] npm run build
+[4/6] electron-builder -> build-out\<版本>\   # 每次独立目录，避免旧句柄卡住
+[5/6] 复制 exe / blockmap 到 release\
+[6/6] 生成 latest.json      # notes 取自 CHANGELOG.md 第一条，再复制到 release\
 ```
 
-完成后自动打开 `release\`：
+完成后自动打开 `release\`，一次产出**可直接上传的两个文件**：
 
 ```
 CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe
+latest.json
 ```
+
+`latest.json` 里的 `notes` 就是更新弹窗要显示的内容，所以**出包前先在 `CHANGELOG.md` 顶部写一条**
+（脚本会检查日期是否为今天、版本主线是否对得上）。上传顺序仍是「先 exe 后 latest.json」。
 
 首次运行会被 SmartScreen 拦（未签名）：点「更多信息」→「仍要运行」。
 
