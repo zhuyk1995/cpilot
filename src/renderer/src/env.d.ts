@@ -161,6 +161,8 @@ export interface CpilotAuthApi {
   provisionKey: (options?: { force?: boolean }) => Promise<{
     ok: boolean
     hint?: string
+    /** 平台返回的密钥与本地已有的不是同一把 */
+    changed?: boolean
     message?: string
   }>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>

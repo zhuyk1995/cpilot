@@ -14,6 +14,12 @@ interface ModelPickerProps {
   placeholder?: string
   hint?: string
   className?: string
+  /**
+   * 外部环境变化信号（地址或密钥尾号）。变化时清掉上一次的错误与列表：
+   * 否则「重新获取密钥」之后，红色的「密钥已失效」还挂在面板里，
+   * 看起来像是新密钥没生效。
+   */
+  resetSignal?: string
 }
 
 /**
@@ -28,7 +34,8 @@ export function ModelPicker({
   token,
   placeholder,
   hint,
-  className = ''
+  className = '',
+  resetSignal = ''
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -40,6 +47,14 @@ export function ModelPicker({
   useEffect(() => {
     if (open) filterRef.current?.focus()
   }, [open])
+
+  // 地址或密钥变了：上一次的失败结论不再成立，清掉重新来
+  useEffect(() => {
+    setError('')
+    setModels(null)
+    setOpen(false)
+    setFilter('')
+  }, [resetSignal])
 
   const load = async (force = false): Promise<void> => {
     if (!force && models) {

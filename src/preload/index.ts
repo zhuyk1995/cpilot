@@ -138,7 +138,13 @@ const api = {
      * 从平台取主 Key 并写入 vault。
      * 不传参：本地已有密钥就跳过；传 { force: true }：忽略本地重新取一次（排查用）。
      */
-    provisionKey: (options?: { force?: boolean }): Promise<{ ok: boolean; hint?: string; message?: string }> =>
+    provisionKey: (options?: { force?: boolean }): Promise<{
+      ok: boolean
+      hint?: string
+      /** 平台返回的密钥与本地已有的不是同一把 */
+      changed?: boolean
+      message?: string
+    }> =>
       ipcRenderer.invoke('auth:provision-key', options),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),

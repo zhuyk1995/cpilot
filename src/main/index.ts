@@ -735,7 +735,7 @@ async function registerIpc(): Promise<void> {
     const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
     if (!token) return { ok: false, code: 'unauthorized', message: '还没有可用的密钥，请先完成登录或联系管理员' }
     const result = await probeGateway({ baseUrl: payload.baseUrl, token })
-    log('ipc', 'local:probe', result.code ?? '-', String(result.latencyMs ?? ''))
+    log('ipc', 'local:probe', result.code ?? '-', String(result.latencyMs ?? ''), `target=${result.target ?? '-'}`)
     return result
   })
 
@@ -745,7 +745,12 @@ async function registerIpc(): Promise<void> {
       return { ok: false, code: 'unauthorized', models: [], message: '还没有可用的密钥，请先完成登录或联系管理员' }
     }
     const result = await fetchModels({ baseUrl: payload.baseUrl, token })
-    log('ipc', 'gateway:models', result.ok ? `${result.models.length} models` : (result.code ?? 'failed'))
+    log(
+      'ipc',
+      'gateway:models',
+      result.ok ? `${result.models.length} models` : (result.code ?? 'failed'),
+      `target=${result.target ?? '-'}`
+    )
     return result
   })
 
@@ -1001,18 +1006,21 @@ async function registerIpc(): Promise<void> {
   const provisionApiKey = async (
     token: string,
     force = false
-  ): Promise<{ ok: boolean; hint?: string }> => {
+  ): Promise<{ ok: boolean; hint?: string; changed?: boolean }> => {
     try {
       const status = await vaultStatus(userDataDir, secretCipher)
       if (status.configured && !force) return { ok: true, hint: status.hint }
+      const before = status.hint
       const result = await revealApiKey({ baseUrl: API_BASE, logger: httpLog }, token)
       if (!result.key || !result.field) {
         log('ipc', 'auth:provision-key', 'empty', `keys=${result.seen.join(',') || '-'}`)
         return { ok: false }
       }
       const written = await writeApiKey(userDataDir, secretCipher, result.key)
-      log('ipc', 'auth:provision-key', 'ok', `field=${result.field}`)
-      return { ok: true, hint: written.hint }
+      // 平台大概率返回的还是同一把：把「有没有换」讲清楚，用户才不会以为是客户端没生效
+      const changed = before !== written.hint
+      log('ipc', 'auth:provision-key', 'ok', `field=${result.field} changed=${changed}`)
+      return { ok: true, hint: written.hint, changed }
     } catch (error) {
       log('ipc', 'auth:provision-key', 'failed', error instanceof Error ? error.message : String(error))
       return { ok: false }
@@ -1179,13 +1187,17 @@ async function registerIpc(): Promise<void> {
    */
   ipcMain.handle(
     'auth:provision-key',
-    async (_event, options?: { force?: boolean }): Promise<{ ok: boolean; hint?: string; message?: string }> => {
+    async (
+      _event,
+      options?: { force?: boolean }
+    ): Promise<{ ok: boolean; hint?: string; changed?: boolean; message?: string }> => {
       const access = await currentAccessToken()
       if (!access.ok) return { ok: false, message: '请先登录' }
       const result = await provisionApiKey(access.token, options?.force === true)
       return {
         ok: result.ok,
         hint: result.hint,
+        changed: result.changed,
         message: result.ok ? undefined : '平台暂时没有返回密钥，请稍后重试'
       }
     }

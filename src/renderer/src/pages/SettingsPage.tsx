@@ -102,10 +102,18 @@ export function SettingsPage() {
   const [gateway, setGateway] = useState<GatewaySettings | null>(null)
   const [gatewayForm, setGatewayForm] = useState({ baseUrl: '', token: '', model: '' })
   const [gatewaySaved, setGatewaySaved] = useState('')
+  const [gatewaySavedFailed, setGatewaySavedFailed] = useState(false)
+  /** 表单动作的统一反馈：成功用弱化色，失败用告警色 */
+  const noteGateway = (text: string, failed = false): void => {
+    setGatewaySaved(text)
+    setGatewaySavedFailed(failed)
+  }
   const [applying, setApplying] = useState(false)
   const [applyMessage, setApplyMessage] = useState('')
   const [probing, setProbing] = useState(false)
   const [refetching, setRefetching] = useState(false)
+  /** 每成功取回一次密钥就 +1：尾号没变时也能让模型面板丢掉旧的失败结论 */
+  const [keyRevision, setKeyRevision] = useState(0)
   const [probe, setProbe] = useState<ProbeResult | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
   const [uninstallMessage, setUninstallMessage] = useState('')
@@ -329,7 +337,7 @@ export function SettingsPage() {
   const handleSaveGateway = async (): Promise<void> => {
     const api = window.cpilot?.gateway
     if (!api) {
-      setGatewaySaved('浏览器预览环境不支持保存')
+      noteGateway('浏览器预览环境不支持保存')
       return
     }
     try {
@@ -340,10 +348,10 @@ export function SettingsPage() {
       })
       setGateway(next)
       setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
-      setGatewaySaved('已保存')
+      noteGateway('已保存')
       window.setTimeout(() => setGatewaySaved(''), 2500)
     } catch (error) {
-      setGatewaySaved(error instanceof Error ? error.message : '保存失败')
+      noteGateway(error instanceof Error ? error.message : '保存失败', true)
     }
   }
 
@@ -416,24 +424,45 @@ export function SettingsPage() {
   const handleRefetchKey = async (): Promise<void> => {
     const api = window.cpilot?.auth
     if (!api) {
-      setGatewaySaved('浏览器预览环境不支持')
+      noteGateway('浏览器预览环境不支持')
       return
     }
     setRefetching(true)
     try {
       const result = await api.provisionKey({ force: true })
       if (!result.ok) {
-        setGatewaySaved(result.message ?? '平台没有返回密钥')
+        noteGateway(result.message ?? '平台没有返回密钥', true)
         return
       }
-      setGatewaySaved(result.hint ? `已取回 · 尾号 ${result.hint}` : '已取回')
+      noteGateway(
+        !result.hint
+          ? '已取回'
+          : result.changed === false
+            ? `平台返回的仍是同一把（尾号 ${result.hint}），已重新写入本地`
+            : `已取回 · 尾号 ${result.hint}`
+      )
+
+      setKeyRevision((value) => value + 1)
+
       const next = await window.cpilot?.gateway?.get()
       if (next) {
         setGateway(next)
         setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
       }
+
+      // 拿新密钥立刻验一次：否则面板上的红色结论还是上一次的，用户会以为没生效
+      const local = window.cpilot?.local
+      if (local && next) {
+        setProbing(true)
+        setProbe(null)
+        try {
+          setProbe(await local.probe({ baseUrl: next.baseUrl, token: '' }))
+        } finally {
+          setProbing(false)
+        }
+      }
     } catch (error) {
-      setGatewaySaved(error instanceof Error ? error.message : '取回失败')
+      noteGateway(error instanceof Error ? error.message : '取回失败', true)
     } finally {
       setRefetching(false)
     }
@@ -600,6 +629,7 @@ export function SettingsPage() {
                 baseUrl={gatewayForm.baseUrl}
                 token={gatewayForm.token}
                 hint="可以从列表里选，也可以直接填写模型名"
+                resetSignal={`${gatewayForm.baseUrl}|${keyRevision}`}
               />
             </div>
 
@@ -631,7 +661,15 @@ export function SettingsPage() {
               >
                 {refetching ? '取回中…' : '从平台重新获取密钥'}
               </Button>
-              {gatewaySaved && <span className="text-[12px] text-muted">{gatewaySaved}</span>}
+              {gatewaySaved && (
+                <span
+                  className={`mt-1 basis-full text-[12px] leading-[1.65] ${
+                    gatewaySavedFailed ? 'text-danger' : 'text-muted'
+                  }`}
+                >
+                  {gatewaySaved}
+                </span>
+              )}
             </div>
 
             <p className="mt-2 text-[11px] leading-[1.7] text-muted-2">
@@ -648,6 +686,7 @@ export function SettingsPage() {
                 {probe.message}
                 {probe.latencyMs !== undefined ? ` · ${probe.latencyMs}ms` : ''}
                 {probe.modelCount !== undefined ? ` · ${probe.modelCount} 个模型` : ''}
+                {!probe.ok && probe.target ? ` · 请求地址 ${probe.target}` : ''}
               </p>
             )}
           </Card>

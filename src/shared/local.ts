@@ -180,6 +180,8 @@ export interface ModelListResult {
   code?: 'ok' | 'unauthorized' | 'payment_required' | 'rate_limited' | 'not_found' | 'network'
   message?: string
   latencyMs?: number
+  /** 实际请求的地址（host + path）：401 时能立刻看出是不是打错了网关 */
+  target?: string
 }
 
 /** 探活结果：区分 200 / 401 / 402 / 429 / 网络不通，便于给出可操作提示 */
@@ -190,6 +192,8 @@ export interface ProbeResult {
   message?: string
   latencyMs?: number
   modelCount?: number
+  /** 实际请求的地址（host + path）：401 时能立刻看出是不是打错了网关 */
+  target?: string
 }
 
 /** 安装包来源：直链可下载时 hasDirectDownload = true */

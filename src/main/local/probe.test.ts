@@ -79,3 +79,36 @@ test('地址为空时不发请求，直接给出提示', async () => {
     restore()
   }
 })
+
+/**
+ * 401 的文案在 0.1.2 之前是「密钥已失效，请重新登录后再试」，
+ * 但重新登录拿到的往往还是同一把密钥——真正的原因多半是地址与密钥不是同一套。
+ * 这里锁住：文案要把地址纳入排查方向，并且结果里带上实际请求地址。
+ */
+test('401：文案指向地址与密钥是否同一套，并带出实际请求地址', async () => {
+  const restore = stubFetch(() => new Response('{"code":"API_KEY_REQUIRED"}', { status: 401 }))
+
+  try {
+    const result = await probeGateway({ baseUrl: 'https://claude-gpt.cc', token: 'sk-test' })
+    assert.equal(result.code, 'unauthorized')
+    assert.match(result.message ?? '', /地址/, '文案要把「地址」纳入排查方向')
+    assert.equal(result.target, 'claude-gpt.cc/v1/models')
+  } finally {
+    restore()
+  }
+})
+
+test('请求地址：末尾斜杠去掉，baseUrl 自带 /v1 时暴露重复路径', async () => {
+  const restore = stubFetch(() => new Response('{"data":[]}', { status: 200 }))
+
+  try {
+    const trailing = await probeGateway({ baseUrl: 'https://api.example.com/', token: 'sk' })
+    assert.equal(trailing.target, 'api.example.com/v1/models')
+
+    // 用户把 /v1 也填进来时，拼出来的就是 /v1/v1/models —— 这个信息要能一眼看到
+    const duplicated = await probeGateway({ baseUrl: 'https://api.example.com/v1', token: 'sk' })
+    assert.equal(duplicated.target, 'api.example.com/v1/v1/models')
+  } finally {
+    restore()
+  }
+})

@@ -121,21 +121,39 @@ GET /api/v1/consumer/usage/total
 在接口就绪前，界面**不显示这两格**（没有就不占位，避免出现一排空指标），
 **更不得用 30 天或 400 天窗口的数据冒充累计值**。
 
-### reveal 的返回字段：仍未核实（2026-12-02）
+### reveal 的返回字段：已核实为 `key`（2026-12-02）
 
-接口文档写的是 `key`，但**没有用真实账号核对过**。代码按 `key` → `apiKey` → `api_key` → `secret`
-的顺序取第一个非空值，同时兼容 `data` 包裹；都取不到就返回空，绝不编造密钥。
+真实账号调用验证完成。日志证据（`%APPDATA%\CPilot\logs\app-2026-12-02.log`）：
 
-为了让这件事可收敛，客户端做了两件事（`src/main/api/api-key.ts`、`src/main/index.ts`）：
+```
+2026-12-02T09:49:37.925Z [ipc] auth:provision-key ok field=key
+2026-12-02T09:49:48.210Z [ipc] auth:provision-key ok field=key
+```
 
-- 取到密钥时，日志记为 `auth:provision-key ok field=<命中的字段名>`，只记字段名，不记密钥；
-- 取不到时，日志记为 `auth:provision-key empty keys=<响应里的顶层键名>`，据此能直接看出真实字段。
+两次都命中 `key`，与接口文档一致。`api-key.ts` 里仍保留
+`key` → `apiKey` → `api_key` → `secret` 的兜底顺序与 `data` 包裹兼容，
+但**主字段是 `key`**：服务端换名时会先在日志里出现 `field=apiKey` 这类记录，
+再据此决定要不要调整，不会静默断链。
 
-触发方式：设置 → 模型与密钥 → **从平台重新获取密钥**（等价于 `auth:provision-key { force: true }`），
-然后看 `%APPDATA%\CPilot\logs\app-<日期>.log`。
+排查手段（保留）：
 
-核实后请把上表「`key`」改成实际字段名，并把 `api-key.ts` 里的兼容顺序收敛成单一字段；
-在此之前保留兼容，避免服务端字段与文档不一致时整条接入链路断掉。
+- 取到密钥：`auth:provision-key ok field=<命中字段> changed=<是否换了另一把>`，只记字段名与布尔值；
+- 取不到：`auth:provision-key empty keys=<响应顶层键名>`；
+- 触发方式：设置 → 模型与密钥 → **从平台重新获取密钥**，然后看日志。
+
+### 关于「密钥已失效」与网关地址
+
+`GET {baseUrl}/v1/models` 返回 401 时，**先确认地址与密钥是不是同一套**。
+实测两个域名的无密钥响应完全不同：
+
+```
+api.callfansai.com → {"error":{"message":"Authentication Error, No api key passed in.", ...}}
+claude-gpt.cc      → {"code":"API_KEY_REQUIRED","message":"API key is required in Authorization header ..."}
+```
+
+后者是另一套中转网关，有自己的密钥体系，平台签发的 key 在那里必然 401。
+界面现在会把实际请求地址（如 `claude-gpt.cc/v1/models`）一并显示出来，
+并对 401 给出「确认地址与密钥来自同一平台」的提示，而不是笼统地让用户重新登录。
 
 ### 可选的接入方式（关键）
 

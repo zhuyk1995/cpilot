@@ -11,6 +11,8 @@ interface GatewayReply {
   message: string
   latencyMs: number
   models: ModelOption[]
+  /** 实际打出去的地址：排障时最需要的一行信息 */
+  target?: string
 }
 
 function normalizeModels(body: unknown): ModelOption[] {
@@ -58,6 +60,7 @@ async function callModels(input: {
     }
   }
 
+  const target = `${url.host}${url.pathname}`
   try {
     const response = await fetch(url, {
       method: 'GET',
@@ -78,7 +81,7 @@ async function callModels(input: {
       } catch {
         models = []
       }
-      return { ok: true, status, code: 'ok', message: '连接正常', latencyMs, models }
+      return { ok: true, status, code: 'ok', message: '连接正常', latencyMs, models, target }
     }
 
     if (status === 401 || status === 403) {
@@ -86,9 +89,11 @@ async function callModels(input: {
         ok: false,
         status,
         code: 'unauthorized',
-        message: '密钥已失效，请重新登录后再试',
+        // 别只说「重新登录」：如果密钥来自平台、地址却是别的网关，重登多少次都是同一把
+        message: '这个地址拒绝了当前密钥（401），请确认地址与密钥来自同一平台',
         latencyMs,
-        models: []
+        models: [],
+        target
       }
     }
     if (status === 402) {
@@ -98,7 +103,8 @@ async function callModels(input: {
         code: 'payment_required',
         message: '账号余额不足，请先充值',
         latencyMs,
-        models: []
+        models: [],
+        target
       }
     }
     if (status === 429) {
@@ -108,7 +114,8 @@ async function callModels(input: {
         code: 'rate_limited',
         message: '操作太频繁，请稍后再试',
         latencyMs,
-        models: []
+        models: [],
+        target
       }
     }
     if (status === 404) {
@@ -118,7 +125,8 @@ async function callModels(input: {
         code: 'not_found',
         message: '服务地址不对，请联系管理员确认',
         latencyMs,
-        models: []
+        models: [],
+        target
       }
     }
 
@@ -128,7 +136,8 @@ async function callModels(input: {
       code: 'network',
       message: '服务暂时不可用，请稍后再试',
       latencyMs,
-      models: []
+      models: [],
+      target
     }
   } catch (error) {
     const latencyMs = Date.now() - startedAt
@@ -165,7 +174,8 @@ export async function probeGateway(input: {
     code: reply.code,
     message: reply.message,
     latencyMs: reply.latencyMs,
-    modelCount: reply.ok ? reply.models.length : undefined
+    modelCount: reply.ok ? reply.models.length : undefined,
+    target: reply.target
   }
 }
 
@@ -181,6 +191,7 @@ export async function fetchModels(input: {
     code: reply.code,
     message: reply.message,
     latencyMs: reply.latencyMs,
-    models: reply.models
+    models: reply.models,
+    target: reply.target
   }
 }
