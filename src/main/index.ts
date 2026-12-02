@@ -62,6 +62,7 @@ import {
   alertPrefs,
   readPrefs,
   setAlertsEnabled,
+  setChecklistDone,
   setDisabled,
   setLastSeenVersion,
   setOption,
@@ -778,6 +779,19 @@ async function registerIpc(): Promise<void> {
     if (alert) log('alerts', 'alerted', alert.kind)
   }
   alertRunner = runAlerts
+
+  /** 首次设置清单：走完一次就不再显示（用户不必反复看同样的三步） */
+  ipcMain.handle('onboarding:get', async () => {
+    const prefs = await readPrefs(userDataDir)
+    return { done: Boolean(prefs.checklistDoneAt) }
+  })
+
+  ipcMain.handle('onboarding:complete', async () => {
+    const at = new Date().toISOString()
+    await setChecklistDone(userDataDir, at)
+    log('onboarding', 'done', at)
+    return { done: true }
+  })
 
   ipcMain.handle('alerts:get', async () => ({
     enabled: alertPrefs(await readPrefs(userDataDir)).enabled

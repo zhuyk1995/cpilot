@@ -7,6 +7,7 @@ import {
   alertPrefs,
   readPrefs,
   setAlertsEnabled,
+  setChecklistDone,
   setDisabled,
   setLastSeenVersion,
   setOption,
@@ -110,6 +111,20 @@ test('提醒默认开启，记录可写回', async () => {
   // 手动改坏成非对象：按默认值处理，不崩
   await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, alerts: 'oops' }))
   assert.deepEqual(alertPrefs(await readPrefs(dir)), { enabled: true, log: {} })
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('首次设置清单完成标记可持久化', async () => {
+  const dir = await sandbox()
+  assert.equal((await readPrefs(dir)).checklistDoneAt, undefined)
+
+  await setChecklistDone(dir, '2026-12-02T03:00:00.000Z')
+  assert.equal((await readPrefs(dir)).checklistDoneAt, '2026-12-02T03:00:00.000Z')
+
+  // 空串/非字符串视为没完成，避免坏数据把清单永久藏起来
+  await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, checklistDoneAt: '' }))
+  assert.equal((await readPrefs(dir)).checklistDoneAt, undefined)
 
   await rm(dir, { recursive: true, force: true })
 })

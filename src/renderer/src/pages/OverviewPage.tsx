@@ -6,6 +6,7 @@ import { AppCard } from '../components/overview/AppCard'
 import { CostChart } from '../components/overview/CostChart'
 import { ModelDistribution } from '../components/overview/ModelDistribution'
 import { RequestTable } from '../components/overview/RequestTable'
+import { SetupChecklist } from '../components/overview/SetupChecklist'
 import { StatsGrid } from '../components/overview/StatsGrid'
 import { Banner } from '../components/ui/Banner'
 import { Button } from '../components/ui/Button'
@@ -91,6 +92,16 @@ export function OverviewPage() {
 
   const visibleApps = dashboardApps.filter((app) => !hiddenApps.includes(app.id))
 
+  /** 首次设置清单只看「已安装」的应用；未安装的走卡片上的「安装」入口 */
+  const checklistApps = Object.entries(localApps ?? {}).map(([id, appState]) => ({
+    id,
+    installed: appState.installed,
+    connected: Boolean(appState.connected),
+    // DeepSeek / Loop 在应用内自己设置，CPilot 不代写配置
+    selfManaged: id === 'deepseek' || id === 'loop',
+    disabled: hiddenApps.includes(id)
+  }))
+
   // 预览模式（浏览器直接打开）用 mock；真实环境只认接口返回，不拿假数据顶
   const data =
     state.status === 'ready'
@@ -131,6 +142,13 @@ export function OverviewPage() {
       .catch(() => undefined)
   }, [localApps, redetect])
 
+  // 自动配置的提示条 8 秒后自动收起：清单已经在讲同一件事，别让它一直挂在页面上
+  useEffect(() => {
+    if (!autoMessage) return
+    const timer = window.setTimeout(() => setAutoMessage(''), 8000)
+    return () => window.clearTimeout(timer)
+  }, [autoMessage])
+
   const handleRefresh = (): void => {
     redetect(true)
     refresh()
@@ -158,6 +176,8 @@ export function OverviewPage() {
             {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
           </button>
         </header>
+
+        <SetupChecklist apps={checklistApps} detected={localApps !== null} redetect={redetect} />
 
         {autoMessage && <Banner className="mt-3">{autoMessage}</Banner>}
 

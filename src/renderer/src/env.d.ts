@@ -127,6 +127,11 @@ export interface CpilotPrefsApi {
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
 }
 
+export interface CpilotOnboardingApi {
+  get: () => Promise<{ done: boolean }>
+  complete: () => Promise<{ done: boolean }>
+}
+
 export interface CpilotAlertsApi {
   get: () => Promise<{ enabled: boolean }>
   setEnabled: (enabled: boolean) => Promise<{ enabled: boolean }>
@@ -186,6 +191,7 @@ export interface CpilotApi {
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  onboarding: CpilotOnboardingApi
   alerts: CpilotAlertsApi
   changelog: CpilotChangelogApi
   appearance: CpilotAppearanceApi

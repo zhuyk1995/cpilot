@@ -16,6 +16,8 @@ export interface Prefs {
   disabled: string[]
   /** 余额 / 预算提醒：enabled 默认开；log 记录每个状态最近一次提醒的日期 */
   alerts?: { enabled: boolean; log: AlertLog }
+  /** 首次设置清单走完后记下时间：以后不再显示 */
+  checklistDoneAt?: string
 }
 
 const FILE_NAME = 'prefs.json'
@@ -49,6 +51,10 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
     if (!raw.trim()) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<Prefs>
     const alerts = normalizeAlerts(parsed.alerts)
+    const checklistDoneAt =
+      typeof parsed.checklistDoneAt === 'string' && parsed.checklistDoneAt.trim()
+        ? parsed.checklistDoneAt
+        : undefined
     const lastSeenVersion =
       typeof parsed.lastSeenVersion === 'string' && parsed.lastSeenVersion.trim()
         ? parsed.lastSeenVersion
@@ -60,6 +66,7 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       // 缺省时不写这个键，避免被当成「更新过但版本为空」
       ...(lastSeenVersion ? { lastSeenVersion } : {}),
       ...(alerts ? { alerts } : {}),
+      ...(checklistDoneAt ? { checklistDoneAt } : {}),
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -129,4 +136,10 @@ export async function writeAlertLog(userDataDir: string, log: AlertLog): Promise
   const prefs = await readPrefs(userDataDir)
   const current = alertPrefs(prefs)
   return writePrefs(userDataDir, { ...prefs, alerts: { ...current, log } })
+}
+
+/** 首次设置清单完成：记下时间，之后不再出现 */
+export async function setChecklistDone(userDataDir: string, at: string): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, checklistDoneAt: at })
 }

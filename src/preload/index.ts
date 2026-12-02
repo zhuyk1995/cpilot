@@ -159,6 +159,11 @@ const api = {
     setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
       ipcRenderer.invoke('prefs:set-disabled', payload)
   },
+  /** 首次设置清单：是否已走完 / 标记走完 */
+  onboarding: {
+    get: (): Promise<{ done: boolean }> => ipcRenderer.invoke('onboarding:get'),
+    complete: (): Promise<{ done: boolean }> => ipcRenderer.invoke('onboarding:complete')
+  },
   /** 余额 / 预算提醒开关（系统通知） */
   alerts: {
     get: (): Promise<{ enabled: boolean }> => ipcRenderer.invoke('alerts:get'),
