@@ -275,3 +275,59 @@ npm run ci:version && npm run build
 NODE_OPTIONS="" npx electron-builder --win --publish never \
   --config.directories.output="C:/Users/<你>/cpilot-dist"
 ```
+
+> 2026-12-02 更新：`electron-builder.pkg.yml` 已**补回** `electronLanguages`（只留 zh-CN / en-US）。
+> 若本机出包又卡在 locale 裁剪，先清空 `NODE_OPTIONS` 再跑（垫片不加载就不会拦），
+> 或先把 `node_modules/electron/dist/locales` 裁到两个 pak；
+> **不要把该字段再删掉**——那会 55 个语言包（49MB）重新进包，见 §8。
+
+## 8. 安装包体积（2026-12-02 实测）
+
+**结论：`< 80MB` 在 Electron 45 上做不到。** 不是配置问题，是运行时体积地板：
+`CPilot.exe` 本身 238.4MB，用与 NSIS 相同的 LZMA 实测压缩后仍有 **71.1MB**，
+再加上 Chromium 必需资源（`resources.pak` 12.8MB 且**完全不可压缩**、`icudtl.dat` 3.2MB），
+任何功能完整的包都在 100MB 上下。
+
+### 已做的两项（-10.9MB）
+
+| 项 | 改前 | 改后 | 说明 |
+| --- | --- | --- | --- |
+| `app.asar` | 39.4MB（5153 个文件） | **0.98MB** | `lucide-react` / `react*` / `react-router*` 从 `dependencies` 移到 `devDependencies`——它们早已被 Vite 打进 renderer chunk，之前是**整包重复**进了 asar |
+| `locales/` | 49MB / 55 个 pak | **1.2MB / 2 个** | `electronLanguages: [zh-CN, en-US]`；`electron-builder.pkg.yml` 之前漏了这个字段 |
+| 安装包 | 118.7MB | **107.8MB** | 解包体积 397MB → 311MB |
+
+> 注意 `lucide-react` 本身 48MB，但**按需打包是好的**：renderer chunk 里搜不到任何未使用的图标名，
+> 整包体积 806KB。它的问题只是「被当成运行时依赖又打了一遍」。
+
+### 不要再动的地方
+
+- `resources.pak`（12.8MB）：实测 LZMA 压缩比 1.00x，是 Chromium 的 UI 资源，删了界面直接崩；
+- `icudtl.dat`（11MB → 3.2MB）：国际化数据，删了中文输入/排序出错；
+- `d3dcompiler_47.dll`：ANGLE 编译 HLSL 用，删了硬解/硬件渲染退化；
+- `LICENSES.chromium.html`（5.5MB → 约 1.2MB）：Chromium 的许可证聚合文件，删了是合规问题；
+- `ffmpeg.dll`：音视频能力，Electron 启动时会探测。
+
+### 可选但有权衡（能再省约 10MB，不推荐默认开）
+
+| 文件 | 原始 | 压缩后 | 代价 |
+| --- | --- | --- | --- |
+| `dxcompiler.dll` | 25MB | 6.9MB | WebGPU / Dawn 的 shader 编译器；不用 WebGPU 时可去掉，但 `--disable-gpu` 之外的 GPU 路径行为需真机验证 |
+| `vk_swiftshader.dll` / `vulkan-1.dll` | 6.2MB | 约 2.1MB | 无 GPU 环境（虚拟机、远程桌面）的软件渲染回退 |
+
+### asar 压缩 / brotli 预压缩的评估
+
+- **asar 不是压缩**，只是把文件打成一个容器（无压缩），体积由 `compression` 决定，已是 `maximum`（NSIS LZMA solid）；
+- **brotli 预压缩对安装包无益**：NSIS 会对整包再做一次 LZMA，已压缩的数据只会变成「不可压」，
+  包反而变大，还多一次解压开销。brotli 只在「HTTP 直接分发单个文件」时有意义（例如以后把
+  renderer 拆成远程资源）。
+
+### 真正该优化的是「更新要下多大」，不是「安装包多大」
+
+安装包里 71MB 是那个不会变的 Electron 运行时，每次更新都重下它是纯浪费。
+`electron-builder` 已随包产出 `.blockmap`（块级哈希表），按块比对即可只下差异：
+
+- 实测 118.7MB → 107.8MB 这两版之间：5435 个块里 5397 个可复用（**99.3%**）；
+- 差分实际只需下载 **0.67MB**（+ 117KB blockmap），而不是 107.8MB。
+
+要落地需要把现在的整包下载换成「拉 blockmap → 按 Range 取缺失块 → 拼装 → 校验 sha256」，
+属于独立的更新改造，建议作为下一步（收益远大于继续抠安装包体积）。
