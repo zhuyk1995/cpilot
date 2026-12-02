@@ -3,13 +3,18 @@
  * 只放纯类型，不放运行时代码，避免两侧构建产物互相牵连。
  */
 
-export type LocalTargetId = 'claude' | 'chatgpt' | 'claude-code'
+export type LocalTargetId = 'claude' | 'chatgpt' | 'claude-code' | 'deepseek' | 'loop'
+
+/** 安装来源：商店包 / 已知路径 / 开始菜单入口 / 未识别 */
+export type InstallSource = 'appx' | 'path' | 'pwa' | 'unknown'
 
 export interface LocalAppState {
   id: LocalTargetId
   label: string
   /** 是否找到可执行文件（桌面端为安装目录 / 应用包） */
   installed: boolean
+  /** 应用当前是否在运行（配置改动需要重启才生效） */
+  running?: boolean
   /** 版本号；无法探测时为空（例如桌面端不提供 --version） */
   version?: string
   /** 实际命中的可执行文件绝对路径 */
@@ -24,6 +29,22 @@ export interface LocalAppState {
   keyFingerprint?: string
   /** 探测过程中的非致命问题，用于排查 */
   error?: string
+  /** 安装来源：PowerShell 查到的商店包（AppX/MSIX）或磁盘路径 */
+  installSource?: InstallSource
+  /** 启动标识：商店包为 AUMID，独立安装为 exe 绝对路径 */
+  launchId?: string
+  /** 已接入时配置里的网关地址 */
+  baseUrl?: string
+  /** 已接入时配置里的默认模型 */
+  model?: string
+  /** 接入配置的落点（给人看的路径） */
+  accessPath?: string
+  /** 接入方式说明，如「Claude Code 设置」「Codex 配置」「桌面端网关」 */
+  accessMethod?: string
+  /** 安装包清单里声明的最新版本；没有声明时为空 */
+  latestVersion?: string
+  /** 清单版本高于本机版本时为 true（只比数字段，预发布按正式版处理） */
+  updateAvailable?: boolean
 }
 
 export interface LocalReport {
@@ -62,6 +83,8 @@ export interface BackupSummary {
   targetId: LocalTargetId
   createdAt: string
   sourcePath: string
+  /** 接入时新建的文件：恢复 = 删除它 */
+  created?: boolean
 }
 
 /** 接入结果（跨进程传输用的精简结构，不回传完整 diff 文本） */
@@ -92,4 +115,100 @@ export interface VaultStatus {
   configured: boolean
   hint?: string
   updatedAt?: string
+}
+
+/** 全局接入默认值：网关地址、默认模型与密钥（密钥只回传尾号） */
+export interface GatewaySettings {
+  baseUrl: string
+  model: string
+  keyTail?: string
+  hasKey: boolean
+}
+
+/** 接入读取结果：任何一项都可能为空，UI 需要按空态渲染 */
+export interface AccessSnapshot {
+  configured: boolean
+  baseUrl?: string
+  model?: string
+  tokenTail?: string
+  configPath?: string
+  method?: string
+  /** 只读说明，例如「钥匙已加密，无法从配置读出尾号」 */
+  note?: string
+}
+
+export interface AccessWriteInput {
+  targetId: LocalTargetId
+  baseUrl: string
+  token: string
+  model?: string
+}
+
+export interface AccessWriteOutcome {
+  ok: boolean
+  message?: string
+  configPath?: string
+  backupId?: string
+  /** 写入后回读到的接入态，UI 可直接替换展示 */
+  state?: AccessSnapshot
+}
+
+/** 网关模型目录：只取 id 与归属方，供接入表单下拉选择 */
+export interface ModelOption {
+  id: string
+  ownedBy?: string
+}
+
+export interface ModelListResult {
+  ok: boolean
+  models: ModelOption[]
+  code?: 'ok' | 'unauthorized' | 'payment_required' | 'rate_limited' | 'not_found' | 'network'
+  message?: string
+  latencyMs?: number
+}
+
+/** 探活结果：区分 200 / 401 / 402 / 429 / 网络不通，便于给出可操作提示 */
+export interface ProbeResult {
+  ok: boolean
+  status?: number
+  code?: 'ok' | 'unauthorized' | 'payment_required' | 'rate_limited' | 'not_found' | 'network'
+  message?: string
+  latencyMs?: number
+  modelCount?: number
+}
+
+/** 安装包来源：直链可下载时 hasDirectDownload = true */
+export interface InstallerInfo {
+  targetId: LocalTargetId
+  hasDirectDownload: boolean
+  pageUrl: string
+  downloadUrl?: string
+  sizeHint?: string
+  /** 清单声明的最新版本；没有就是「未提供」 */
+  latestVersion?: string
+  /** 该版本的更新说明 */
+  notes?: string
+}
+
+export interface AppInstallProgress {
+  targetId: LocalTargetId
+  phase: 'download' | 'verify' | 'install' | 'done' | 'error'
+  received: number
+  total: number
+  percent: number
+  bytesPerSecond: number
+  message?: string
+}
+
+export interface InstallOutcome {
+  ok: boolean
+  message?: string
+  /** 是否已拉起安装器 / 下载页 */
+  launched?: boolean
+  path?: string
+}
+
+export interface UninstallOutcome {
+  ok: boolean
+  message?: string
 }

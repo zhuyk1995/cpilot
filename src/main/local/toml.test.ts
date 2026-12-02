@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyManagedToml, readManagedToml, sameOutsideSection } from './toml.ts'
+import {
+  applyManagedToml,
+  applyTomlTopLevel,
+  readManagedToml,
+  readTomlTopLevel,
+  sameOutsideSection
+} from './toml.ts'
 
 const SECTION = 'shell_environment_policy.set'
 const VALUES = {
@@ -106,4 +112,30 @@ test('readManagedToml 读回现值，带引号的正确去引号', () => {
 test('readManagedToml 对缺失键返回 undefined', () => {
   const content = `[${SECTION}]\nOTHER = "x"\n`
   assert.equal(readManagedToml(content, ['ANTHROPIC_BASE_URL'])['ANTHROPIC_BASE_URL'], undefined)
+})
+
+// === 顶部键（Codex 的 model） ===
+
+test('applyTomlTopLevel 替换已有顶部键，段内内容不动', () => {
+  const before = 'model = "gpt-5"\n\n[desktop]\nlocaleOverride = "zh-CN"\n'
+  const after = applyTomlTopLevel(before, 'model', 'gpt-6.1-sol')
+
+  assert.equal(after, 'model = "gpt-6.1-sol"\n\n[desktop]\nlocaleOverride = "zh-CN"\n')
+  assert.equal(readTomlTopLevel(after, 'model'), 'gpt-6.1-sol')
+})
+
+test('applyTomlTopLevel 缺失时插到第一个段头之前', () => {
+  const before = '[desktop]\nlocaleOverride = "zh-CN"\n'
+  const after = applyTomlTopLevel(before, 'model', 'gpt-6.1-sol')
+
+  assert.equal(after, 'model = "gpt-6.1-sol"\n[desktop]\nlocaleOverride = "zh-CN"\n')
+  assert.equal(after.indexOf('model ='), 0)
+})
+
+test('applyTomlTopLevel 保留行尾注释与其他段', () => {
+  const before = 'model = "gpt-5"  # 默认模型\n\n[features]\ngoals = true\n'
+  const after = applyTomlTopLevel(before, 'model', 'gpt-6.1-sol')
+
+  assert.ok(after.includes('model = "gpt-6.1-sol"  # 默认模型'))
+  assert.ok(after.includes('[features]\ngoals = true'))
 })

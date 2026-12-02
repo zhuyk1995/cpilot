@@ -1,0 +1,222 @@
+/**
+ * 更新编排：检查 → 下载 → 拉起安装器。
+ *
+ * 设计取舍：
+ *   - 不做静默全自动更新：Windows 未签名包会被 SmartScreen 拦，macOS 未签名根本没法替换 .app，
+ *     所以走「应用内下载完整安装包 + 拉起官方安装器（NSIS / dmg）」，用户始终看得见装的是什么；
+ *   - 检查结果与已下载文件都留在内存，进程重启后重新检查，避免脏缓存导致「装回旧版」；
+ *   - 并发保护：启动检查、定时检查、用户点「检查更新」可能撞一起，只保留一个在飞。
+ */
+
+import { join } from 'node:path'
+import {
+  isNewerVersion,
+  type DownloadProgress,
+  type DownloadResult,
+  type InstallResult,
+  type UpdateAsset,
+  type UpdateCheckResult,
+  type UpdateRelease
+} from '../../shared/update.ts'
+import { downloadToFile } from './download.ts'
+import { fetchLatestRelease, pickAsset, type FeedConfig } from './feed.ts'
+
+export interface UpdaterOptions {
+  currentVersion: string
+  platform: NodeJS.Platform
+  arch: string
+  /** 安装包落盘目录 */
+  downloadDir: string
+  config: FeedConfig
+  logger: (line: string) => void
+  /** 后台检查发现新版本时回调（用于通知渲染进程/托盘） */
+  onAvailable?: (result: UpdateCheckResult) => void
+  /** 下载进度回调 */
+  onProgress?: (progress: DownloadProgress) => void
+  /**
+   * 拉起安装器（平台相关实现由 electron 层注入，方便这里单测）。
+   * Windows：启动 NSIS 安装器并让应用退出；macOS：打开 dmg。
+   */
+  launchInstaller: (installerPath: string) => Promise<InstallResult>
+  /** 打开 Release 页面 */
+  openExternal: (url: string) => Promise<void>
+}
+
+export interface Updater {
+  check: (force?: boolean) => Promise<UpdateCheckResult>
+  download: () => Promise<DownloadResult>
+  install: () => Promise<InstallResult>
+  openPage: () => Promise<void>
+  lastResult: () => UpdateCheckResult | null
+  startAutoCheck: (input: { initialDelayMs?: number; intervalMs?: number }) => () => void
+}
+
+interface Downloaded {
+  version: string
+  path: string
+}
+
+function sanitizeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, '_')
+}
+
+export function createUpdater(options: UpdaterOptions): Updater {
+  const { platform, arch, config } = options
+  let lastResult: UpdateCheckResult | null = null
+  let inFlight: Promise<UpdateCheckResult> | null = null
+  let downloading: Promise<DownloadResult> | null = null
+  let downloaded: Downloaded | null = null
+
+  async function runCheck(): Promise<UpdateCheckResult> {
+    const feed = await fetchLatestRelease(config)
+    const checkedAt = Date.now()
+
+    if (!feed.ok || !feed.release) {
+      const failed: UpdateCheckResult = {
+        ok: false,
+        code: feed.code,
+        message: feed.message,
+        current: options.currentVersion,
+        checkedAt,
+        hasUpdate: false
+      }
+      lastResult = failed
+      options.logger(`update check failed: ${feed.code ?? 'unknown'} ${feed.message ?? ''}`.trim())
+      return failed
+    }
+
+    const release: UpdateRelease = feed.release
+    const hasUpdate = isNewerVersion(release.version, options.currentVersion)
+    const asset = hasUpdate ? pickAsset(release.assets, platform, arch) : undefined
+    const missingAsset = hasUpdate && !asset
+
+    const result: UpdateCheckResult = {
+      ok: true,
+      code: missingAsset ? 'no_asset' : undefined,
+      message: missingAsset ? `新版本 ${release.version} 没有适用于本机的安装包` : undefined,
+      current: options.currentVersion,
+      checkedAt,
+      release,
+      hasUpdate,
+      asset
+    }
+    lastResult = result
+    if (hasUpdate && asset) {
+      downloaded = downloaded?.version === release.version ? downloaded : null
+    }
+    options.logger(
+      `update check ok: current=${result.current} latest=${release.version} hasUpdate=${hasUpdate} asset=${asset?.name ?? '-'}`
+    )
+    if (hasUpdate) options.onAvailable?.(result)
+    return result
+  }
+
+  function check(force = false): Promise<UpdateCheckResult> {
+    if (!force && lastResult && Date.now() - lastResult.checkedAt < 60_000) {
+      return Promise.resolve(lastResult)
+    }
+    if (inFlight) return inFlight
+    inFlight = runCheck().finally(() => {
+      inFlight = null
+    })
+    return inFlight
+  }
+
+  function download(): Promise<DownloadResult> {
+    if (downloading) return downloading
+    const result = lastResult
+    const asset: UpdateAsset | undefined = result?.asset
+    if (!result?.hasUpdate || !result.release || !asset) {
+      return Promise.resolve({ ok: false, message: '当前没有可下载的新版本' })
+    }
+    if (downloaded?.version === result.release.version) {
+      return Promise.resolve({ ok: true, path: downloaded.path })
+    }
+
+    const version = result.release.version
+    const destPath = join(options.downloadDir, sanitizeFileName(asset.name))
+    const headers: Record<string, string> = {}
+    // 直连 Gitee 私有库下载附件需要令牌；走平台代理时由代理负责
+    if (!config.manifestUrl && config.token) headers.Authorization = `token ${config.token}`
+
+    downloading = downloadToFile({
+      url: asset.url,
+      destPath,
+      expectedSize: asset.size,
+      expectedSha256: asset.sha256,
+      headers,
+      onProgress: (received, total) => {
+        const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0
+        options.onProgress?.({
+          version,
+          received,
+          total,
+          percent,
+          phase: percent >= 100 ? 'verifying' : 'downloading'
+        })
+      }
+    }).then((outcome) => {
+      if (!outcome.ok) {
+        options.onProgress?.({
+          version,
+          received: 0,
+          total: asset.size,
+          percent: 0,
+          phase: 'failed',
+          message: outcome.message
+        })
+        options.logger(`update download failed: ${outcome.code ?? 'unknown'} ${outcome.message ?? ''}`)
+        return { ok: false, message: outcome.message, code: outcome.code }
+      }
+      downloaded = { version, path: outcome.path! }
+      options.onProgress?.({
+        version,
+        received: asset.size,
+        total: asset.size,
+        percent: 100,
+        phase: 'ready'
+      })
+      options.logger(`update downloaded: ${outcome.path} sha256=${outcome.sha256?.slice(0, 12)}`)
+      return { ok: true, path: outcome.path }
+    })
+
+    return downloading.finally(() => {
+      downloading = null
+    })
+  }
+
+  async function install(): Promise<InstallResult> {
+    if (!downloaded) return { ok: false, message: '请先下载安装包' }
+    options.logger(`update install: ${downloaded.path}`)
+    return options.launchInstaller(downloaded.path)
+  }
+
+  async function openPage(): Promise<void> {
+    const url = lastResult?.release?.pageUrl
+    if (url) await options.openExternal(url)
+  }
+
+  function startAutoCheck(input: { initialDelayMs?: number; intervalMs?: number }): () => void {
+    const initialDelayMs = input.initialDelayMs ?? 20_000
+    const intervalMs = input.intervalMs ?? 6 * 60 * 60_000
+    const first = setTimeout(() => {
+      void check(true)
+    }, initialDelayMs)
+    const timer = setInterval(() => {
+      void check(true)
+    }, intervalMs)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }
+
+  return {
+    check,
+    download,
+    install,
+    openPage,
+    lastResult: () => lastResult,
+    startAutoCheck
+  }
+}

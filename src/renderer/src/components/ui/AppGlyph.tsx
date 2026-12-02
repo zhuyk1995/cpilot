@@ -1,0 +1,125 @@
+/**
+ * 应用品牌图标：概览卡片、侧边栏、详情页共用同一套，避免两处图标长不一样。
+ * 每个 glyph 都自带底色方块；size 只控制方块边长，内部图案等比缩放。
+ */
+import type { AppId } from '../../types'
+
+function ClaudeGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  // 官方标记是橙色的八角星芒：长射线 + 短射线交替，端点圆角
+  const rays = Array.from({ length: 8 }).map((_, index) => ({
+    angle: index * 45,
+    length: index % 2 === 0 ? 9.4 : 7.2,
+    width: index % 2 === 0 ? 2 : 1.6
+  }))
+
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#D97757]"
+      style={{ width: size, height: size }}
+    >
+      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        {rays.map((ray) => (
+          <line
+            key={ray.angle}
+            x1="12"
+            y1="12"
+            x2="12"
+            y2={12 - ray.length}
+            stroke="#fff"
+            strokeWidth={ray.width}
+            strokeLinecap="round"
+            transform={`rotate(${ray.angle} 12 12)`}
+          />
+        ))}
+        <circle cx="12" cy="12" r="1.5" fill="#fff" />
+      </svg>
+    </span>
+  )
+}
+
+function ChatGptGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  // 官方标记是闭合的六向结；这里用两个交叠的三角近似它的轮廓，等比不变形
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F] ring-1 ring-line"
+      style={{ width: size, height: size }}
+    >
+      <svg width={23 * scale} height={23 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3.2l7.6 4.4v8.8L12 20.8 4.4 16.4V7.6L12 3.2z" stroke="#fff" strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M12 7.1l4.2 2.4v4.9L12 16.9 7.8 14.4V9.5L12 7.1z" stroke="#fff" strokeWidth="1.1" strokeLinejoin="round" opacity="0.75" />
+        <path d="M12 3.2v3.9M19.6 7.6l-3.4 1.9M19.6 16.4l-3.4-1.9M12 20.8v-3.9M4.4 16.4l3.4 1.9M4.4 7.6l3.4 1.9" stroke="#fff" strokeWidth="1" strokeLinecap="round" opacity="0.6" />
+      </svg>
+    </span>
+  )
+}
+
+function ClaudeCodeGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F] ring-1 ring-line"
+      style={{ width: size, height: size }}
+    >
+      <span className="font-mono font-bold tracking-tight text-orange" style={{ fontSize: 12 * scale }}>
+        &gt;_
+      </span>
+    </span>
+  )
+}
+
+function DeepSeekGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  // DeepSeek 的官方形象是蓝鲸：用尾鳍 + 身体的极简剪影，避免用文字块冒充 logo
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#4D6BFE]"
+      style={{ width: size, height: size }}
+    >
+      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M3.6 13.4c2.2-3.6 5.2-5.5 8.9-5.5 2.6 0 4.6.9 6.1 2.6-1.2.2-2 .8-2.4 1.7 1.4.3 2.4 1 3 2.1-2.5.7-4.9.4-7.3-.8-1.5-.8-2.9-1.2-4.2-1.2-1.5 0-2.8.4-4.1 1.1z"
+          fill="#fff"
+        />
+        <path d="M9.2 15.9c1.6.9 3.3 1.4 5.1 1.4-1 1-2.3 1.6-3.9 1.6-.9 0-1.6-.3-2.1-.9.5-.6.8-1.3.9-2.1z" fill="#fff" opacity="0.85" />
+      </svg>
+    </span>
+  )
+}
+
+function LoopGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  // Loop 安装包里只有 NSIS 通用安装图标，没有品牌图；用循环箭头作为可辨识的中性标记
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#1F6F5C]"
+      style={{ width: size, height: size }}
+    >
+      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M19 8.5A7.6 7.6 0 0 0 6.4 7.1L4.4 9"
+          stroke="#fff"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path d="M4.4 4.9v4.1h4.1" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M5 15.5a7.6 7.6 0 0 0 12.6 1.4l2-1.9"
+          stroke="#fff"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path d="M19.6 19.1V15h-4.1" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  )
+}
+
+export function AppGlyph({ id, size = 44 }: { id: AppId; size?: number }) {
+  if (id === 'chatgpt') return <ChatGptGlyph size={size} />
+  if (id === 'claude-code') return <ClaudeCodeGlyph size={size} />
+  if (id === 'deepseek') return <DeepSeekGlyph size={size} />
+  if (id === 'loop') return <LoopGlyph size={size} />
+  return <ClaudeGlyph size={size} />
+}

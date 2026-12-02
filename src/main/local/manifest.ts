@@ -6,10 +6,16 @@ export interface ManifestEntry {
   backupId: string
   targetId: string
   sourcePath: string
+  /** created = true 时没有文件副本，sha256 为空 */
   sha256: string
   createdAt: string
   /** 备份目录绝对路径，revert 时直接定位原文件副本 */
   dir: string
+  /**
+   * 接入时该文件并不存在、由我们新建。
+   * 卸载/恢复时应当把它删掉，否则会残留一份指向死密钥的配置。
+   */
+  created?: boolean
 }
 
 interface ManifestFile {

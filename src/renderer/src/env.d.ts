@@ -1,15 +1,32 @@
 import type {
+  AccessSnapshot,
+  ModelListResult,
+  AccessWriteOutcome,
+  AppInstallProgress,
   ApplyOutcome,
   AppSettings,
   BackupSummary,
   DeviceInfo,
+  GatewaySettings,
+  InstallerInfo,
+  InstallOutcome,
   LocalReport,
   LocalTargetId,
   PrefsSnapshot,
+  ProbeResult,
   RevertOutcome,
+  UninstallOutcome,
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
+import type { AppearanceSnapshot, ThemePreference } from '@shared/appearance'
+import type { ProfileResult } from '@shared/profile'
+import type {
+  DownloadProgress,
+  DownloadResult,
+  InstallResult,
+  UpdateCheckResult
+} from '@shared/update'
 
 export {}
 
@@ -21,7 +38,7 @@ export interface CpilotWindowApi {
 }
 
 export interface CpilotLocalApi {
-  detect: () => Promise<LocalReport>
+  detect: (force?: boolean) => Promise<LocalReport>
   device: () => Promise<DeviceInfo>
   backups: () => Promise<BackupSummary[]>
   apply: (payload: {
@@ -30,19 +47,104 @@ export interface CpilotLocalApi {
     token: string
   }) => Promise<ApplyOutcome>
   revert: (backupId: string) => Promise<RevertOutcome>
+  open: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
+  restart: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
+  access: (id: LocalTargetId) => Promise<AccessSnapshot>
+  writeAccess: (payload: {
+    targetId: LocalTargetId
+    baseUrl: string
+    token: string
+    model?: string
+  }) => Promise<AccessWriteOutcome>
+  probe: (payload: { baseUrl: string; token: string }) => Promise<ProbeResult>
+  autoProvision: (options?: { only?: LocalTargetId; force?: boolean }) => Promise<{
+    total: number
+    okCount: number
+    applied: string[]
+    failed: Array<{ label: string; message: string }>
+    message: string
+  }>
+  onProvisioned: (
+    callback: (result: { okCount: number; applied: string[]; message: string }) => void
+  ) => () => void
+  installer: (id: LocalTargetId, force?: boolean) => Promise<InstallerInfo | undefined>
+  install: (id: LocalTargetId) => Promise<InstallOutcome>
+  uninstall: (id: LocalTargetId) => Promise<UninstallOutcome>
+  onInstallProgress: (callback: (progress: AppInstallProgress) => void) => () => void
+}
+
+export interface CpilotGatewayApi {
+  get: () => Promise<GatewaySettings>
+  models: (payload: { baseUrl: string; token: string }) => Promise<ModelListResult>
+  save: (payload: {
+    baseUrl?: string
+    model?: string
+    token?: string
+    clearKey?: boolean
+  }) => Promise<GatewaySettings>
+}
+
+export interface CpilotUninstallPlanItem {
+  targetId: LocalTargetId
+  label: string
+  backupId: string
+  createdAt: string
+  sourcePath: string
+  /** 接入时新建的文件：还原时会整份删除 */
+  created?: boolean
+}
+
+export interface CpilotUninstallPlan {
+  items: CpilotUninstallPlanItem[]
+  corrupt?: boolean
+}
+
+export interface CpilotUninstallResult {
+  ok: boolean
+  reverted: string[]
+  failed: string[]
+  /** 已清理的本地状态（vault.bin / gateway.json / auth.bin / apps/） */
+  cleaned: string[]
+  message?: string
+  launched?: boolean
 }
 
 export interface CpilotAppApi {
   settings: () => Promise<AppSettings>
   setAutoStart: (enabled: boolean) => Promise<boolean>
   openLogs: () => Promise<{ ok: boolean; message?: string }>
+  openUrl: (url: string) => Promise<{ ok: boolean; message?: string }>
+  uninstallPlan: () => Promise<CpilotUninstallPlan>
+  uninstall: () => Promise<CpilotUninstallResult>
   quit: () => void
+  /** 主进程要求跳转（如点了余额提醒） */
+  onNavigate: (callback: (path: string) => void) => () => void
 }
 
 export interface CpilotPrefsApi {
   read: () => Promise<PrefsSnapshot>
   setOption: (payload: { appId: string; optionId: string; value: boolean }) => Promise<PrefsSnapshot>
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
+}
+
+export interface CpilotOnboardingApi {
+  get: () => Promise<{ done: boolean }>
+  complete: () => Promise<{ done: boolean }>
+}
+
+export interface CpilotAlertsApi {
+  get: () => Promise<{ enabled: boolean }>
+  setEnabled: (enabled: boolean) => Promise<{ enabled: boolean }>
+}
+
+export interface CpilotChangelogApi {
+  pending: () => Promise<{ from: string; to: string } | null>
+  seen: () => Promise<{ ok: boolean }>
+}
+
+export interface CpilotAppearanceApi {
+  get: () => Promise<AppearanceSnapshot>
+  set: (preference: ThemePreference) => Promise<AppearanceSnapshot>
 }
 
 export interface CpilotApiGroup {
@@ -52,6 +154,13 @@ export interface CpilotApiGroup {
 
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
+  profile: () => Promise<ProfileResult>
+  /** 从平台取主 Key；{ force: true } 时忽略本地已有密钥重新取 */
+  provisionKey: (options?: { force?: boolean }) => Promise<{
+    ok: boolean
+    hint?: string
+    message?: string
+  }>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (
@@ -66,15 +175,33 @@ export interface CpilotVaultApi {
   clear: () => Promise<{ ok: boolean }>
 }
 
+export interface CpilotUpdateApi {
+  check: (force?: boolean) => Promise<UpdateCheckResult>
+  last: () => Promise<UpdateCheckResult | null>
+  download: () => Promise<DownloadResult>
+  install: () => Promise<InstallResult>
+  openPage: () => Promise<{ ok: boolean }>
+  onAvailable: (callback: (result: UpdateCheckResult) => void) => () => void
+  /** 托盘里点了「更新至 x.y.z」 */
+  onOpen: (callback: () => void) => () => void
+  onProgress: (callback: (progress: DownloadProgress) => void) => () => void
+}
+
 export interface CpilotApi {
   platform: string
   vault: CpilotVaultApi
+  gateway: CpilotGatewayApi
   api: CpilotApiGroup
   auth: CpilotAuthApi
   win: CpilotWindowApi
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  onboarding: CpilotOnboardingApi
+  alerts: CpilotAlertsApi
+  changelog: CpilotChangelogApi
+  appearance: CpilotAppearanceApi
+  update: CpilotUpdateApi
 }
 
 declare global {

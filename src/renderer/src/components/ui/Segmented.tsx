@@ -28,7 +28,7 @@ export function Segmented<T extends string>({
             type="button"
             onClick={() => onChange(option.value)}
             className={cn(
-              'h-8 rounded-full px-4 text-[12px] transition-colors',
+              'h-7 rounded-full px-3.5 text-[12px] transition-colors',
               active
                 ? 'bg-card font-semibold text-ink shadow-seg'
                 : 'font-medium text-muted hover:text-ink-2'

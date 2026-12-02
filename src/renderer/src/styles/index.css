@@ -4,6 +4,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei",
     Inter, "Helvetica Neue", Arial, sans-serif;
 
+  /* 语义色板：组件只引用这些 token，不要在组件里写死颜色。
+     深色值集中在下方 [data-theme='dark'] 覆盖，语义名与浅色完全一致。 */
   --color-canvas: #f5f2ec;
   --color-card: #ffffff;
   --color-cream: #fbf9f5;
@@ -18,6 +20,35 @@
   --color-teal-dark: #3d7a6b;
   --color-track: #efeae1;
 
+  /* 交互态与浮层 */
+  --color-hover: #f2ece2;
+  --color-soft: #f7f3eb;
+  --color-skeleton: #efeae1;
+  --color-idle: #d8d2c6;
+  --color-off: #c9c2b6;
+  --color-ink-hover: #2a2620;
+  --color-toast: #17140f;
+  --color-toast-ink: #ffffff;
+  --color-scrim: rgb(20 18 15 / 0.25);
+  --color-scrollbar: #dcd5c9;
+  --color-scrollbar-hover: #c9c0b1;
+
+  /* 状态色：只调明度保证对比度，色相与语义不变 */
+  --color-danger: #c0392b;
+  --color-danger-soft: #fbedea;
+  --color-danger-line: #e7c6c0;
+  --color-warn: #8a4a22;
+  --color-warn-soft: #fbf1ec;
+  --color-warn-line: #e8c4b8;
+  --color-done-soft: #e7f3ef;
+
+  /* 登录页示意图：暗面在深色下不能再用近黑，否则图形直接消失在背景里 */
+  --color-figure: #14120f;
+  --color-figure-ink: #f7f3ec;
+  --color-figure-base: #f1e5db;
+  /* 橙色块上的文字：浅色用米白，深色用近黑，保证橙色块里也够对比 */
+  --color-on-orange: #fff8f4;
+
   --radius-card: 18px;
   --radius-panel: 20px;
 
@@ -25,6 +56,72 @@
   --shadow-card-hover: 0 1px 2px rgba(20, 18, 15, 0.05), 0 14px 38px -22px rgba(20, 18, 15, 0.28);
   --shadow-float: 0 2px 6px rgba(20, 18, 15, 0.05), 0 24px 60px -30px rgba(20, 18, 15, 0.35);
   --shadow-seg: 0 1px 3px rgba(20, 18, 15, 0.1);
+}
+
+/**
+ * 深色主题：仍然保持「米色纸感」的暖调，只是翻到暗面。
+ * 品牌橙提亮到 #E8835A（在 #16130F 上约 7:1），青绿与危险色同理，
+ * 保证文字与图标在深底上仍然达到 AA。
+ */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-canvas: #16130f;
+  --color-card: #1e1a15;
+  --color-cream: #1a1712;
+  --color-line: #322c24;
+  --color-line-soft: #28231c;
+  --color-ink: #f4efe6;
+  --color-ink-2: #d3cabb;
+  --color-muted: #a99f90;
+  --color-muted-2: #968c7d;
+  --color-orange: #e8835a;
+  --color-teal: #46b795;
+  --color-teal-dark: #74c8b0;
+  /* 比画布更深一档：分段控件的选中药丸、进度条槽、骨架屏都靠它 */
+  --color-track: #12100c;
+
+  --color-hover: #2a241d;
+  --color-soft: #221e18;
+  --color-skeleton: #241f19;
+  --color-idle: #4a4238;
+  --color-off: #3c352c;
+  --color-ink-hover: #fffdf8;
+  --color-toast: #f4efe6;
+  --color-toast-ink: #16130f;
+  --color-scrim: rgb(0 0 0 / 0.6);
+  --color-scrollbar: #3a332a;
+  --color-scrollbar-hover: #4c4437;
+
+  --color-danger: #f08a78;
+  --color-danger-soft: #3a211c;
+  --color-danger-line: #6b3a32;
+  --color-warn: #f0b48c;
+  --color-warn-soft: #32201a;
+  --color-warn-line: #5c3427;
+  --color-done-soft: #1b2e29;
+
+  /* 深色下用中灰扇形 + 浅色文字，比整块反白柔和，也不会和画布糊在一起 */
+  --color-figure: #35302a;
+  --color-figure-ink: #f4efe6;
+  --color-figure-base: #1f1b15;
+  --color-on-orange: #1b1410;
+}
+
+/*
+ * 阴影：Tailwind 会把 shadow-* 的色值内联进工具类，改 --shadow-* 变量影响不到它，
+ * 所以深色下直接覆盖类本身（未分层的规则优先级高于 @layer utilities）。
+ */
+[data-theme='dark'] .shadow-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 30px -22px rgba(0, 0, 0, 0.75);
+}
+
+[data-theme='dark'] .shadow-float {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+
+[data-theme='dark'] .shadow-seg {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
 @layer base {
@@ -53,12 +150,12 @@
 
   /* 统一焦点环：键盘可达性，与主色一致 */
   :focus-visible {
-    outline: 2px solid rgba(194, 90, 49, 0.35);
+    outline: 2px solid color-mix(in srgb, var(--color-orange) 40%, transparent);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: rgba(194, 90, 49, 0.16);
+    background: color-mix(in srgb, var(--color-orange) 22%, transparent);
   }
 
   ::-webkit-scrollbar {
@@ -67,14 +164,14 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: #dcd5c9;
+    background-color: var(--color-scrollbar);
     background-clip: content-box;
     border: 3px solid transparent;
     border-radius: 999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: #c9c0b1;
+    background-color: var(--color-scrollbar-hover);
   }
 
   ::-webkit-scrollbar-track {

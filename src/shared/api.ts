@@ -66,6 +66,15 @@ export interface DashboardData {
   monthRequests: number
   monthDaysLeft: number
   totalCost: number
+  /**
+   * 累计 Token / 累计请求数。
+   *
+   * 平台目前没有累计口径的接口（`GET /consumer/usage` 的窗口上限 400 天），
+   * 逐段拉窗口既不准确也太重，所以这里保持可选、由后端补 `/consumer/usage/total` 后再填。
+   * 为 undefined 时界面显示「—」，**不允许**用 30 天或 400 天的窗口数据冒充累计值。
+   */
+  totalTokens?: number
+  totalRequests?: number
   updatedAt: string
   models: DashboardModel[]
   costSeries: DashboardPoint[]

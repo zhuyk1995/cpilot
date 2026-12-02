@@ -1,5 +1,3 @@
-import { palette } from '../../styles/tokens'
-
 const CX = 210
 const CY = 236
 const R_OUT_X = 176
@@ -39,7 +37,8 @@ export function ArchDiagram() {
   return (
     <svg
       viewBox="0 0 420 248"
-      className="w-full max-w-[440px]"
+      preserveAspectRatio="xMidYMid meet"
+      className="h-auto w-full max-w-[420px]"
       role="img"
       aria-label="Claude、ChatGPT、Claude Code 与密钥的接入示意"
     >
@@ -51,7 +50,7 @@ export function ArchDiagram() {
 
       <path
         d={`M${CX - R_IN_X} ${CY} A${R_IN_X} ${R_IN_Y} 0 0 1 ${CX + R_IN_X} ${CY} Z`}
-        fill="#F1E5DB"
+        fill="var(--color-figure-base)"
       />
 
       <g clipPath="url(#arch-clip)">
@@ -62,14 +61,14 @@ export function ArchDiagram() {
             <g key={segment.label}>
               <path
                 d={sectorPath(segment.from, segment.to)}
-                fill={segment.accent ? '#AC4720' : '#17140F'}
+                fill={segment.accent ? 'var(--color-orange)' : 'var(--color-figure)'}
               />
               <text
                 x={labelX}
                 y={labelY}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fill="#FFFFFF"
+                fill={segment.accent ? 'var(--color-on-orange)' : 'var(--color-figure-ink)'}
                 fontSize="15"
                 fontWeight="600"
                 style={{ fontFamily: 'inherit' }}
@@ -81,7 +80,7 @@ export function ArchDiagram() {
         })}
       </g>
 
-      <line x1="12" y1={CY} x2="408" y2={CY} stroke={palette.line} strokeWidth="1" />
+      <line x1="12" y1={CY} x2="408" y2={CY} stroke="var(--color-line)" strokeWidth="1" />
     </svg>
   )
 }

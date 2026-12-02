@@ -14,5 +14,6 @@
       "@shared/*": ["./src/shared/*"]
     }
   },
-  "include": ["src/renderer/src/**/*", "src/renderer/src/env.d.ts", "src/shared/**/*"]
+  "include": ["src/renderer/src/**/*", "src/renderer/src/env.d.ts", "src/shared/**/*"],
+  "exclude": ["src/**/*.test.ts"]
 }

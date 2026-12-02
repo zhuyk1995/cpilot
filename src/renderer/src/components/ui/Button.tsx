@@ -12,16 +12,17 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASS: Record<Variant, string> = {
-  primary: 'bg-ink text-white hover:bg-[#2a2620]',
-  outline: 'bg-card text-ink border border-line hover:bg-[#f8f5ef]',
-  ghost: 'text-ink-2 hover:bg-[#efeae1]',
+  primary: 'bg-ink text-canvas hover:bg-ink-hover',
+  outline: 'bg-card text-ink border border-line hover:bg-hover',
+  ghost: 'text-ink-2 hover:bg-hover',
   // 不可逆操作：只染文字与描边，不用实心红，避免误触
-  danger: 'bg-card text-[#C0392B] border border-[#E7C6C0] hover:bg-[#FBEDEA]'
+  danger: 'bg-card text-danger border border-danger-line hover:bg-danger-soft'
 }
 
 const SIZE_CLASS: Record<Size, string> = {
-  sm: 'h-9 px-4 text-[13px]',
-  md: 'h-11 px-5 text-[14px]'
+  /** 卡片/设置行里的次级动作：32px 高，和 13px 的文字、36px 的行高同一节奏 */
+  sm: 'h-8 px-3.5 text-[12px]',
+  md: 'h-10 px-5 text-[13px]'
 }
 
 export function Button({

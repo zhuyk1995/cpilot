@@ -267,3 +267,49 @@ export function sameOutsideSection(
   if (left === undefined || right === undefined) return false
   return left === right
 }
+
+/** 顶部（第一个段头之前）键的插入位置：最后一个非空行之后 */
+function topLevelInsertIndex(lines: string[]): { end: number; position: number } {
+  const firstSection = lines.findIndex((line) => SECTION_HEADER.test(line))
+  const end = firstSection === -1 ? lines.length : firstSection
+  let position = 0
+  for (let i = 0; i < end; i += 1) {
+    if (lines[i].trim() !== '') position = i + 1
+  }
+  return { end, position }
+}
+
+/** 写顶部键（如 Codex 的 `model`）；顶部键必须位于所有段头之前 */
+export function applyTomlTopLevel(content: string, key: string, value: string): string {
+  const doc = parseDocument(content)
+  const { end, position } = topLevelInsertIndex(doc.lines)
+
+  for (let i = 0; i < end; i += 1) {
+    const match = KEY_LINE.exec(doc.lines[i])
+    if (match && match[2] === key) {
+      doc.lines[i] = replaceValue(doc.lines[i], value)
+      return renderDocument(doc)
+    }
+  }
+
+  const line = `${key} = ${quoteTomlValue(value)}`
+  doc.lines.splice(position, 0, line)
+  return renderDocument(doc)
+}
+
+/** 读顶部键；不存在时返回 undefined */
+export function readTomlTopLevel(content: string, key: string): string | undefined {
+  const doc = parseDocument(content)
+  const { end } = topLevelInsertIndex(doc.lines)
+
+  for (let i = 0; i < end; i += 1) {
+    const match = KEY_LINE.exec(doc.lines[i])
+    if (!match || match[2] !== key) continue
+
+    const rest = match[4]
+    const commentAt = inlineCommentIndex(rest)
+    const raw = (commentAt >= 0 ? rest.slice(0, commentAt) : rest).trim()
+    return raw.startsWith('"') ? (JSON.parse(raw) as string) : raw
+  }
+  return undefined
+}

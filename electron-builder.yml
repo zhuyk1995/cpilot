@@ -8,10 +8,23 @@ files:
   - package.json
 asar: true
 
+# 主进程只需要中英文，带上全部 locale 会白多十几 MB；
+# compression 拉到 maximum 也是为了尽量贴近 Gitee 单附件 100MB 的上限。
+electronLanguages:
+  - zh-CN
+  - en-US
+compression: maximum
+
 # 托盘图标在运行时从 resourcesPath 读取，build/ 默认不进包
 extraResources:
   - from: build/icon.png
     to: icon.png
+  # 更新清单地址：装好之后运维改这一行就能换服务器/端口，不必重新出包
+  - from: build/update-feed.txt
+    to: update-feed.txt
+  # 应用安装包清单：运维改 downloadUrl 即可切换下载源，不必重新出包
+  - from: build/apps.json
+    to: apps.json
 
 win:
   target:

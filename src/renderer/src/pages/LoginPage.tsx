@@ -83,40 +83,39 @@ export function LoginPage() {
       <TitleBar />
       {toastVisible && toastMessage ? <Toast message={toastMessage} /> : null}
 
-      <div className="flex min-h-0 flex-1 items-center gap-10 pl-[72px] pr-16 pb-12">
+      <div className="flex min-h-0 flex-1 items-center gap-12 px-14 pb-10">
         <section className="flex min-w-0 flex-1 flex-col justify-center">
           <ArchDiagram />
 
-          <p className="mt-6 text-[11px] font-medium tracking-[0.2em] text-muted-2">
-            CLAUDE · CHATGPT · CLAUDE CODE
+          <p className="mt-7 text-[11px] font-medium tracking-[0.2em] text-muted-2">
+            CLAUDE · CHATGPT · CLAUDE CODE · DEEPSEEK
           </p>
 
-          <h1 className="mt-5 text-[48px] font-extrabold leading-[1.07] tracking-[-0.02em] text-ink">
+          <h1 className="mt-5 text-[40px] font-bold leading-[1.14] tracking-[-0.02em] text-ink">
             一次登录，
             <br />
-            完成全部应用的
+            全部应用
             <br />
-            安装与配置
+            直接可用
           </h1>
 
-          <p className="mt-7 max-w-[430px] text-[14px] leading-[1.9] text-muted">
-            {BRAND.product} 将安装您选择的 Claude、ChatGPT 与 Claude Code，下载 Cowork
-            文件，并在您的 {BRAND.platformName} 账号下创建专用密钥。安装完成后，可在此查看余额与用量。
+          <p className="mt-6 max-w-[420px] text-[13px] leading-[1.85] text-muted">
+            本机已安装的应用，登录后自动完成全部配置。不需要改文件、不需要填密钥，打开就能用。
           </p>
         </section>
 
-        <section className="w-[432px] shrink-0">
-          <Card className="rounded-panel px-8 py-9 shadow-float">
-            <h2 className="text-[20px] font-bold tracking-tight">
+        <section className="w-[400px] shrink-0">
+          <Card className="rounded-panel px-7 py-8 shadow-float">
+            <h2 className="text-[16px] font-semibold tracking-tight">
               登录 {BRAND.platformName} 账号
             </h2>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+            <p className="mt-1.5 text-[12px] leading-[1.7] text-muted">
               将打开浏览器跳转到平台账号中心完成登录。
             </p>
 
             <Button
               type="button"
-              className="mt-8 w-full font-semibold"
+              className="mt-6 w-full"
               onClick={handleLogin}
               disabled={pending}
             >
@@ -134,36 +133,14 @@ export function LoginPage() {
             )}
 
             {notice && (
-              <p className="mt-4 rounded-[10px] bg-[#FBF1EC] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A4A22]">
+              <p className="mt-4 rounded-[10px] bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
                 {notice}
               </p>
             )}
 
-            <p className="mt-4 text-[12px] leading-relaxed text-muted-2">
-              登录由平台账号中心（{BRAND.platformDomain}）完成，本应用不接触您的密码。不登录也可以在本机完成应用接入，只是看不到余额与用量。
+            <p className="mt-4 text-[12px] leading-[1.7] text-muted-2">
+              登录由 {BRAND.platformName} 账号中心完成，本应用不接触您的密码。没有账号请联系管理员开通。
             </p>
-
-            <div className="mt-6 space-y-1.5 text-center text-[12px] text-muted">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => console.log('[renderer] api key login requested')}
-                  className="underline underline-offset-2 transition-colors hover:text-ink"
-                >
-                  使用 API 密钥登录
-                </button>
-              </div>
-              <div>
-                没有账号或忘记密码？{' '}
-                <button
-                  type="button"
-                  onClick={() => console.log('[renderer] open platform website', BRAND.platformDomain)}
-                  className="font-medium text-ink-2 underline underline-offset-2 transition-colors hover:text-ink"
-                >
-                  前往平台官网
-                </button>
-              </div>
-            </div>
           </Card>
         </section>
       </div>

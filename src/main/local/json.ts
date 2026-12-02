@@ -282,8 +282,7 @@ export function readManagedEnv(
 /**
  * 校验「受管对象之外逐字节未变」。
  * 做法：把两侧的受管对象整段挖掉再比较，能精确排除本次改动区间。
- */
-export function sameOutsideObject(
+ */export function sameOutsideObject(
   before: string,
   after: string,
   objectKey = 'env'
@@ -305,4 +304,64 @@ export function sameOutsideObject(
   const right = strip(after)
   if (left === undefined || right === undefined) return false
   return left === right
+}
+
+/**
+ * 写根层级的字符串键（如 Claude Code 的 `model`）。
+ * 同样只做定点替换/插入，保留原有缩进、键序与空行。
+ */
+export function applyJsonString(content: string, key: string, value: string): string {
+  const trimmed = content.trim()
+  if (!trimmed) {
+    return `{\n  ${JSON.stringify(key)}: ${JSON.stringify(value)}\n}\n`
+  }
+
+  try {
+    JSON.parse(content)
+  } catch (error) {
+    throw new JsonConfigError(`JSON 解析失败，拒绝写入：${(error as Error).message}`)
+  }
+
+  const root = rootSpan(content)
+  const members = listMembers(content, root)
+  const existing = members.find((item) => item.key === key)
+
+  if (existing) {
+    return applyEdits(content, [
+      { start: existing.valueStart, end: existing.valueEnd, text: JSON.stringify(value) }
+    ])
+  }
+
+  const indent = members.length ? lineIndent(content, members[0].keyStart, '  ') : '  '
+  if (members.length === 0) {
+    return `{\n${indent}${JSON.stringify(key)}: ${JSON.stringify(value)}\n}\n`
+  }
+
+  const last = members[members.length - 1]
+  const separator = content.slice(last.valueEnd, root.end - 1).includes(',') ? '' : ','
+  return applyEdits(content, [
+    {
+      start: last.valueEnd,
+      end: last.valueEnd,
+      text: `${separator}\n${indent}${JSON.stringify(key)}: ${JSON.stringify(value)}`
+    }
+  ])
+}
+
+/** 读根层级的字符串键；不存在或不是字符串时返回 undefined（不做类型猜测） */
+export function readJsonString(content: string, key: string): string | undefined {
+  if (!content.trim()) return undefined
+
+  try {
+    JSON.parse(content)
+  } catch {
+    return undefined
+  }
+
+  const root = rootSpan(content)
+  const member = listMembers(content, root).find((item) => item.key === key)
+  if (!member) return undefined
+
+  const raw = content.slice(member.valueStart, member.valueEnd)
+  return raw.startsWith('"') ? (JSON.parse(raw) as string) : undefined
 }

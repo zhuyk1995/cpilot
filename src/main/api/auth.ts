@@ -1,9 +1,9 @@
 /**
  * Keycloak 授权码 + PKCE（S256）。
  *
- * 之所以先在主进程实现并单测，是因为「桌面端回调白名单」还在平台侧排队：
- * 一旦 `http://127.0.0.1:<port>/callback` 被加进 redirect_uri，这里可以立刻接上，
- * 不用再改协议细节。
+ * 客户端为 realm `consumer` 下的公共客户端 `cpilot`（Client authentication = OFF），
+ * 回调地址 `http://127.0.0.1:53100/callback` 已在 Valid redirect URIs 中登记。
+ * 因为不带 client_secret，令牌端点只靠 code_verifier 校验，所以 PKCE 不能省。
  */
 
 import { createHash, randomBytes } from 'node:crypto'
@@ -76,15 +76,25 @@ async function postToken(
   issuer: string,
   body: Record<string, string>,
   fetchImpl: typeof fetch,
-  now: () => number
+  now: () => number,
+  logger?: (line: string) => void
 ): Promise<TokenSet> {
-  const response = await fetchImpl(tokenEndpoint(issuer), {
+  const startedAt = Date.now()
+  const endpoint = tokenEndpoint(issuer)
+  const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(body).toString()
   })
 
   const raw = (await response.json().catch(() => ({}))) as RawTokenResponse
+
+  /** 只记路径 / 状态 / 错误码；body 里的 code、verifier、refresh_token 永不落日志 */
+  logger?.(
+    `POST ${new URL(endpoint).pathname} ${response.status} ${Date.now() - startedAt}ms ${
+      response.ok && raw.access_token ? 'ok' : (raw.error ?? 'error')
+    }`
+  )
 
   if (!response.ok || !raw.access_token) {
     const code = raw.error ?? `http_${response.status}`
@@ -109,6 +119,7 @@ export async function exchangeCode(input: {
   verifier: string
   fetchImpl?: typeof fetch
   now?: () => number
+  logger?: (line: string) => void
 }): Promise<TokenSet> {
   return postToken(
     input.issuer,
@@ -120,7 +131,8 @@ export async function exchangeCode(input: {
       code_verifier: input.verifier
     },
     input.fetchImpl ?? fetch,
-    input.now ?? Date.now
+    input.now ?? Date.now,
+    input.logger
   )
 }
 
@@ -130,6 +142,7 @@ export async function refreshTokenSet(input: {
   refreshToken: string
   fetchImpl?: typeof fetch
   now?: () => number
+  logger?: (line: string) => void
 }): Promise<TokenSet> {
   return postToken(
     input.issuer,
@@ -139,7 +152,8 @@ export async function refreshTokenSet(input: {
       refresh_token: input.refreshToken
     },
     input.fetchImpl ?? fetch,
-    input.now ?? Date.now
+    input.now ?? Date.now,
+    input.logger
   )
 }
 
