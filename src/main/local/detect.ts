@@ -4,6 +4,7 @@ import type { LocalAppState, LocalReport } from '../../shared/local'
 import { isNewerVersion } from '../../shared/update.ts'
 import { loadInstallers, type InstallerEntry } from '../install/manifest.ts'
 import { readAccess } from './access.ts'
+import { resolveFromRegistry } from './install-locate.ts'
 import { readRunningState } from './process.ts'
 import { readDesktopVersion } from './exe-version.ts'
 import {
@@ -119,7 +120,32 @@ async function detectTarget(
     }
   }
 
-  // 3) 已知路径 / PATH
+  // 3) 卸载注册表：装在默认目录、主程序名和产品名不一致时（Loop 的 echo-hand.exe）靠它兜底
+  const fromRegistry = resolveFromRegistry(inventory.uninstalls, target)
+  if (fromRegistry) {
+    const version = fromRegistry.version ?? (await readDesktopVersion(fromRegistry.binaryPath))
+    return {
+      id: target.id,
+      label: target.label,
+      installed: true,
+      version: normalizeVersion(version),
+      binaryPath: fromRegistry.binaryPath,
+      installSource: 'path',
+      launchId: fromRegistry.binaryPath,
+      configPath: access.configPath,
+      configExists: Boolean(access.configPath && existsSync(access.configPath)),
+      connected: access.configured,
+      keyFingerprint: access.tokenTail,
+      baseUrl: access.baseUrl,
+      model: access.model,
+      accessPath: access.configPath,
+      accessMethod: access.method,
+      latestVersion,
+      error: access.note
+    }
+  }
+
+  // 4) 已知路径 / PATH
   const binaryPath = resolveByPaths(target.executables, target.binaries)
   if (!binaryPath) {
     return {

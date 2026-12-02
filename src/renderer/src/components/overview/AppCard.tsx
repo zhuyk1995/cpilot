@@ -43,6 +43,9 @@ export function AppCard({
     window.setTimeout(() => setMessage(null), 4000)
   }
 
+  // DeepSeek / Loop 在应用内自己设置，CPilot 不代写配置，「配置改动需重启」对它们没有意义
+  const selfManaged = app.id === 'deepseek' || app.id === 'loop'
+
   const status = (() => {
     if (!state) {
       return { dot: 'bg-idle', text: loading ? '检测中…' : '状态未知' }
@@ -58,7 +61,7 @@ export function AppCard({
     }
     // 正在运行：配置改动要重启才生效，详情页可一键重启
     if (state.running) {
-      return { dot: 'bg-teal', text: '运行中 · 配置改动需重启' }
+      return { dot: 'bg-teal', text: selfManaged ? '运行中' : '运行中 · 配置改动需重启' }
     }
     return { dot: 'bg-teal', text: state.version ? `已就绪 · ${state.version}` : '已就绪' }
   })()

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { InstallSource } from '../../shared/local'
+import { cleanRegistryPath } from './install-locate.ts'
 
 /**
  * Windows 安装清单：一次 PowerShell 查询拿到商店包（MSIX/AppX）与开始菜单项。
@@ -23,9 +24,20 @@ export interface StartApp {
   appId: string
 }
 
+export interface UninstallEntry {
+  /** 控制面板里显示的名字，如「Loop」 */
+  name: string
+  version: string
+  /** InstallLocation；部分安装器不写，为空串 */
+  location: string
+  /** DisplayIcon，通常是主程序 exe；带 `,0` 索引与引号时已清理 */
+  icon: string
+}
+
 export interface WindowsInventory {
   packages: AppxPackage[]
   startApps: StartApp[]
+  uninstalls: UninstallEntry[]
   /** 查询失败时的原因，探测结果降级为路径匹配 */
   error?: string
 }
@@ -43,7 +55,14 @@ interface RawStartApp {
   id: string
 }
 
-const EMPTY: WindowsInventory = { packages: [], startApps: [] }
+interface RawUninstall {
+  n: string
+  v: string
+  p: string
+  i: string
+}
+
+const EMPTY: WindowsInventory = { packages: [], startApps: [], uninstalls: [] }
 
 /** 8 秒拿不到就当没有：界面不能被一次系统查询卡住 */
 const QUERY_TIMEOUT = 8000
@@ -59,7 +78,17 @@ const SCRIPT = [
   '  [pscustomobject]@{ n = $_.Name; v = [string]$_.Version; p = [string]$_.InstallLocation; f = [string]$_.PackageFamilyName }',
   '})',
   '$apps = @(Get-StartApps | ForEach-Object { [pscustomobject]@{ n = [string]$_.Name; id = [string]$_.AppID } })',
-  '[pscustomobject]@{ pkgs = $pkgs; apps = $apps } | ConvertTo-Json -Compress -Depth 5'
+  // 卸载注册表：NSIS / Tauri 安装器的安装位置与主程序线索（Loop 主程序叫 echo-hand.exe，猜路径猜不到）
+  '$keys = @(',
+  "  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',",
+  "  'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',",
+  "  'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'",
+  ')',
+  '$un = @($keys | ForEach-Object { Get-ItemProperty -Path $_ } |',
+  '  Where-Object { $_.DisplayName -match "Loop|DeepSeek|Claude|ChatGPT" } |',
+  '  ForEach-Object { [pscustomobject]@{ n = [string]$_.DisplayName; v = [string]$_.DisplayVersion;',
+  '    p = [string]$_.InstallLocation; i = [string]$_.DisplayIcon } })',
+  '[pscustomobject]@{ pkgs = $pkgs; apps = $apps; un = $un } | ConvertTo-Json -Compress -Depth 5'
 ].join('\n')
 
 function runPowerShell(script: string): Promise<string> {
@@ -84,7 +113,10 @@ function asArray<T>(value: T | T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : [value]
 }
 
-/** 商店包 + 开始菜单项；5 秒内复用上一次结果，避免连续探测重复拉起 PowerShell */
+/** 注册表里的路径常带引号与图标索引：`"C:\App\a.exe",0` → `C:\App\a.exe` */
+const cleanPath = cleanRegistryPath
+
+/** 商店包 + 开始菜单项 + 卸载注册表；5 秒内复用上一次结果，避免连续探测重复拉起 PowerShell */
 export async function queryWindowsInventory(force = false): Promise<WindowsInventory> {
   if (process.platform !== 'win32') return EMPTY
 
@@ -97,6 +129,7 @@ export async function queryWindowsInventory(force = false): Promise<WindowsInven
       const parsed = JSON.parse(stdout.trim() || '{}') as {
         pkgs?: RawPackage | RawPackage[]
         apps?: RawStartApp | RawStartApp[]
+        un?: RawUninstall | RawUninstall[]
       }
       const value: WindowsInventory = {
         packages: asArray(parsed.pkgs).map((item) => ({
@@ -105,7 +138,15 @@ export async function queryWindowsInventory(force = false): Promise<WindowsInven
           installLocation: item.p,
           familyName: item.f
         })),
-        startApps: asArray(parsed.apps).map((item) => ({ name: item.n, appId: item.id }))
+        startApps: asArray(parsed.apps).map((item) => ({ name: item.n, appId: item.id })),
+        uninstalls: asArray(parsed.un)
+          .map((item) => ({
+            name: String(item.n ?? '').trim(),
+            version: String(item.v ?? '').trim(),
+            location: cleanPath(item.p),
+            icon: cleanPath(item.i)
+          }))
+          .filter((item) => item.name !== '')
       }
       cache = { at: Date.now(), value }
       return value

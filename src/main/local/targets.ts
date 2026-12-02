@@ -69,6 +69,14 @@ export interface LocalTarget {
   managedKeys: string[]
   /** MSIX 包名：Windows 上据此查 Get-AppxPackage */
   appxNames?: string[]
+  /**
+   * 卸载注册表里的 DisplayName（控制面板看到的名字）。
+   * 传统安装器（NSIS / Tauri）会写 InstallLocation 与 DisplayIcon，
+   * 装在默认目录、主程序又不叫「Loop.exe」时靠它兜底，比穷举路径可靠。
+   */
+  registryNames?: string[]
+  /** 安装目录里可能的启动程序名，按顺序取第一个存在的（配合 registryNames 使用） */
+  executableNames?: string[]
   /** 开始菜单项名称匹配，用来取 AUMID 启动 */
   startAppPattern?: RegExp
   /** 清单里的官方页面信息，仅作元数据；不会自动打开 */
@@ -186,6 +194,9 @@ export const TARGETS: LocalTarget[] = [
     configFormat: 'json',
     managedKeys: [],
     appxNames: ['DeepSeek', 'DeepSeekHarness', 'DSHDesktop'],
+    // DeepSeek 桌面端是 NSIS 安装，注册表里能拿到真实安装目录（含自定义目录安装的情况）
+    registryNames: ['DeepSeek', 'DeepSeek Harness', 'DSH Desktop'],
+    executableNames: ['DeepSeek.exe', 'DeepSeek Harness.exe', 'DSH Desktop.exe'],
     startAppPattern: /^(DeepSeek Harness|DSH Desktop|DeepSeek|dsh)/i,
     processNames: ['DSH Desktop', 'DeepSeek Harness', 'DeepSeek'],
     downloadPageUrl: DEEPSEEK_OFFICIAL_URL
@@ -195,13 +206,15 @@ export const TARGETS: LocalTarget[] = [
     label: 'Loop',
     kind: 'desktop',
     binaries: [],
-    // Tauri + NSIS per-user 安装：默认落在 %LOCALAPPDATA%\Programs\Loop。
-    // 候选路径覆盖常见落点，命中不到就如实显示「未安装」，不猜路径。
+    // Tauri + NSIS per-user 安装：默认落在 %LOCALAPPDATA%\Loop。
+    // 0.1.22 起主程序改名为 echo-hand.exe（ProductName 仍是 Loop，loop-agent.exe 是它拉起的运行时），
+    // 只认 Loop.exe 会把装好的机器判成「未安装」，所以两个名字都留着。
     executables: isWin
       ? [
-          join(localAppData, 'Programs', 'Loop', 'Loop.exe'),
-          join(localAppData, 'Programs', 'Loop', 'bin', 'Loop.exe'),
+          join(localAppData, 'Loop', 'echo-hand.exe'),
           join(localAppData, 'Loop', 'Loop.exe'),
+          join(localAppData, 'Programs', 'Loop', 'Loop.exe'),
+          join(localAppData, 'Programs', 'Loop', 'echo-hand.exe'),
           join(programFiles, 'Loop', 'Loop.exe')
         ]
       : isMac
@@ -213,8 +226,11 @@ export const TARGETS: LocalTarget[] = [
     configFormat: 'json',
     managedKeys: [],
     appxNames: ['Loop'],
+    registryNames: ['Loop'],
+    executableNames: ['echo-hand.exe', 'Loop.exe'],
     startAppPattern: /^Loop$/i,
-    processNames: ['Loop'],
+    // 0.1.22 的界面进程是 echo-hand；老版本叫 Loop。loop-agent 是常驻代理，不代表界面在跑
+    processNames: ['echo-hand', 'Loop'],
     downloadPageUrl: LOOP_DOWNLOAD_DIR
   }
 ]
