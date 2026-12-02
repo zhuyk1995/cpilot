@@ -159,6 +159,12 @@ const api = {
     setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
       ipcRenderer.invoke('prefs:set-disabled', payload)
   },
+  /** 更新日志：刚更新过时取一次「本次更新内容」，看过之后记下版本 */
+  changelog: {
+    pending: (): Promise<{ from: string; to: string } | null> =>
+      ipcRenderer.invoke('changelog:pending'),
+    seen: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('changelog:seen')
+  },
   /** 外观偏好：跟随系统 / 浅色 / 深色，落盘并同步 nativeTheme */
   appearance: {
     get: (): Promise<AppearanceSnapshot> => ipcRenderer.invoke('appearance:get'),

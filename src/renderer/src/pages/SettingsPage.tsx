@@ -4,6 +4,7 @@ import type { GatewaySettings, ProbeResult } from '@shared/local'
 import type { ThemePreference } from '@shared/appearance'
 import type { UpdateCheckResult } from '@shared/update'
 import { PageShell } from '../components/layout/PageShell'
+import { ChangelogDialog } from '../components/settings/ReleaseNotes'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -12,6 +13,7 @@ import { ModelPicker } from '../components/ui/ModelPicker'
 import { Segmented } from '../components/ui/Segmented'
 import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
+import { CHANGELOG } from '../data/changelog'
 import { device } from '../data/mock'
 import { applyToInstalledAgents } from '../lib/applyAll'
 import { useAppearance } from '../lib/appearance'
@@ -66,6 +68,7 @@ export function SettingsPage() {
   const [checkMessage, setCheckMessage] = useState('')
   const [checkOk, setCheckOk] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [changelogOpen, setChangelogOpen] = useState(false)
   const hasUpdate = Boolean(update?.hasUpdate)
 
   /** 全局接入默认值：地址 / 模型 / 密钥尾号；密钥明文永不回传 */
@@ -413,6 +416,13 @@ export function SettingsPage() {
             <div className="flex flex-col items-end gap-1">
               <div className="flex items-center justify-end gap-2">
                 <span className="font-mono text-[12px]">{info.version}</span>
+                <button
+                  type="button"
+                  onClick={() => setChangelogOpen(true)}
+                  className="text-[12px] text-muted underline decoration-line underline-offset-2 transition-opacity hover:text-ink-2"
+                >
+                  更新日志
+                </button>
                 {hasUpdate ? (
                   <button
                     type="button"
@@ -632,6 +642,7 @@ export function SettingsPage() {
       </div>
 
       {dialogOpen && update && <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />}
+      {changelogOpen && <ChangelogDialog entries={CHANGELOG} onClose={() => setChangelogOpen(false)} />}
     </PageShell>
   )
 }

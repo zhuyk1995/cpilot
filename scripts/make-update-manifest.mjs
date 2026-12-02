@@ -23,14 +23,29 @@
  *
  * --base-url 只决定清单里的下载地址，脚本不负责上传。
  * 版本号默认取 package.json；也可 --version 覆盖。
+ *
+ * 发布说明（notes）的来源，按优先级：
+ *   1. --notes <文本>          直接给多行文本（命令行里可用 \n 换行，或用 @文件 读文件）
+ *   2. --notes-file <路径>     读文件（旧参数，继续支持）
+ *   3. CHANGELOG.md            默认：取第一条（最新一次发布）的正文，多行原样进 latest.json
+ * 三者都没有时退回「CPilot <版本>」，并打印警告——更新弹窗里就没内容可看了。
  */
 
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
+// 动态载入 .ts 解析器时，Node 会警告「本包未声明 type: module」；与发版无关，过滤掉免得干扰输出
+process.removeAllListeners('warning')
+process.on('warning', (warning) => {
+  if (warning.code === 'MODULE_TYPELESS_PACKAGE_JSON') return
+  console.warn(warning.message)
+})
+
 /** 国内分发目录；换域名时改这一处，或用 --base-url 覆盖 */
 const DEFAULT_BASE_URL = 'https://share.callfansai.com/cpilot'
+/** 发布说明的唯一来源，与 App 内「更新日志」读的是同一个文件 */
+const CHANGELOG_FILE = 'CHANGELOG.md'
 
 function parseArgs(argv) {
   const args = { files: [] }
@@ -54,6 +69,9 @@ function parseArgs(argv) {
         args.out = next()
         break
       case '--notes':
+        args.notes = next()
+        break
+      case '--notes-file':
         args.notesFile = next()
         break
       case '--page-url':
@@ -109,9 +127,68 @@ function scanInstaller(dir) {
   return candidates[0]
 }
 
+/**
+ * 从 CHANGELOG.md 取本次版本的说明。
+ * 直接复用 App 里的解析器（src/shared/changelog.ts），保证「弹窗里看到的」和「应用内更新日志」永远一致。
+ */
+async function notesFromChangelog(version) {
+  const path = resolve(CHANGELOG_FILE)
+  if (!existsSync(path)) {
+    console.warn(`⚠ 没有找到 ${CHANGELOG_FILE}，清单里将只写版本号`)
+    return undefined
+  }
+
+  let parser
+  try {
+    parser = await import('../src/shared/changelog.ts')
+  } catch (error) {
+    console.warn(`⚠ 无法加载更新日志解析器（需要 Node ≥ 22.18）：${error.message}`)
+    return undefined
+  }
+
+  const entries = parser.parseChangelog(readFileSync(path, 'utf8'))
+  if (entries.length === 0) {
+    console.warn(`⚠ ${CHANGELOG_FILE} 里没有可识别的条目（格式：## 版本 · 日期 · 标题）`)
+    return undefined
+  }
+
+  const entry = parser.findEntryForVersion(entries, version) ?? entries[0]
+  if (parser.baseVersion(entry.version) !== parser.baseVersion(version)) {
+    console.warn(`⚠ 最新一条更新日志是 ${entry.version}，与本次 ${version} 不一致：确认是否忘了写日志`)
+  }
+  const today = new Date().toISOString().slice(0, 10)
+  if (entry.date && entry.date !== today) {
+    console.warn(`⚠ 最新一条更新日志的日期是 ${entry.date}（今天 ${today}）：确认是否还没补本次条目`)
+  }
+
+  console.log(`→ 发布说明取自 ${CHANGELOG_FILE}：${entry.version}${entry.title ? ` · ${entry.title}` : ''}`)
+  return entry.notes.trim() || undefined
+}
+
+function readNotesFile(path) {
+  const file = resolve(path)
+  if (!existsSync(file)) fail(`发布说明文件不存在：${file}`)
+  return readFileSync(file, 'utf8').trim()
+}
+
+/** --notes 文本 / @文件 / --notes-file 文件 / CHANGELOG.md，按优先级取 */
+async function resolveNotes(options, version) {
+  if (options.notesFile) return readNotesFile(options.notesFile)
+  if (options.notes) {
+    if (options.notes.startsWith('@')) return readNotesFile(options.notes.slice(1))
+    // 兼容旧用法：--notes 后面跟的是个已存在的文件
+    if (existsSync(resolve(options.notes))) return readNotesFile(options.notes)
+    return options.notes.replace(/\\n/g, '\n').trim()
+  }
+
+  const fromChangelog = await notesFromChangelog(version)
+  if (fromChangelog) return fromChangelog
+  console.warn('⚠ 没有可用的发布说明，已退回版本号；建议在 CHANGELOG.md 里补一条本次改动')
+  return `CPilot ${version}`
+}
+
 const args = parseArgs(process.argv.slice(2))
 const fromDir = args.fromDir ? resolve(args.fromDir) : outputDirFromConfig()
-
 let files = args.files.map((file) => resolve(file))
 if (files.length === 0) {
   if (!fromDir) fail('缺少 --from-dir 或 --file（也没能从 electron-builder*.yml 读到输出目录）')
@@ -128,7 +205,10 @@ if (version !== pkg.version) {
   console.log('  装到用户机器上后 app.getVersion() 仍是 package.json 的值，可能反复提示更新。')
 }
 const baseUrl = (args.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '')
-const notes = args.notesFile ? readFileSync(resolve(args.notesFile), 'utf8') : `CPilot ${version}`
+const notes = await resolveNotes(args, version)
+if (notes.split('\n').filter((line) => line.trim()).length < 2) {
+  console.warn('⚠ 发布说明只有一行：更新弹窗里用户仍然看不出改了什么，建议至少列 2-3 条')
+}
 
 const assets = files.map((file) => {
   const stat = statSync(file)
@@ -182,5 +262,7 @@ for (const target of [primary, mirror]) {
 console.log(`\n→ 清单（打包产出）：${primary}`)
 if (mirror !== primary) console.log(`→ 清单（发版副本）：${mirror}`)
 console.log(`→ 下载地址：${assets[0].url}`)
+console.log('\n→ 更新弹窗将显示：')
+for (const line of notes.split('\n')) console.log(`  ${line}`)
 console.log('→ 上传时务必把 latest.json 与它描述的 exe 一起放到同一目录，缺一不可。')
 console.log('  校验：curl -I <asset url> 应返回 200，且 Content-Length 与 size 一致。')

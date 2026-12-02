@@ -125,6 +125,11 @@ export interface CpilotPrefsApi {
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
 }
 
+export interface CpilotChangelogApi {
+  pending: () => Promise<{ from: string; to: string } | null>
+  seen: () => Promise<{ ok: boolean }>
+}
+
 export interface CpilotAppearanceApi {
   get: () => Promise<AppearanceSnapshot>
   set: (preference: ThemePreference) => Promise<AppearanceSnapshot>
@@ -174,6 +179,7 @@ export interface CpilotApi {
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  changelog: CpilotChangelogApi
   appearance: CpilotAppearanceApi
   update: CpilotUpdateApi
 }

@@ -34,7 +34,8 @@ export function TitleBar() {
   const [update, setUpdate] = useState<UpdateCheckResult | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  useEffect(() => window.cpilot?.win.onMaximizedChange(setMaximized), [])
+  // win 也要判空：preload 缺失或能力不全时不能让整个界面白屏
+  useEffect(() => window.cpilot?.win?.onMaximizedChange(setMaximized), [])
 
   useEffect(() => {
     const api = window.cpilot?.update

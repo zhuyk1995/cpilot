@@ -155,6 +155,7 @@ node scripts/make-update-manifest.mjs ^
   --file release/CPilot-Setup-0.1.1-x64.exe ^
   --base-url https://account.callfansai.com/dl/cpilot ^
   --out dist/latest.json
+# notes 默认取 CHANGELOG.md 第一条（多行原样进清单）；要临时改就加 --notes "- xx\n- yy"
 # 上传 release\*.exe 和 dist\latest.json 到上面那个目录，完事
 
 # 3b) Gitee Release（仅在仓库公开 + 包 ≤100MB 时可用）

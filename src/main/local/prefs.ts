@@ -7,6 +7,8 @@ export interface Prefs {
   version: 1
   /** 界面外观：跟随系统 / 浅色 / 深色 */
   theme: ThemePreference
+  /** 上次启动时的版本号：用来判断「是不是刚更新过」，决定要不要弹本次更新内容 */
+  lastSeenVersion?: string
   /** 应用 -> 可选项 id -> 开关状态 */
   options: Record<string, Record<string, boolean>>
   /** 已停用的应用：不卸载，仅从概览隐藏 */
@@ -25,10 +27,16 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
     const raw = await readFile(filePath, 'utf8')
     if (!raw.trim()) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<Prefs>
+    const lastSeenVersion =
+      typeof parsed.lastSeenVersion === 'string' && parsed.lastSeenVersion.trim()
+        ? parsed.lastSeenVersion
+        : undefined
     return {
       version: 1,
       // 老版本没有这个字段（或值被手改坏）：退回跟随系统
       theme: isThemePreference(parsed.theme) ? parsed.theme : DEFAULT_THEME,
+      // 缺省时不写这个键，避免被当成「更新过但版本为空」
+      ...(lastSeenVersion ? { lastSeenVersion } : {}),
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -66,6 +74,15 @@ export async function setDisabled(
   if (disabled) set.add(appId)
   else set.delete(appId)
   return writePrefs(userDataDir, { ...prefs, disabled: [...set] })
+}
+
+/** 记下本次已经看过的版本：下次启动就不再弹「本次更新内容」 */
+export async function setLastSeenVersion(
+  userDataDir: string,
+  version: string
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, lastSeenVersion: version })
 }
 
 /** 外观偏好：写盘后由主进程同步 nativeTheme，下次启动直接沿用 */

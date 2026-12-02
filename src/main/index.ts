@@ -23,6 +23,7 @@ import type {
   RevertOutcome,
   VaultStatus
 } from '../shared/local'
+import { shouldAnnounceWhatsNew } from '../shared/changelog.ts'
 import {
   isThemePreference,
   resolveTheme,
@@ -55,7 +56,7 @@ import { restartApp } from './local/process'
 import { fetchModels, probeGateway } from './local/probe'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
-import { readPrefs, setDisabled, setOption, setTheme } from './local/prefs'
+import { readPrefs, setDisabled, setLastSeenVersion, setOption, setTheme } from './local/prefs'
 import { clearApiKey, readApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
@@ -141,6 +142,8 @@ let userDataDir = ''
 let updater: Updater | null = null
 /** 启动检查时窗口可能还没建好，先把结果攒着，等渲染进程就绪后主动来取 */
 let pendingUpdate: UpdateCheckResult | null = null
+/** 刚更新过：等界面来取一次「本次更新内容」；取过（或用户关掉）就清空 */
+let pendingWhatsNew: { from: string; to: string } | null = null
 
 /** 令牌加密：有系统密钥库就用 safeStorage，否则退化为 base64（仅开发环境可能命中） */
 const secretCipher: SecretCipher = {
@@ -530,6 +533,17 @@ async function registerIpc(): Promise<void> {
   })
 
   ipcMain.handle('app:settings', async () => buildSettings())
+
+  /** 刚更新过时返回 { from, to }，其余时候为 null；界面只据此决定弹不弹 */
+  ipcMain.handle('changelog:pending', async () => pendingWhatsNew)
+
+  /** 用户看过（或主动关掉）本次更新内容：记下版本，下次启动不再弹 */
+  ipcMain.handle('changelog:seen', async () => {
+    await setLastSeenVersion(userDataDir, app.getVersion())
+    pendingWhatsNew = null
+    log('changelog', 'seen', app.getVersion())
+    return { ok: true }
+  })
 
   /** 外观：读回用户偏好 + 当前实际生效主题 */
   ipcMain.handle('appearance:get', async (): Promise<AppearanceSnapshot> => {
@@ -989,6 +1003,25 @@ if (!gotLock) {
     const prefs = await readPrefs(userDataDir)
     nativeTheme.themeSource = prefs.theme
     log('appearance', 'restored', prefs.theme, currentTheme())
+
+    // 更新后首次启动：弹一次本次更新内容。
+    // 从没记录过版本时，只有在「本机已有登录痕迹」的情况下才算升级上来的老用户；
+    // 全新安装不弹（刚装完就说「本次更新」很奇怪）。
+    const currentVersion = app.getVersion()
+    const hasPriorInstall = existsSync(join(userDataDir, 'auth.bin'))
+    if (
+      shouldAnnounceWhatsNew({
+        previous: prefs.lastSeenVersion,
+        current: currentVersion,
+        hasPriorInstall
+      })
+    ) {
+      pendingWhatsNew = { from: prefs.lastSeenVersion ?? '', to: currentVersion }
+      log('changelog', 'whats-new', `${pendingWhatsNew.from || '?'} -> ${currentVersion}`)
+    } else if (prefs.lastSeenVersion !== currentVersion) {
+      // 首次安装或已确认过：静默对齐，避免下次启动又判成「刚更新」
+      await setLastSeenVersion(userDataDir, currentVersion)
+    }
 
     await registerIpc()
     createWindow()

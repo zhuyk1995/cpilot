@@ -79,6 +79,24 @@ npm run release:manifest
 脚本会回读自检：`size` / `sha256` 必须与磁盘上的 exe 一致，`url` 必须指向
 `https://share.callfansai.com/cpilot/`；`version` 与 `package.json` 不一致时告警。
 
+### 发布说明（更新弹窗里显示什么）
+
+`latest.json` 的 `notes` 会原样出现在更新弹窗里（多行、保留换行）。以前这里只有一行版本号，
+用户点了「下载并安装」也不知道改了什么。现在默认取仓库根目录 **`CHANGELOG.md` 的第一条**：
+
+```bash
+npm run release:manifest                       # 默认：CHANGELOG.md 第一条
+node scripts/make-update-manifest.mjs --notes "- 修复 A\n- 优化 B"   # 临时覆盖（\n 换行）
+node scripts/make-update-manifest.mjs --notes @build/notes.md         # 或从文件读
+node scripts/make-update-manifest.mjs --notes-file build/notes.md     # 同上（旧参数）
+```
+
+- **出包前先在 `CHANGELOG.md` 顶部加一条**，格式 `## 版本 · 日期 · 标题`，正文用 `-` 列表；
+- 脚本会校验：最新一条日期不是今天就告警；条目版本与本次版本的主线不一致也告警
+  （比如忘了写日志，还在用上一版条目）；
+- 同一份 `CHANGELOG.md` 会打进客户端，设置页「版本 · 更新日志」与更新后首次启动的
+  「本次更新内容」读的都是它，不需要再单独维护一份发布说明。
+
 ### 上传（顺序不能改）
 
 服务端是 nginx WebDAV（`Allow: ... PUT`，匿名 PUT 返回 401），需要账号密码：

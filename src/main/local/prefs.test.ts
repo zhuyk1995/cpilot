@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readPrefs, setDisabled, setOption, setTheme } from './prefs.ts'
+import { readPrefs, setDisabled, setLastSeenVersion, setOption, setTheme } from './prefs.ts'
 
 async function sandbox(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'cpilot-prefs-'))
@@ -64,6 +64,23 @@ test('外观偏好可持久化，非法值回落到跟随系统', async () => {
   // 老版本文件没有 theme 字段，或被手改成不认识的值
   await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, theme: 'solarized' }))
   assert.equal((await readPrefs(dir)).theme, 'system')
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('上次看过的版本可持久化，脏值视为未记录', async () => {
+  const dir = await sandbox()
+  assert.equal((await readPrefs(dir)).lastSeenVersion, undefined)
+
+  await setLastSeenVersion(dir, '0.1.0-dev.202612021030.bc2b97c')
+  assert.equal((await readPrefs(dir)).lastSeenVersion, '0.1.0-dev.202612021030.bc2b97c')
+  // 不能把主题、停用列表写丢
+  await setTheme(dir, 'dark')
+  assert.equal((await readPrefs(dir)).lastSeenVersion, '0.1.0-dev.202612021030.bc2b97c')
+  assert.equal((await readPrefs(dir)).theme, 'dark')
+
+  await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, lastSeenVersion: 42 }))
+  assert.equal((await readPrefs(dir)).lastSeenVersion, undefined)
 
   await rm(dir, { recursive: true, force: true })
 })
