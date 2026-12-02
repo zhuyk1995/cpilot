@@ -5,6 +5,7 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  Notification,
   safeStorage,
   shell,
   Tray
@@ -23,6 +24,7 @@ import type {
   RevertOutcome,
   VaultStatus
 } from '../shared/local'
+import { runAlertCheck, type Alert, type AlertSnapshot } from '../shared/alerts.ts'
 import { shouldAnnounceWhatsNew } from '../shared/changelog.ts'
 import {
   isThemePreference,
@@ -56,7 +58,16 @@ import { restartApp } from './local/process'
 import { fetchModels, probeGateway } from './local/probe'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
-import { readPrefs, setDisabled, setLastSeenVersion, setOption, setTheme } from './local/prefs'
+import {
+  alertPrefs,
+  readPrefs,
+  setAlertsEnabled,
+  setDisabled,
+  setLastSeenVersion,
+  setOption,
+  setTheme,
+  writeAlertLog
+} from './local/prefs'
 import { clearApiKey, readApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
@@ -144,6 +155,12 @@ let updater: Updater | null = null
 let pendingUpdate: UpdateCheckResult | null = null
 /** 刚更新过：等界面来取一次「本次更新内容」；取过（或用户关掉）就清空 */
 let pendingWhatsNew: { from: string; to: string } | null = null
+/** 余额/预算提醒的执行入口：由 registerIpc 注入（需要它内部的取数闭包） */
+let alertRunner: (() => Promise<void>) | null = null
+
+/** 提醒的节奏：启动 12 秒后先查一次，之后每 3 小时一次（托盘常驻也能收到） */
+const ALERT_INITIAL_DELAY = 12_000
+const ALERT_INTERVAL = 3 * 60 * 60_000
 
 /** 令牌加密：有系统密钥库就用 safeStorage，否则退化为 base64（仅开发环境可能命中） */
 const secretCipher: SecretCipher = {
@@ -268,6 +285,33 @@ function showMainWindow(): void {
   }
   mainWindow.show()
   mainWindow.focus()
+}
+
+/**
+ * 系统通知：点一下把窗口叫出来并跳到概览。
+ * Windows 上要能出 toast，需要应用有 AUMID（NSIS 安装时写入快捷方式），见 whenReady 里的 setAppUserModelId。
+ */
+function showAlertNotification(alert: Alert): boolean {
+  if (!Notification.isSupported()) {
+    log('alerts', 'notification unsupported')
+    return false
+  }
+  try {
+    const notification = new Notification({
+      title: alert.title,
+      body: alert.body,
+      silent: false
+    })
+    notification.on('click', () => {
+      showMainWindow()
+      mainWindow?.webContents.send('app:navigate', '/overview')
+    })
+    notification.show()
+    return true
+  } catch (error) {
+    log('alerts', 'notification failed', error instanceof Error ? error.message : String(error))
+    return false
+  }
 }
 
 function setupTray(): void {
@@ -660,7 +704,13 @@ async function registerIpc(): Promise<void> {
     }
   }
 
-  ipcMain.handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}): Promise<DashboardResult> => {
+  /**
+   * 概览数据：登录态、接口错误都收敛成 DashboardResult。
+   * 界面（api:dashboard）和余额提醒共用这一份实现，避免两套取数口径。
+   */
+  const loadDashboard = async (
+    payload: { sourceApp?: string } = {}
+  ): Promise<DashboardResult> => {
     const access = await currentAccessToken()
     if (!access.ok) {
       return {
@@ -697,6 +747,47 @@ async function registerIpc(): Promise<void> {
         message: apiError?.message ?? String(error)
       }
     }
+  }
+
+  ipcMain.handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}) =>
+    loadDashboard(payload)
+  )
+
+  /** 提醒只关心三个数，不必把整页明细带进通知逻辑 */
+  const loadAlertSnapshot = async (): Promise<AlertSnapshot | null> => {
+    const result = await loadDashboard()
+    if (!result.ok || !result.data) return null
+    return {
+      balance: result.data.balance,
+      monthCost: result.data.monthCost,
+      monthDaysLeft: result.data.monthDaysLeft
+    }
+  }
+
+  const runAlerts = async (): Promise<void> => {
+    const alert = await runAlertCheck({
+      now: () => new Date(),
+      read: async () => alertPrefs(await readPrefs(userDataDir)),
+      write: async (log) => {
+        await writeAlertLog(userDataDir, log)
+      },
+      load: loadAlertSnapshot,
+      notify: showAlertNotification,
+      logger: (line) => log('alerts', line)
+    })
+    if (alert) log('alerts', 'alerted', alert.kind)
+  }
+  alertRunner = runAlerts
+
+  ipcMain.handle('alerts:get', async () => ({
+    enabled: alertPrefs(await readPrefs(userDataDir)).enabled
+  }))
+
+  ipcMain.handle('alerts:set-enabled', async (_event, enabled: boolean) => {
+    const prefs = await setAlertsEnabled(userDataDir, Boolean(enabled))
+    const next = alertPrefs(prefs).enabled
+    log('alerts', 'enabled', next)
+    return { enabled: next }
   })
 
   ipcMain.handle('auth:status', async () => {
@@ -1023,9 +1114,16 @@ if (!gotLock) {
       await setLastSeenVersion(userDataDir, currentVersion)
     }
 
+    // Windows toast 需要应用标识与安装快捷方式一致（NSIS 里写入的就是这个 appId）
+    app.setAppUserModelId('com.cpilot.desktop')
+
     await registerIpc()
     createWindow()
     setupTray()
+
+    // 余额 / 预算提醒：启动后查一次，之后每 3 小时一次（托盘常驻也能收到）
+    setTimeout(() => void alertRunner?.(), ALERT_INITIAL_DELAY)
+    setInterval(() => void alertRunner?.(), ALERT_INTERVAL)
 
     // 系统主题变化（或上面改了 themeSource）时同步窗口底色；界面侧由 CSS 变量自己响应
     nativeTheme.on('updated', () => syncWindowTheme())

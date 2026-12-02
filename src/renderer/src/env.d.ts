@@ -117,12 +117,19 @@ export interface CpilotAppApi {
   uninstallPlan: () => Promise<CpilotUninstallPlan>
   uninstall: () => Promise<CpilotUninstallResult>
   quit: () => void
+  /** 主进程要求跳转（如点了余额提醒） */
+  onNavigate: (callback: (path: string) => void) => () => void
 }
 
 export interface CpilotPrefsApi {
   read: () => Promise<PrefsSnapshot>
   setOption: (payload: { appId: string; optionId: string; value: boolean }) => Promise<PrefsSnapshot>
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
+}
+
+export interface CpilotAlertsApi {
+  get: () => Promise<{ enabled: boolean }>
+  setEnabled: (enabled: boolean) => Promise<{ enabled: boolean }>
 }
 
 export interface CpilotChangelogApi {
@@ -179,6 +186,7 @@ export interface CpilotApi {
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  alerts: CpilotAlertsApi
   changelog: CpilotChangelogApi
   appearance: CpilotAppearanceApi
   update: CpilotUpdateApi

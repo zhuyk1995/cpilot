@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { AlertLog } from '../../shared/alerts.ts'
 import { DEFAULT_THEME, isThemePreference, type ThemePreference } from '../../shared/appearance.ts'
 import { writeFileAtomic } from './atomic.ts'
 
@@ -13,6 +14,8 @@ export interface Prefs {
   options: Record<string, Record<string, boolean>>
   /** 已停用的应用：不卸载，仅从概览隐藏 */
   disabled: string[]
+  /** 余额 / 预算提醒：enabled 默认开；log 记录每个状态最近一次提醒的日期 */
+  alerts?: { enabled: boolean; log: AlertLog }
 }
 
 const FILE_NAME = 'prefs.json'
@@ -21,12 +24,31 @@ function emptyPrefs(): Prefs {
   return { version: 1, theme: DEFAULT_THEME, options: {}, disabled: [] }
 }
 
+function normalizeAlerts(value: unknown): { enabled: boolean; log: AlertLog } | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as { enabled?: unknown; log?: unknown }
+  const log: AlertLog = {}
+  if (raw.log && typeof raw.log === 'object') {
+    for (const [kind, day] of Object.entries(raw.log as Record<string, unknown>)) {
+      if (typeof day === 'string' && day) log[kind] = day
+    }
+  }
+  // enabled 只有显式写 false 才算关，缺省一律视为开
+  return { enabled: raw.enabled !== false, log }
+}
+
+/** 提醒设置：老文件没有这段，按默认开启处理 */
+export function alertPrefs(prefs: Prefs): { enabled: boolean; log: AlertLog } {
+  return { enabled: prefs.alerts?.enabled ?? true, log: prefs.alerts?.log ?? {} }
+}
+
 export async function readPrefs(userDataDir: string): Promise<Prefs> {
   const filePath = join(userDataDir, FILE_NAME)
   try {
     const raw = await readFile(filePath, 'utf8')
     if (!raw.trim()) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<Prefs>
+    const alerts = normalizeAlerts(parsed.alerts)
     const lastSeenVersion =
       typeof parsed.lastSeenVersion === 'string' && parsed.lastSeenVersion.trim()
         ? parsed.lastSeenVersion
@@ -37,6 +59,7 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       theme: isThemePreference(parsed.theme) ? parsed.theme : DEFAULT_THEME,
       // 缺省时不写这个键，避免被当成「更新过但版本为空」
       ...(lastSeenVersion ? { lastSeenVersion } : {}),
+      ...(alerts ? { alerts } : {}),
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -92,4 +115,18 @@ export async function setTheme(
 ): Promise<Prefs> {
   const prefs = await readPrefs(userDataDir)
   return writePrefs(userDataDir, { ...prefs, theme })
+}
+
+/** 设置页开关 */
+export async function setAlertsEnabled(userDataDir: string, enabled: boolean): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  const current = alertPrefs(prefs)
+  return writePrefs(userDataDir, { ...prefs, alerts: { ...current, enabled } })
+}
+
+/** 记录「今天已经提醒过」：下次同一状态当天不再弹 */
+export async function writeAlertLog(userDataDir: string, log: AlertLog): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  const current = alertPrefs(prefs)
+  return writePrefs(userDataDir, { ...prefs, alerts: { ...current, log } })
 }

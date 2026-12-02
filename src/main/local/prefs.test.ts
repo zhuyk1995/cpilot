@@ -3,7 +3,16 @@ import test from 'node:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readPrefs, setDisabled, setLastSeenVersion, setOption, setTheme } from './prefs.ts'
+import {
+  alertPrefs,
+  readPrefs,
+  setAlertsEnabled,
+  setDisabled,
+  setLastSeenVersion,
+  setOption,
+  setTheme,
+  writeAlertLog
+} from './prefs.ts'
 
 async function sandbox(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'cpilot-prefs-'))
@@ -81,6 +90,26 @@ test('上次看过的版本可持久化，脏值视为未记录', async () => {
 
   await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, lastSeenVersion: 42 }))
   assert.equal((await readPrefs(dir)).lastSeenVersion, undefined)
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('提醒默认开启，记录可写回', async () => {
+  const dir = await sandbox()
+  assert.deepEqual(alertPrefs(await readPrefs(dir)), { enabled: true, log: {} })
+
+  await writeAlertLog(dir, { 'low-balance': '2026-12-02' })
+  assert.deepEqual(alertPrefs(await readPrefs(dir)).log, { 'low-balance': '2026-12-02' })
+
+  await setAlertsEnabled(dir, false)
+  const prefs = await readPrefs(dir)
+  assert.equal(alertPrefs(prefs).enabled, false)
+  // 关掉开关不能把记录清掉，重新打开后当天仍然不重复提醒
+  assert.deepEqual(alertPrefs(prefs).log, { 'low-balance': '2026-12-02' })
+
+  // 手动改坏成非对象：按默认值处理，不崩
+  await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, alerts: 'oops' }))
+  assert.deepEqual(alertPrefs(await readPrefs(dir)), { enabled: true, log: {} })
 
   await rm(dir, { recursive: true, force: true })
 })

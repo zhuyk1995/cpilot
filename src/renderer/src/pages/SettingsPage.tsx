@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { GatewaySettings, ProbeResult } from '@shared/local'
+import { ALERT_THRESHOLDS } from '@shared/alerts'
 import type { ThemePreference } from '@shared/appearance'
 import type { UpdateCheckResult } from '@shared/update'
 import { PageShell } from '../components/layout/PageShell'
@@ -90,6 +91,8 @@ export function SettingsPage() {
   const [checkOk, setCheckOk] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [changelogOpen, setChangelogOpen] = useState(false)
+  /** 余额 / 预算提醒开关（系统通知） */
+  const [alertsOn, setAlertsOn] = useState(true)
   const hasUpdate = Boolean(update?.hasUpdate)
 
   /** 全局接入默认值：地址 / 模型 / 密钥尾号；密钥明文永不回传 */
@@ -119,6 +122,16 @@ export function SettingsPage() {
         })
       })
       .catch((error: unknown) => console.warn('[renderer] read settings failed', error))
+  }, [])
+
+  // 提醒开关
+  useEffect(() => {
+    const api = window.cpilot?.alerts
+    if (!api) return
+    void api
+      .get()
+      .then(({ enabled }) => setAlertsOn(enabled))
+      .catch(() => undefined)
   }, [])
 
   // 全局接入默认值
@@ -192,6 +205,17 @@ export function SettingsPage() {
       .setAutoStart(next)
       .then((applied) => setAutoStart(applied))
       .catch(() => setAutoStart(!next))
+  }
+
+  /** 开关只影响「要不要发通知」，历史提醒记录保留（重开后当天仍不重复提醒） */
+  const handleAlerts = (next: boolean): void => {
+    setAlertsOn(next)
+    const api = window.cpilot?.alerts
+    if (!api) return
+    void api
+      .setEnabled(next)
+      .then(({ enabled }) => setAlertsOn(enabled))
+      .catch(() => setAlertsOn(!next))
   }
 
   const handleOpenLogs = (): void => {
@@ -424,6 +448,21 @@ export function SettingsPage() {
               />
             </Row>
             {themeError && <p className="py-3.5 text-[12px] text-danger">{themeError}</p>}
+          </Card>
+        </section>
+
+        {/* 通知 */}
+        <section className="mt-8">
+          <SectionTitle>通知</SectionTitle>
+          <Card className="mt-3 divide-y divide-line-soft px-5">
+            <Row
+              title="余额与用量提醒"
+              desc={`余额低于 ${ALERT_THRESHOLDS.balance} 积分、预计不足 ${ALERT_THRESHOLDS.daysLeft} 天，或本月额度用掉 ${Math.round(
+                ALERT_THRESHOLDS.budgetRatio * 100
+              )}% 时发一条系统通知；同一情况每天最多一次。`}
+            >
+              <Toggle on={alertsOn} onChange={handleAlerts} label="余额与用量提醒" />
+            </Row>
           </Card>
         </section>
 

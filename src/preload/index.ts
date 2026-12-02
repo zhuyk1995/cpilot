@@ -159,6 +159,12 @@ const api = {
     setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
       ipcRenderer.invoke('prefs:set-disabled', payload)
   },
+  /** 余额 / 预算提醒开关（系统通知） */
+  alerts: {
+    get: (): Promise<{ enabled: boolean }> => ipcRenderer.invoke('alerts:get'),
+    setEnabled: (enabled: boolean): Promise<{ enabled: boolean }> =>
+      ipcRenderer.invoke('alerts:set-enabled', enabled)
+  },
   /** 更新日志：刚更新过时取一次「本次更新内容」，看过之后记下版本 */
   changelog: {
     pending: (): Promise<{ from: string; to: string } | null> =>
@@ -200,7 +206,13 @@ const api = {
       message?: string
       launched?: boolean
     }> => ipcRenderer.invoke('app:uninstall'),
-    quit: (): void => ipcRenderer.send('app:quit')
+    quit: (): void => ipcRenderer.send('app:quit'),
+    /** 主进程要求跳转（如点了余额提醒）：返回取消订阅 */
+    onNavigate: (callback: (path: string) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, path: string): void => callback(path)
+      ipcRenderer.on('app:navigate', listener)
+      return () => ipcRenderer.removeListener('app:navigate', listener)
+    }
   },
   update: {
     /** 检查更新；force 会跳过 60 秒缓存 */
