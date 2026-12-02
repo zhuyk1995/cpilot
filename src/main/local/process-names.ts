@@ -28,6 +28,29 @@ export function parseTasklistCsv(output: string): Set<string> {
   return names
 }
 
+/**
+ * 解析 macOS 的 `ps -axo comm=` 输出，返回小写进程名集合。
+ *
+ * mac 上 comm 是完整可执行路径，例如：
+ *   /Applications/Claude.app/Contents/MacOS/Claude
+ *   /Applications/ChatGPT.app/Contents/MacOS/ChatGPT
+ *   /Applications/AIGC Studio.app/Contents/MacOS/AIGC Studio
+ * 取最后一段即可；带空格的 helper 进程（`Claude Helper`）不影响精确匹配。
+ */
+export function parsePsComm(output: string): Set<string> {
+  const names = new Set<string>()
+  for (const line of output.split(/\r?\n/)) {
+    const path = line.trim()
+    if (!path) continue
+    const base = path.split('/').pop() ?? ''
+    // 少数情况下 ps 会带 " (deleted)" 之类的后缀，去掉再比
+    const clean = base.replace(/\s+\([^)]*\)$/, '').trim()
+    if (!clean) continue
+    names.add(clean.toLowerCase())
+  }
+  return names
+}
+
 /** 目标声明的进程名里，只要有一个在跑就算在跑（大小写不敏感） */
 export function matchRunning(processNames: string[], running: Set<string>): boolean {
   return processNames.some((name) => running.has(name.toLowerCase()))

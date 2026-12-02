@@ -73,7 +73,11 @@ async function detectTarget(
 
   // 0) 首屏还没有系统清单（首次启动 / 缓存为空）：商店包类应用无从判断，
   //    标成 pending 让界面显示「检测中…」，等后台查询回来再定，不能先报「未安装」。
-  if (target.appxNames?.length && inventory.packages.length === 0) {
+  //
+  //    只在 Windows 成立：macOS 没有 MSIX，清单查询本来就不跑（永远是空的），
+  //    如果也走这条分支，Claude / ChatGPT 会永远停在「检测中…」——
+  //    那边的判断依据是 /Applications 下的 .app 目录，直接跳到第 4 步即可。
+  if (isWin && target.appxNames?.length && inventory.packages.length === 0) {
     return {
       id: target.id,
       label: target.label,
@@ -93,7 +97,7 @@ async function detectTarget(
     }
   }
 
-  // 1) 商店包（MSIX/AppX）：本机 Claude 与 ChatGPT 都属于这一类
+  // 1) 商店包（MSIX/AppX）：Windows 上 Claude 与 ChatGPT 都属于这一类；macOS 上跳过
   const pkg = inventory.packages.find((item) => target.appxNames?.includes(item.name))
   if (pkg) {
     const launchId = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))?.appId

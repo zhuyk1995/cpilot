@@ -247,11 +247,24 @@ export function pickAsset(
   const wanted = assets.filter((asset) => asset.platform === platform || asset.platform === undefined)
   if (wanted.length === 0) return undefined
 
-  const archHint = arch === 'arm64' ? /arm64|aarch64/i : /x64|x86_64|amd64/i
-  const exact = wanted.find((asset) => archHint.test(asset.name))
+  const ARCH_ANY = /arm64|aarch64|x64|x86_64|amd64|ia32/i
+  const exactHint = arch === 'arm64' ? /arm64|aarch64/i : /x64|x86_64|amd64/i
+
+  const exact = wanted.find((asset) => exactHint.test(asset.name))
   if (exact) return exact
 
-  // 名字里完全没有架构信息（单架构产物）时按平台唯一产物处理
-  const archless = wanted.find((asset) => !/arm64|aarch64|x64|x86_64|amd64|ia32/i.test(asset.name))
-  return archless ?? wanted[0]
+  // Apple Silicon 能通过 Rosetta 跑 Intel 构建，所以 arm64 机器允许降级到 x64；
+  // 反过来不行——Intel Mac 打不开 arm64 的包，装上就是坏的。
+  if (arch === 'arm64') {
+    const rosetta = wanted.find((asset) => /x64|x86_64|amd64/i.test(asset.name))
+    if (rosetta) return rosetta
+  }
+
+  // 名字里完全没有架构信息：单架构产物，按平台唯一产物处理
+  const archless = wanted.find((asset) => !ARCH_ANY.test(asset.name))
+  if (archless) return archless
+
+  // 只剩「架构不匹配」的包时宁可返回 undefined（界面提示暂无可用更新），
+  // 也不能靠 wanted[0] 蒙一个——那会让 Intel Mac 下到 arm64 的 dmg。
+  return undefined
 }

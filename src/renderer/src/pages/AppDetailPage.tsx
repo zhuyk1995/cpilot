@@ -401,6 +401,12 @@ export function AppDetailPage() {
     : '暂无备份'
 
   const canDownload = installer?.hasDirectDownload
+  /**
+   * 清单里明确没有当前系统的包（例如 Loop 目前只有 Windows 安装包）。
+   * 这跟「安装包准备中」不一样：前者点多少次都不会有，后者等一会儿就有。
+   */
+  const platformBlocked = Boolean(installer?.unsupportedPlatform)
+  const platformHint = installer?.platformNote ?? '当前系统暂时没有对应的安装包'
 
   return (
     <PageShell>
@@ -470,13 +476,13 @@ export function AppDetailPage() {
           tone="warn"
           action={
             <Button size="sm" onClick={() => void handleInstall()} disabled={installing || !canDownload}>
-              {canDownload ? '下载安装' : '安装包准备中'}
+              {platformBlocked ? '暂无本平台安装包' : canDownload ? '下载安装' : '安装包准备中'}
             </Button>
           }
         >
           未检测到 {targetName}
-          {installer?.sizeHint ? `（安装包${installer.sizeHint}）` : ''}
-          。安装好之后，这里会自动更新状态。
+          {platformBlocked ? `。${platformHint}。` : installer?.sizeHint ? `（安装包${installer.sizeHint}）` : ''}
+          {platformBlocked ? '你可以先到官网下载安装，装好之后这里会自动更新状态。' : '安装好之后，这里会自动更新状态。'}
         </Banner>
       )}
 
@@ -564,7 +570,9 @@ export function AppDetailPage() {
           desc={
             installed
               ? '已安装在本机，点右上角「打开」即可使用'
-              : '本机还没有检测到这个应用，可在下方「管理」里下载安装'
+              : platformBlocked
+                ? '当前系统没有对应的安装包，暂时不能在这里下载'
+                : '本机还没有检测到这个应用，可在下方「管理」里下载安装'
           }
         />
 
@@ -591,7 +599,9 @@ export function AppDetailPage() {
       <p className="mt-3 max-w-[620px] text-[12px] leading-[1.7] text-muted-2">
         {installed
           ? '需要升级时在下方「管理」里更新，已有配置会保持不变。'
-          : '还没安装。安装包准备好后可直接在这里下载安装。'}
+          : platformBlocked
+            ? '装好之后，这里会自动识别。'
+            : '还没安装。安装包准备好后可直接在这里下载安装。'}
       </p>
 
       <h2 className="mt-8 text-[14px] font-semibold text-ink">管理</h2>
@@ -620,18 +630,22 @@ export function AppDetailPage() {
           desc={
             state?.updateAvailable
               ? '覆盖安装最新版本，完成后自动检测，配置保持不变。'
-              : canDownload
-                ? '下载并启动安装程序，配置保持不变。'
-                : '官方安装包正在准备中，稍后再试。'
+              : platformBlocked
+                ? `${platformHint}，暂不能在这个入口安装。`
+                : canDownload
+                  ? '下载并启动安装程序，配置保持不变。'
+                  : '官方安装包正在准备中，稍后再试。'
           }
           action={
             state?.updateAvailable
               ? '立即更新'
-              : canDownload
-                ? installed
-                  ? '重新安装'
-                  : '下载安装'
-                : '准备中'
+              : platformBlocked
+                ? '不可用'
+                : canDownload
+                  ? installed
+                    ? '重新安装'
+                    : '下载安装'
+                  : '准备中'
           }
           hint={installing ? '进行中' : undefined}
           disabled={installing || !canDownload}

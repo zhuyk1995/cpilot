@@ -43,9 +43,40 @@ const home = homedir()
 const isWin = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 
+const userApplications = join(home, 'Applications')
 const localAppData = process.env['LOCALAPPDATA'] ?? join(home, 'AppData', 'Local')
 const appData = process.env['APPDATA'] ?? join(home, 'AppData', 'Roaming')
 const programFiles = process.env['PROGRAMFILES'] ?? 'C:\\Program Files'
+
+/**
+ * macOS 的安装位置候选：系统级 /Applications + 用户级 ~/Applications。
+ *
+ * 抽成常量有两个原因：
+ *   1. TARGETS 是在模块加载时按当前平台固化的，Windows 上跑测试拿不到 mac 分支；
+ *      单独导出后，单测可以直接断言这份候选，不必真机；
+ *   2. 无管理员权限时安装器会把 app 放进 ~/Applications，只查 /Applications 会漏。
+ */
+export const MAC_EXECUTABLES: Record<string, string[]> = {
+  claude: ['/Applications/Claude.app', join(userApplications, 'Claude.app')],
+  chatgpt: ['/Applications/ChatGPT.app', join(userApplications, 'ChatGPT.app')],
+  deepseek: [
+    '/Applications/DeepSeek Harness.app',
+    '/Applications/DSH Desktop.app',
+    join(userApplications, 'DeepSeek Harness.app'),
+    join(userApplications, 'DSH Desktop.app')
+  ],
+  loop: ['/Applications/Loop.app', join(userApplications, 'Loop.app')],
+  'aigc-studio': [
+    '/Applications/AIGC Studio.app',
+    '/Applications/AIGC-Studio.app',
+    join(userApplications, 'AIGC Studio.app')
+  ]
+}
+
+/** 取某个目标在 mac 上的安装位置候选 */
+export function macExecutables(id: LocalTargetId): string[] {
+  return MAC_EXECUTABLES[id] ?? []
+}
 
 export interface LocalTarget {
   id: LocalTargetId
@@ -84,10 +115,15 @@ export interface LocalTarget {
   /** 终端里用于启动 CLI 的命令名 */
   cliCommand?: string
   /**
-   * 进程名（不含 .exe），用于判断应用是否正在运行。
+   * Windows 进程名（不含 .exe），用于判断应用是否正在运行。
    * CLI 目标不填：claude.exe 与桌面 Claude 同名，按名字分不清，会误判。
    */
   processNames?: string[]
+  /**
+   * macOS 进程名：没有 .exe 后缀，大小写也与 Windows 不同（Claude / ChatGPT）。
+   * 不填时回落 processNames —— 两边同名的目标（Loop、DeepSeek）不用重复写。
+   */
+  macProcessNames?: string[]
 }
 
 /**
@@ -113,7 +149,7 @@ export const TARGETS: LocalTarget[] = [
           join(programFiles, 'Claude', 'Claude.exe')
         ]
       : isMac
-        ? ['/Applications/Claude.app']
+        ? macExecutables('claude')
         : [],
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
@@ -123,6 +159,7 @@ export const TARGETS: LocalTarget[] = [
     appxNames: ['Claude'],
     startAppPattern: /^Claude$/i,
     processNames: ['claude'],
+    macProcessNames: ['Claude'],
     downloadPageUrl: 'https://claude.ai/download'
   },
   {
@@ -138,7 +175,7 @@ export const TARGETS: LocalTarget[] = [
           join(localAppData, 'OpenAI', 'Codex', 'bin', 'ChatGPT.exe')
         ]
       : isMac
-        ? ['/Applications/ChatGPT.app']
+        ? macExecutables('chatgpt')
         : [],
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
@@ -149,6 +186,7 @@ export const TARGETS: LocalTarget[] = [
     appxNames: ['OpenAI.Codex', 'ChatGPT'],
     startAppPattern: /^(ChatGPT|OpenAI)/i,
     processNames: ['ChatGPT', 'Codex'],
+    macProcessNames: ['ChatGPT'],
     downloadPageUrl: 'https://chatgpt.com/download'
   },
   {
@@ -186,7 +224,7 @@ export const TARGETS: LocalTarget[] = [
           join(programFiles, 'DeepSeek', 'DeepSeek.exe')
         ]
       : isMac
-        ? ['/Applications/DeepSeek Harness.app', '/Applications/DSH Desktop.app']
+        ? macExecutables('deepseek')
         : [],
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
@@ -199,6 +237,7 @@ export const TARGETS: LocalTarget[] = [
     executableNames: ['DeepSeek.exe', 'DeepSeek Harness.exe', 'DSH Desktop.exe'],
     startAppPattern: /^(DeepSeek Harness|DSH Desktop|DeepSeek|dsh)/i,
     processNames: ['DSH Desktop', 'DeepSeek Harness', 'DeepSeek'],
+    macProcessNames: ['DeepSeek Harness', 'DSH Desktop', 'DeepSeek'],
     downloadPageUrl: DEEPSEEK_OFFICIAL_URL
   },
   {
@@ -218,7 +257,7 @@ export const TARGETS: LocalTarget[] = [
           join(programFiles, 'Loop', 'Loop.exe')
         ]
       : isMac
-        ? ['/Applications/Loop.app']
+        ? macExecutables('loop')
         : [],
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
@@ -231,6 +270,8 @@ export const TARGETS: LocalTarget[] = [
     startAppPattern: /^Loop$/i,
     // 0.1.22 的界面进程是 echo-hand；老版本叫 Loop。loop-agent 是常驻代理，不代表界面在跑
     processNames: ['echo-hand', 'Loop'],
+    // mac 上 Tauri 二进制同样叫 echo-hand；再兜一个小写的 loop（部分版本的主进程名）
+    macProcessNames: ['echo-hand', 'Loop', 'loop'],
     downloadPageUrl: LOOP_DOWNLOAD_DIR
   },
   {
@@ -248,7 +289,7 @@ export const TARGETS: LocalTarget[] = [
           join(programFiles, 'AIGC Studio', 'AIGC Studio.exe')
         ]
       : isMac
-        ? ['/Applications/AIGC Studio.app']
+        ? macExecutables('aigc-studio')
         : [],
     versionArgs: [],
     versionPattern: /(\d+\.\d+\.\d+)/,
@@ -259,6 +300,8 @@ export const TARGETS: LocalTarget[] = [
     executableNames: ['AIGC Studio.exe', 'AIGC-Studio.exe', 'aigc-studio.exe'],
     // 进程名未知：留空，避免把别的 Electron 应用误判成它
     processNames: [],
+    // mac 上 Electron 应用以产品名作为进程名（带空格）
+    macProcessNames: ['AIGC Studio'],
     downloadPageUrl: 'https://github.com/lei-q/callfans-aigc-studio/releases/latest'
   }
 ]
@@ -268,6 +311,20 @@ export const MANAGED_ENV_KEYS = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN'] a
 
 export function findTarget(id: LocalTargetId): LocalTarget | undefined {
   return TARGETS.find((target) => target.id === id)
+}
+
+/**
+ * 按平台取进程名。
+ *
+ * Windows 的进程名带 .exe、mac 不带，大小写也不同（Claude / ChatGPT）；
+ * 目标没写 macProcessNames 时回落 Windows 那组，因为多数小写名字两边通用。
+ */
+export function processNamesFor(
+  target: LocalTarget,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  if (platform === 'darwin') return target.macProcessNames ?? target.processNames ?? []
+  return target.processNames ?? []
 }
 
 /** Claude 桌面端的数据目录（第三方部署模式落在 Claude-3p，标准安装落在 Claude） */

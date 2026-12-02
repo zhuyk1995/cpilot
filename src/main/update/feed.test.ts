@@ -70,7 +70,8 @@ test('按平台+架构挑安装包', () => {
   const release = normalizeGiteeRelease(giteeBody)!
   assert.equal(pickAsset(release.assets, 'win32', 'x64')?.name, 'CPilot-Setup-0.1.5-x64.exe')
   assert.equal(pickAsset(release.assets, 'darwin', 'arm64')?.name, 'CPilot-0.1.5-arm64.dmg')
-  assert.equal(pickAsset(release.assets, 'darwin', 'x64')?.name, 'CPilot-0.1.5-arm64.dmg')
+  // 只有 arm64 产物时，Intel Mac 不能拿它——装上打不开，宁可报「暂无可用更新」
+  assert.equal(pickAsset(release.assets, 'darwin', 'x64'), undefined)
   assert.equal(pickAsset(release.assets, 'linux', 'x64'), undefined)
 })
 
@@ -244,4 +245,29 @@ test('服务端清单换成新地址后不再改写，校验值完整保留', as
   assert.equal(result.release?.assets[0].url, goodUrl)
   assert.equal(result.release?.assets[0].size, 124448207)
   assert.equal(result.release?.assets[0].sha256, 'abc123')
+})
+
+test('Apple Silicon 可降级到 Intel 包，反向不行', () => {
+  const both = normalizeManifest({
+    version: '0.2.0',
+    assets: [
+      { name: 'CPilot-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' },
+      { name: 'CPilot-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }
+    ]
+  })!
+  assert.equal(pickAsset(both.assets, 'darwin', 'arm64')?.name, 'CPilot-0.2.0-arm64.dmg')
+  assert.equal(pickAsset(both.assets, 'darwin', 'x64')?.name, 'CPilot-0.2.0-x64.dmg')
+
+  const intelOnly = normalizeManifest({
+    version: '0.2.0',
+    assets: [{ name: 'CPilot-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }]
+  })!
+  assert.equal(pickAsset(intelOnly.assets, 'darwin', 'arm64')?.name, 'CPilot-0.2.0-x64.dmg')
+
+  const armOnly = normalizeManifest({
+    version: '0.2.0',
+    assets: [{ name: 'CPilot-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' }]
+  })!
+  assert.equal(pickAsset(armOnly.assets, 'darwin', 'x64'), undefined)
+  assert.equal(pickAsset(armOnly.assets, 'win32', 'x64'), undefined)
 })

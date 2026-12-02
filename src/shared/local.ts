@@ -196,6 +196,13 @@ export interface ProbeResult {
 export interface InstallerInfo {
   targetId: LocalTargetId
   hasDirectDownload: boolean
+  /**
+   * 清单里明确没有当前系统的安装包（例如 Loop 目前只有 Windows 包）。
+   * 与「没有直链」是两件事：前者不该让用户反复点重试，后者才是「安装包准备中」。
+   */
+  unsupportedPlatform?: boolean
+  /** 平台不支持时给用户看的说明，含已有的平台列表 */
+  platformNote?: string
   pageUrl: string
   downloadUrl?: string
   sizeHint?: string

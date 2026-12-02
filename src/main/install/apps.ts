@@ -14,6 +14,7 @@ import type {
 } from '../../shared/local'
 import { findTarget, isOfficialDownloadUrl } from '../local/targets'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
+import { currentEnv, installerKind } from './platform.ts'
 import { reuseDownloadedFile, sha256Of } from './reuse.ts'
 
 /**
@@ -160,8 +161,44 @@ async function downloadFile(
 
 async function runInstaller(path: string, args: string[]): Promise<InstallOutcome> {
   const name = basename(path).toLowerCase()
+  const kind = installerKind(name)
 
-  if (/\.(msix|appx|msixbundle|appxbundle)$/.test(name)) {
+  // macOS 的 dmg：挂载镜像并打开窗口，由用户拖到「应用程序」。
+  // 不做自动拷贝——同名覆盖、应用正在运行、权限不足这几种情况在真机上
+  // 很难给出可靠提示，交给 Finder 处理更稳。与 Windows 上「安装程序已启动，
+  // 请按提示完成安装」是同一套语义。
+  if (kind === 'dmg') {
+    const opened = await new Promise<string | null>((resolve) => {
+      const child = spawn('open', [path], { stdio: 'ignore' })
+      child.on('error', (error) => resolve(error.message))
+      child.on('exit', (code) => resolve(code === 0 ? null : '安装镜像没有打开'))
+    })
+    return opened
+      ? { ok: false, message: opened, path, launched: false }
+      : {
+          ok: true,
+          message: '已打开安装镜像，请把应用拖到「应用程序」文件夹',
+          path,
+          launched: true
+        }
+  }
+
+  // pkg：标准安装器，需要管理员授权。osascript 弹系统授权框，
+  // 用户取消时退出码非 0，按失败处理而不是假装装好了。
+  if (kind === 'pkg') {
+    const quoted = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const script = `do shell script "installer -pkg " & quoted form of "${quoted}" & " -target /" with administrator privileges`
+    const failure = await new Promise<string | null>((resolve) => {
+      const child = spawn('osascript', ['-e', script], { stdio: 'ignore' })
+      child.on('error', (error) => resolve(error.message))
+      child.on('exit', (code) => resolve(code === 0 ? null : '安装没有完成（可能取消了授权）'))
+    })
+    return failure
+      ? { ok: false, message: failure, path, launched: false }
+      : { ok: true, message: '安装完成', path, launched: false }
+  }
+
+  if (kind === 'msix') {
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
         'powershell.exe',
@@ -181,7 +218,7 @@ async function runInstaller(path: string, args: string[]): Promise<InstallOutcom
     return { ok: true, message: '安装包已安装完成', path, launched: false }
   }
 
-  if (/\.exe$/.test(name)) {
+  if (kind === 'exe') {
     spawn(path, args, { detached: true, stdio: 'ignore' }).unref()
     return { ok: true, message: '安装程序已启动，请按提示完成安装', path, launched: true }
   }
@@ -239,7 +276,10 @@ export async function installApp(
       return { ok: false, message: '安装包正在准备中，请稍后再试' }
     }
 
-    const fileName = basename(new URL(entry.downloadUrl).pathname) || `${targetId}-setup.exe`
+    // 兜底名只在 URL 没有文件名时用（正常不会走到），后缀仍要跟随平台，
+    // 否则 mac 上会存出一个 .exe 让 runInstaller 走错分支
+    const fallbackExt = currentEnv().platform === 'darwin' ? 'dmg' : 'exe'
+    const fileName = basename(new URL(entry.downloadUrl).pathname) || `${targetId}-setup.${fallbackExt}`
     const targetPath = join(options.downloadDir, fileName)
 
     try {
@@ -315,16 +355,44 @@ export async function installApp(
 }
 
 /**
- * 卸载：商店包用 Remove-AppxPackage（按包名，不按全名，避免版本变化后匹配不到）；
- * 独立安装的 exe 不做静默卸载（各安装器参数不统一，容易误删数据），打开系统「应用和功能」。
+ * 卸载：
+ * - Windows：商店包用 Remove-AppxPackage（按包名，不按全名，避免版本变化后匹配不到）；
+ *   独立安装的 exe 不做静默卸载（各安装器参数不统一，容易误删数据），打开系统「应用和功能」；
+ * - macOS：把 .app 移到废纸篓（可恢复），而不是直接 rm —— 删错了用户还能捞回来。
  */
 export async function uninstallApp(state: {
   id: LocalTargetId
   label: string
   installSource?: string
+  /** 安装位置：mac 上用来定位要移走的 .app */
+  binaryPath?: string
 }): Promise<UninstallOutcome> {
   const target = findTarget(state.id)
   if (!target) return { ok: false, message: `未知目标 ${state.id}` }
+
+  if (process.platform === 'darwin') {
+    const appPath = state.binaryPath
+    if (appPath && appPath.endsWith('.app') && existsSync(appPath)) {
+      const escaped = appPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+      const failure = await new Promise<string | null>((resolve) => {
+        const child = spawn(
+          'osascript',
+          ['-e', `tell application "Finder" to delete POSIX file "${escaped}"`],
+          { stdio: 'ignore' }
+        )
+        child.on('error', (error) => resolve(error.message))
+        child.on('exit', (code) =>
+          resolve(code === 0 ? null : '没有删除成功（应用可能正在运行，先从菜单栏退出再试）')
+        )
+      })
+      return failure
+        ? { ok: false, message: failure }
+        : { ok: true, message: `已把 ${state.label} 移到废纸篓（可恢复）` }
+    }
+
+    await shell.openPath('/Applications')
+    return { ok: true, message: '已打开「应用程序」文件夹，可在其中手动卸载' }
+  }
 
   if (state.installSource === 'appx' && target.appxNames?.length) {
     const names = target.appxNames.map((name) => `'${name.replace(/'/g, "''")}'`).join(',')

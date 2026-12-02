@@ -771,7 +771,9 @@ async function registerIpc(): Promise<void> {
     const result = await uninstallApp({
       id,
       label: state.label,
-      installSource: state.installSource
+      installSource: state.installSource,
+      // mac 上靠它定位要移进废纸篓的 .app
+      binaryPath: state.binaryPath ?? state.launchId
     })
     log('ipc', 'local:uninstall', id, result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
