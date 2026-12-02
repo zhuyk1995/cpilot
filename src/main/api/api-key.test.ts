@@ -45,14 +45,27 @@ test('reveal 走 POST，并从常见字段名取明文', async () => {
     }) as unknown as typeof fetch
   }
 
-  const key = await revealApiKey(client, 'tok-1')
-  assert.equal(key, 'sk-real-key')
+  const result = await revealApiKey(client, 'tok-1')
+  assert.equal(result.key, 'sk-real-key')
+  assert.equal(result.field, 'key')
   assert.equal(method, 'POST')
   assert.equal(token, 'Bearer tok-1')
   assert.equal(requestBody, '{}')
 })
 
-test('reveal 兼容 api_key / secret 字段', async () => {
-  assert.equal(await revealApiKey(options({ api_key: 'sk-a' }), 't'), 'sk-a')
-  assert.equal(await revealApiKey(options({ secret: 'sk-b' }), 't'), 'sk-b')
+test('reveal 兼容 api_key / secret 字段，并回报命中的字段名', async () => {
+  const a = await revealApiKey(options({ api_key: 'sk-a' }), 't')
+  assert.equal(a.key, 'sk-a')
+  assert.equal(a.field, 'api_key')
+
+  const b = await revealApiKey(options({ secret: 'sk-b' }), 't')
+  assert.equal(b.key, 'sk-b')
+  assert.equal(b.field, 'secret')
+})
+
+test('reveal 取不到时返回空并列出响应键名，便于定位真实字段', async () => {
+  const result = await revealApiKey(options({ data: { plaintext: 'sk-x', hint: 'abcd' } }), 't')
+  assert.equal(result.key, undefined)
+  assert.equal(result.field, undefined)
+  assert.deepEqual(result.seen, ['plaintext', 'hint'])
 })

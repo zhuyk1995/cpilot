@@ -124,9 +124,12 @@ const api = {
       ipcRenderer.invoke('auth:status'),
     /** 用户资料：平台 /me 优先，失败回退 idToken */
     profile: (): Promise<ProfileResult> => ipcRenderer.invoke('auth:profile'),
-    /** 登录后自动签发主 Key；老用户 vault 为空时也可手动触发补签 */
-    provisionKey: (): Promise<{ ok: boolean; message?: string }> =>
-      ipcRenderer.invoke('auth:provision-key'),
+    /**
+     * 从平台取主 Key 并写入 vault。
+     * 不传参：本地已有密钥就跳过；传 { force: true }：忽略本地重新取一次（排查用）。
+     */
+    provisionKey: (options?: { force?: boolean }): Promise<{ ok: boolean; hint?: string; message?: string }> =>
+      ipcRenderer.invoke('auth:provision-key', options),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
     cancel: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:cancel'),

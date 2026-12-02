@@ -105,6 +105,7 @@ export function SettingsPage() {
   const [applying, setApplying] = useState(false)
   const [applyMessage, setApplyMessage] = useState('')
   const [probing, setProbing] = useState(false)
+  const [refetching, setRefetching] = useState(false)
   const [probe, setProbe] = useState<ProbeResult | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
   const [uninstallMessage, setUninstallMessage] = useState('')
@@ -408,6 +409,36 @@ export function SettingsPage() {
     }
   }
 
+  /**
+   * 从平台重新取一次主 Key（忽略本地已保存的那把）。
+   * 场景：本地密钥被清掉、或怀疑本地密钥与账户不一致时，不必退出登录。
+   */
+  const handleRefetchKey = async (): Promise<void> => {
+    const api = window.cpilot?.auth
+    if (!api) {
+      setGatewaySaved('浏览器预览环境不支持')
+      return
+    }
+    setRefetching(true)
+    try {
+      const result = await api.provisionKey({ force: true })
+      if (!result.ok) {
+        setGatewaySaved(result.message ?? '平台没有返回密钥')
+        return
+      }
+      setGatewaySaved(result.hint ? `已取回 · 尾号 ${result.hint}` : '已取回')
+      const next = await window.cpilot?.gateway?.get()
+      if (next) {
+        setGateway(next)
+        setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
+      }
+    } catch (error) {
+      setGatewaySaved(error instanceof Error ? error.message : '取回失败')
+    } finally {
+      setRefetching(false)
+    }
+  }
+
   return (
     <PageShell>
       <PageBody>
@@ -591,6 +622,14 @@ export function SettingsPage() {
                 disabled={applying}
               >
                 {applying ? '正在应用…' : '应用生效'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleRefetchKey()}
+                disabled={refetching}
+              >
+                {refetching ? '取回中…' : '从平台重新获取密钥'}
               </Button>
               {gatewaySaved && <span className="text-[12px] text-muted">{gatewaySaved}</span>}
             </div>

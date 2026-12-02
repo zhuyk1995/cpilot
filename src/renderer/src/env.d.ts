@@ -155,8 +155,12 @@ export interface CpilotApiGroup {
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
   profile: () => Promise<ProfileResult>
-  /** 登录后自动签发主 Key；老用户 vault 为空时补签 */
-  provisionKey: () => Promise<{ ok: boolean; message?: string }>
+  /** 从平台取主 Key；{ force: true } 时忽略本地已有密钥重新取 */
+  provisionKey: (options?: { force?: boolean }) => Promise<{
+    ok: boolean
+    hint?: string
+    message?: string
+  }>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (

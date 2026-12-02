@@ -48,13 +48,38 @@ export async function fetchApiKeyMeta(
   )
 }
 
-/** 取明文 key；响应里 key / apiKey / secret 任一命中即可 */
-export async function revealApiKey(options: ApiClientOptions, token: string): Promise<string | undefined> {
+/** 取明文 key 时命中的字段名，用于确认服务端真实字段（只记名字，不记值） */
+export type ApiKeyField = 'key' | 'apiKey' | 'api_key' | 'secret'
+
+export interface RevealResult {
+  key?: string
+  /** 命中的字段名；没取到时为空 */
+  field?: ApiKeyField
+  /** 响应里出现过的顶层键名：取不到密钥时靠它定位真实字段，绝不打印值 */
+  seen: string[]
+}
+
+const FIELDS: ApiKeyField[] = ['key', 'apiKey', 'api_key', 'secret']
+
+/**
+ * 取明文 key；同时回报「是哪个字段给的」。
+ * 兼容 key / apiKey / api_key / secret 与 data 包裹；都没命中就返回空，绝不编造。
+ */
+export async function revealApiKey(
+  options: ApiClientOptions,
+  token: string
+): Promise<RevealResult> {
   const raw = await apiRequest<unknown>(options, '/api/v1/consumer/api-key/reveal', {
     token,
     method: 'POST',
     body: {}
   })
   const body = unwrap(raw)
-  return str(body.key) ?? str(body.apiKey) ?? str(body.api_key) ?? str(body.secret)
+  const seen = Object.keys(body)
+
+  for (const field of FIELDS) {
+    const value = str(body[field])
+    if (value) return { key: value, field, seen }
+  }
+  return { seen }
 }

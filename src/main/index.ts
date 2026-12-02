@@ -924,22 +924,29 @@ async function registerIpc(): Promise<void> {
   /**
    * 登录后自动签发并保存主 Key（首次 reveal 会由平台生成）。
    * 失败不影响登录本身：只记日志，用户仍可手动填密钥。
+   *
+   * 日志只记「命中了哪个字段」与「响应里有哪些键名」，从不写密钥本身：
+   * docs/08 把 reveal 的返回字段记成 `key`，但从未用真实账号核对过，
+   * 这里记下 field/keys 就是为了把这件事收口。
    */
-  const provisionApiKey = async (token: string): Promise<boolean> => {
+  const provisionApiKey = async (
+    token: string,
+    force = false
+  ): Promise<{ ok: boolean; hint?: string }> => {
     try {
       const status = await vaultStatus(userDataDir, secretCipher)
-      if (status.configured) return true
-      const key = await revealApiKey({ baseUrl: API_BASE, logger: httpLog }, token)
-      if (!key) {
-        log('ipc', 'auth:provision-key', 'empty')
-        return false
+      if (status.configured && !force) return { ok: true, hint: status.hint }
+      const result = await revealApiKey({ baseUrl: API_BASE, logger: httpLog }, token)
+      if (!result.key || !result.field) {
+        log('ipc', 'auth:provision-key', 'empty', `keys=${result.seen.join(',') || '-'}`)
+        return { ok: false }
       }
-      await writeApiKey(userDataDir, secretCipher, key)
-      log('ipc', 'auth:provision-key', 'ok')
-      return true
+      const written = await writeApiKey(userDataDir, secretCipher, result.key)
+      log('ipc', 'auth:provision-key', 'ok', `field=${result.field}`)
+      return { ok: true, hint: written.hint }
     } catch (error) {
       log('ipc', 'auth:provision-key', 'failed', error instanceof Error ? error.message : String(error))
-      return false
+      return { ok: false }
     }
   }
 
@@ -1047,7 +1054,7 @@ async function registerIpc(): Promise<void> {
             clientId: SSO_CLIENT_ID
           })
           // 登录即签发主 Key：拿不到不阻断登录，后续仍可在设置里手动配置
-          const provisioned = await provisionApiKey(tokens.accessToken)
+          const provisioned = (await provisionApiKey(tokens.accessToken)).ok
           response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
           finish({ ok: true })
           // 拿到密钥就把已安装的应用一次配好，用户回到界面即可直接用
@@ -1096,13 +1103,24 @@ async function registerIpc(): Promise<void> {
     vaultStatus(userDataDir, secretCipher)
   )
 
-  /** 老版本登录用户补签：vault 为空时从平台 reveal 主 Key */
-  ipcMain.handle('auth:provision-key', async (): Promise<{ ok: boolean; message?: string }> => {
-    const access = await currentAccessToken()
-    if (!access.ok) return { ok: false, message: '请先登录' }
-    const ok = await provisionApiKey(access.token)
-    return { ok, message: ok ? undefined : '平台暂时没有返回密钥，请稍后重试' }
-  })
+  /**
+   * 从平台取主 Key 写入 vault。
+   * - 默认：vault 已有密钥就跳过（老用户补签、首次登录后自动调用）
+   * - force：忽略本地已有密钥重新取一次，用于「明明有登录态但密钥不对」的排查
+   */
+  ipcMain.handle(
+    'auth:provision-key',
+    async (_event, options?: { force?: boolean }): Promise<{ ok: boolean; hint?: string; message?: string }> => {
+      const access = await currentAccessToken()
+      if (!access.ok) return { ok: false, message: '请先登录' }
+      const result = await provisionApiKey(access.token, options?.force === true)
+      return {
+        ok: result.ok,
+        hint: result.hint,
+        message: result.ok ? undefined : '平台暂时没有返回密钥，请稍后重试'
+      }
+    }
+  )
 
   ipcMain.handle('vault:set', async (_event, key: string) => {
     try {

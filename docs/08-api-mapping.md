@@ -76,7 +76,7 @@ const creditToYuan = (credit: number) => credit              // 1 积分 = ¥1
 | 应用是否安装 / 版本 | 本地探测（已有） | — | 不依赖 API |
 | 「已接入」状态 | 本地读配置（已有） | — | 键名是否存在 |
 | **密钥尾号** | `GET /api/v1/consumer/api-key` | `hint`（后 4 位） | 与本地读到的末 4 位应一致，可互相校验 |
-| **密钥明文**（写入配置用） | `POST /api/v1/consumer/api-key/reveal` | `key` | 首次调用自动生成；写到 `ANTHROPIC_AUTH_TOKEN` |
+| **密钥明文**（写入配置用） | `POST /api/v1/consumer/api-key/reveal` | `key`（**待核实**） | 首次调用自动生成；写到 `ANTHROPIC_AUTH_TOKEN` |
 | 密钥是否已存在 | 同上 | `exists`、`keyId` | — |
 | **分组（倍率 1）** | **无对应** | — | ⚠️ C3：只能改用 `discount_ratio` 或干脆去掉 |
 | **密钥名称** | **无对应** | — | ⚠️ C4 相关：主 Key 没有 name 字段，成员 Key 才有 |
@@ -84,6 +84,22 @@ const creditToYuan = (credit: number) => credit              // 1 积分 = ¥1
 | 接入探活（F-11） | `GET /api/v1/consumer/me` 或 `/app/me` | 401 / 403 `account_disabled` / 409 `billing_account_provisioning` | 见 §5 错误码 |
 | 重新安装 / 卸载应用 | **无对应** | — | 需平台包分发（D8），接口文档未覆盖 |
 | 安装进度 / Cowork | **无对应** | — | 同上 |
+
+### reveal 的返回字段：仍未核实（2026-12-02）
+
+接口文档写的是 `key`，但**没有用真实账号核对过**。代码按 `key` → `apiKey` → `api_key` → `secret`
+的顺序取第一个非空值，同时兼容 `data` 包裹；都取不到就返回空，绝不编造密钥。
+
+为了让这件事可收敛，客户端做了两件事（`src/main/api/api-key.ts`、`src/main/index.ts`）：
+
+- 取到密钥时，日志记为 `auth:provision-key ok field=<命中的字段名>`，只记字段名，不记密钥；
+- 取不到时，日志记为 `auth:provision-key empty keys=<响应里的顶层键名>`，据此能直接看出真实字段。
+
+触发方式：设置 → 模型与密钥 → **从平台重新获取密钥**（等价于 `auth:provision-key { force: true }`），
+然后看 `%APPDATA%\CPilot\logs\app-<日期>.log`。
+
+核实后请把上表「`key`」改成实际字段名，并把 `api-key.ts` 里的兼容顺序收敛成单一字段；
+在此之前保留兼容，避免服务端字段与文档不一致时整条接入链路断掉。
 
 ### 可选的接入方式（关键）
 
