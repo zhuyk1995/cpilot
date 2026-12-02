@@ -27,8 +27,11 @@
  * 发布说明（notes）的来源，按优先级：
  *   1. --notes <文本>          直接给多行文本（命令行里可用 \n 换行，或用 @文件 读文件）
  *   2. --notes-file <路径>     读文件（旧参数，继续支持）
- *   3. CHANGELOG.md            默认：取第一条（最新一次发布）的正文，多行原样进 latest.json
+ *   3. CHANGELOG.md            默认：取第一条（最新一次发布）的正文
  * 三者都没有时退回「CPilot <版本>」，并打印警告——更新弹窗里就没内容可看了。
+ *
+ * 不管来源如何，进 latest.json 之前都会过一遍 condense()：最多 3 条、单行超长自动截断。
+ * 更新弹窗只有那么点高度，把整段 CHANGELOG 原样塞进去，用户看到的就是一坨文字。
  */
 
 import { createHash } from 'node:crypto'
@@ -131,6 +134,28 @@ function scanInstaller(dir) {
  * 从 CHANGELOG.md 取本次版本的说明。
  * 直接复用 App 里的解析器（src/shared/changelog.ts），保证「弹窗里看到的」和「应用内更新日志」永远一致。
  */
+/**
+ * 更新弹窗里的说明只留要点：最多 3 条，单条超过 90 字截断。
+ * 完整内容仍在应用内「设置 → 版本 → 更新日志」里，弹窗不必重复。
+ */
+const NOTES_MAX_LINES = 3
+const NOTES_MAX_CHARS = 90
+
+function condense(raw) {
+  const text = String(raw ?? '').trim()
+  if (!text) return ''
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const kept = lines.slice(0, NOTES_MAX_LINES).map((line) =>
+    line.length > NOTES_MAX_CHARS ? `${line.slice(0, NOTES_MAX_CHARS).trimEnd()}…` : line
+  )
+  const rest = lines.length - kept.length
+  if (rest > 0) kept.push(`…等 ${rest} 项，详见应用内「更新日志」`)
+  return kept.join('\n')
+}
+
 async function notesFromChangelog(version) {
   const path = resolve(CHANGELOG_FILE)
   if (!existsSync(path)) {
@@ -173,6 +198,11 @@ function readNotesFile(path) {
 
 /** --notes 文本 / @文件 / --notes-file 文件 / CHANGELOG.md，按优先级取 */
 async function resolveNotes(options, version) {
+  const notes = await pickNotes(options, version)
+  return notes ? condense(notes) : notes
+}
+
+async function pickNotes(options, version) {
   if (options.notesFile) return readNotesFile(options.notesFile)
   if (options.notes) {
     if (options.notes.startsWith('@')) return readNotesFile(options.notes.slice(1))
