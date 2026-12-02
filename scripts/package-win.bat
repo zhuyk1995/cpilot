@@ -6,6 +6,10 @@ echo ==========================================
 echo   CPilot - build Windows installer
 echo ==========================================
 echo.
+REM usage: package-win.bat [release]
+REM   (no arg)  snapshot build, version = <base>-dev.<time>.<sha>
+REM   release   use the version written in package.json as-is (0.1.0 ...)
+echo.
 
 REM mirrors: set as env so electron + electron-builder pick them up
 REM without relying on custom .npmrc keys (npm 12 will drop those)
@@ -44,8 +48,14 @@ echo [1/6] npm ci
 call npm ci --no-audit --no-fund
 if errorlevel 1 goto fail
 
-echo [2/6] stamp snapshot version
-call npm run ci:version
+echo [2/6] version
+if /i "%~1"=="release" (
+  echo   mode: release - keep package.json version, no -dev suffix
+  call npm run ci:version -- --release
+) else (
+  echo   mode: snapshot - append -dev.^<time^>.^<sha^>
+  call npm run ci:version
+)
 if errorlevel 1 goto fail
 
 echo [3/6] build renderer / main
@@ -87,7 +97,8 @@ copy /y "%OUTDIR%\latest.json" "release" >nul
 if errorlevel 1 goto nomanifest
 
 echo.
-echo DONE. Artifacts:
+echo DONE. Version %VERSION%
+echo Artifacts:
 dir /b "release\*.exe" "release\latest.json"
 echo.
 echo   Upload the exe AND latest.json into the same directory.

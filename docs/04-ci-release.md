@@ -118,17 +118,28 @@ Artifact cpilot-out uploaded successfully!
 ```
 [0/6] 预检            # 清 release\win-unpacked* 残留，删不掉也不阻塞
 [1/6] npm ci
-[2/6] npm run ci:version     # 0.1.0-dev.<提交时间>.<短哈希>
+[2/6] version         # 快照：0.1.0-dev.<提交时间>.<短哈希>；release：沿用 package.json
 [3/6] npm run build
 [4/6] electron-builder -> build-out\<版本>\   # 每次独立目录，避免旧句柄卡住
 [5/6] 复制 exe / blockmap 到 release\
 [6/6] 生成 latest.json      # notes 取自 CHANGELOG.md 第一条，再复制到 release\
 ```
 
+两种出包方式：
+
+| 用法 | 版本号 | 产物 | 用途 |
+| --- | --- | --- | --- |
+| 双击 `package-win.bat` | `0.1.0-dev.<提交时间>.<短哈希>` | `CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe` | 内部验证，看得出对应哪个提交 |
+| `package-win.bat release` | `package.json` 里写的 `0.1.0` | `CPilot-Setup-0.1.0-x64.exe` | **对外发布**，不带时间戳与哈希 |
+
+发布正式版：先把 `package.json` 的 `version` 改成正式号（如 `0.1.1`），
+在 `CHANGELOG.md` 顶部加一条同版本号的说明，然后跑 `package-win.bat release`。
+也可以 `npm run ci:version -- --set 0.1.1` 指定版本（会直接改写 package.json）。
+
 完成后自动打开 `release\`，一次产出**可直接上传的两个文件**：
 
 ```
-CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe
+CPilot-Setup-0.1.0-x64.exe
 latest.json
 ```
 
