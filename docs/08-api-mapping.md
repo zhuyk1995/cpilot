@@ -85,6 +85,41 @@ const creditToYuan = (credit: number) => credit              // 1 积分 = ¥1
 | 重新安装 / 卸载应用 | **无对应** | — | 需平台包分发（D8），接口文档未覆盖 |
 | 安装进度 / Cowork | **无对应** | — | 同上 |
 
+### 累计口径：平台缺接口（2026-12-02）
+
+概览要显示「累计消耗 / 累计 Token / 累计请求数」，三者来源不同：
+
+| 指标 | 现状 | 来源 |
+| --- | --- | --- |
+| 累计消耗 | ✅ 可用 | `GET /consumer/entitlements/balance` 的 `consumedMicro` |
+| 累计 Token | ❌ 无接口 | — |
+| 累计请求数 | ❌ 无接口 | — |
+
+`GET /consumer/usage` **查询窗口最长 400 天**，没有累计口径；按窗口逐段拉取既不准确
+（窗口边界、时区、去重都要自己扛）也太重（多次请求 + 限流 10 次/分钟），因此不做拼接。
+
+**建议后端补一个累计接口**（命名可调整，字段含义不变）：
+
+```
+GET /api/v1/consumer/usage/total
+200 {
+  "requests": 128493,          // 账户全生命周期请求数
+  "promptTokens": 412000000,   // 输入（含缓存命中部分）
+  "completionTokens": 86000000,
+  "cachedTokens": 31000000,    // 可选，已含在 promptTokens 内
+  "costMicro": 1293800000,     // 可选，与 balance.consumedMicro 应一致，便于对账
+  "timezone": "Asia/Shanghai", // 可选
+  "asOf": "2026-12-02T07:00:00Z"
+}
+```
+
+- 语义：账户从开户到现在的累计，不做自然日切分；一次查询返回，不接收 from/to。
+- 客户端已就位：`DashboardData.totalTokens` / `totalRequests` 是可选字段，
+  `dashboard.ts` 拿到接口后填两个字段即可，概览会自动从「—」变成真实数字，不需要改 UI。
+- 若产品决定不做这两个指标：请明确回复，客户端会**直接移除这两格**，而不是长期挂「—」。
+
+在接口就绪前，界面保持占位「—」并在提示里写明「平台暂无累计口径接口」，**不得用 30 天或 400 天窗口的数据冒充累计值**。
+
 ### reveal 的返回字段：仍未核实（2026-12-02）
 
 接口文档写的是 `key`，但**没有用真实账号核对过**。代码按 `key` → `apiKey` → `api_key` → `secret`
