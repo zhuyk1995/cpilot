@@ -62,6 +62,31 @@ export function TitleBar() {
     return api.onAvailable((result) => setUpdate(result))
   }, [])
 
+  // 托盘菜单里的「更新至 x.y.z」：数据可能还没到，先取一次再打开弹窗
+  useEffect(() => {
+    const api = window.cpilot?.update
+    if (!api?.onOpen) return
+    return api.onOpen(() => {
+      void (async () => {
+        try {
+          const known = await api.last()
+          if (known?.hasUpdate) {
+            setUpdate(known)
+            setDialogOpen(true)
+            return
+          }
+          const checked = await api.check(false)
+          if (checked.hasUpdate) {
+            setUpdate(checked)
+            setDialogOpen(true)
+          }
+        } catch {
+          // 托盘点击不弹错误：拿不到就什么都不做
+        }
+      })()
+    })
+  }, [])
+
   const win = window.cpilot?.win
 
   return (

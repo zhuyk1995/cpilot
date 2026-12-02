@@ -19,12 +19,19 @@ import type {
   ApplyOutcome,
   AppSettings,
   BackupSummary,
+  LocalAppState,
   LocalTargetId,
   PrefsSnapshot,
   RevertOutcome,
   VaultStatus
 } from '../shared/local'
 import { runAlertCheck, type Alert, type AlertSnapshot } from '../shared/alerts.ts'
+import {
+  buildTrayMenu,
+  tooltipFor,
+  type TrayMenuState,
+  type TrayStats
+} from '../shared/tray.ts'
 import { shouldAnnounceWhatsNew } from '../shared/changelog.ts'
 import {
   isThemePreference,
@@ -197,7 +204,11 @@ function runAutoProvision(
       })
     )
     log('ipc', 'local:auto-provision', `${result.okCount}/${result.total}`, result.skipped ?? '')
-    if (result.okCount > 0) mainWindow?.webContents.send('local:provisioned', result)
+    if (result.okCount > 0) {
+      mainWindow?.webContents.send('local:provisioned', result)
+      // 接入状态变了，托盘里的应用列表与用量都要跟着变
+      void refreshTray()
+    }
     return result
   })
   provisionQueue = task.catch(() => undefined)
@@ -315,33 +326,203 @@ function showAlertNotification(alert: Alert): boolean {
   }
 }
 
+/** 所有 HTTP 请求统一经此落日志；只含方法/路径/状态/耗时/错误码 */
+const httpLog = (line: string): void => log('http', line)
+
+/** 取可用令牌：过期则先刷新并落盘；失败视为未登录 */
+const currentAccessToken = async (): Promise<
+  { ok: true; token: string } | { ok: false; code: string }
+> => {
+  const auth = await readAuth(userDataDir, secretCipher)
+  if (!auth) return { ok: false, code: 'unauthenticated' }
+  if (!isExpiringSoon(auth)) return { ok: true, token: auth.accessToken }
+
+  try {
+    const refreshed = await refreshTokenSet({
+      issuer: auth.issuer || SSO_ISSUER,
+      clientId: auth.clientId || SSO_CLIENT_ID,
+      refreshToken: auth.refreshToken,
+      logger: httpLog
+    })
+    await writeAuth(userDataDir, secretCipher, { ...auth, ...refreshed })
+    log('ipc', 'auth:refresh', 'ok')
+    return { ok: true, token: refreshed.accessToken }
+  } catch (error) {
+    log('ipc', 'auth:refresh', 'failed', String(error))
+    await clearAuth(userDataDir)
+    return { ok: false, code: 'session_expired' }
+  }
+}
+
+/**
+ * 概览数据：登录态、接口错误都收敛成 DashboardResult。
+ * 界面（api:dashboard）、余额提醒、托盘菜单共用这一份实现，避免多套取数口径。
+ */
+const loadDashboard = async (
+  payload: { sourceApp?: string } = {}
+): Promise<DashboardResult> => {
+  const access = await currentAccessToken()
+  if (!access.ok) {
+    return {
+      ok: false,
+      code: access.code,
+      message: access.code === 'unauthenticated' ? '需要登录后查看余额与用量' : '登录已过期，请重新登录'
+    }
+  }
+
+  const client = { baseUrl: API_BASE, logger: httpLog }
+  try {
+    const data = await buildDashboard(
+      {
+        entitlements: () => fetchEntitlements(client, access.token),
+        balance: () => fetchBalance(client, access.token),
+        usage: (query) => fetchUsage(client, access.token, query),
+        logs: (query) => fetchUsageLogs(client, access.token, query),
+        now: () => new Date()
+      },
+      payload
+    )
+    log('ipc', 'api:dashboard', 'ok', `${data.requests.length} logs`)
+    return { ok: true, data }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await clearAuth(userDataDir)
+      return { ok: false, code: 'unauthenticated', message: '登录已失效，请重新登录' }
+    }
+    const apiError = error instanceof ApiError ? error : undefined
+    log('ipc', 'api:dashboard', 'failed', apiError?.code ?? String(error))
+    return {
+      ok: false,
+      code: apiError?.code ?? 'unknown',
+      message: apiError?.message ?? String(error)
+    }
+  }
+}
+
+interface TrayAppEntry {
+  label: string
+  state: LocalAppState
+}
+
+/**
+ * 托盘菜单的当前内容。
+ * 取数失败时**保留上一次的值**：托盘里永远不出现错误文案，也没必要打扰用户。
+ */
+let trayStats: TrayStats | null = null
+let trayApps: TrayAppEntry[] = []
+let trayUpdateVersion = ''
+
+/** 托盘里的今日用量：启动后先取一次，之后每小时一次 */
+const TRAY_REFRESH_INTERVAL = 60 * 60_000
+
+function currentTrayState(): TrayMenuState {
+  return {
+    stats: trayStats,
+    apps: trayApps.map((item) => ({ id: item.state.id, label: item.label })),
+    updateVersion: trayUpdateVersion
+  }
+}
+
+function rebuildTrayMenu(): void {
+  if (!tray) return
+  const state = currentTrayState()
+  const template = buildTrayMenu(state).map(
+    (entry): Electron.MenuItemConstructorOptions => {
+      switch (entry.kind) {
+        case 'separator':
+          return { type: 'separator' }
+        case 'stats':
+        case 'header':
+          // 只读信息：禁用态，点不动
+          return { label: entry.label, enabled: false }
+        case 'app': {
+          const target = trayApps.find((item) => item.state.id === entry.appId)
+          return {
+            label: entry.label,
+            click: () => {
+              if (target) void launchFromTray(target.state)
+            }
+          }
+        }
+        case 'update':
+          return { label: entry.label, click: () => openUpdateFromTray() }
+        case 'action':
+          return { label: entry.label, click: () => runTrayAction(entry.action) }
+        default: {
+          // 新增菜单类型时这里会编译不过，避免悄悄少一项
+          const exhaustive: never = entry
+          return exhaustive
+        }
+      }
+    }
+  )
+  tray.setContextMenu(Menu.buildFromTemplate(template))
+  tray.setToolTip(tooltipFor(state))
+}
+
+function runTrayAction(action: 'show' | 'check' | 'quit'): void {
+  if (action === 'quit') {
+    quitting = true
+    app.quit()
+    return
+  }
+  showMainWindow()
+  if (action === 'check') {
+    // 用户主动点：强制刷新，忽略 60 秒缓存
+    void ensureUpdater()
+      .check(true)
+      .catch((error: unknown) => log('tray', 'check update failed', String(error)))
+  }
+}
+
+/** 直接启动本机应用；失败只记日志（托盘不弹提示） */
+async function launchFromTray(state: LocalAppState): Promise<void> {
+  try {
+    const result = await openApp(state)
+    log('tray', 'open', state.id, result.ok ? 'ok' : (result.message ?? 'failed'))
+  } catch (error) {
+    log('tray', 'open failed', state.id, String(error))
+  }
+}
+
+/** 更新项：把窗口叫出来并把更新弹窗打开 */
+function openUpdateFromTray(): void {
+  showMainWindow()
+  if (!mainWindow) return
+  const send = (): void => mainWindow?.webContents.send('update:open')
+  if (mainWindow.webContents.isLoading()) mainWindow.webContents.once('did-finish-load', send)
+  else send()
+}
+
+/**
+ * 刷新托盘内容：已接入应用 + 今日用量。
+ * 任何一步失败都只写日志，保留旧值，绝不影响托盘可用性。
+ */
+async function refreshTray(): Promise<void> {
+  try {
+    const report = await detectLocal(true, userDataDir)
+    trayApps = report.apps
+      .filter((item) => item.installed && item.connected)
+      .map((item) => ({ label: item.label, state: item }))
+  } catch (error) {
+    log('tray', 'detect failed', String(error))
+  }
+
+  const result = await loadDashboard()
+  if (result.ok && result.data) {
+    trayStats = { requests: result.data.todayRequests, cost: result.data.todayCost }
+  } else {
+    // 未登录 / 网络失败：静默保留上一次的数字
+    log('tray', 'stats kept', result.code ?? 'unknown')
+  }
+
+  rebuildTrayMenu()
+}
+
 function setupTray(): void {
   try {
     tray = new Tray(trayIcon())
-    tray.setToolTip('CPilot')
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: '打开主窗口', click: () => showMainWindow() },
-        {
-          label: '检查更新',
-          click: () => {
-            showMainWindow()
-            // 用户主动点：强制刷新，忽略 60 秒缓存
-            void ensureUpdater()
-              .check(true)
-              .catch((error: unknown) => log('tray', 'check update failed', String(error)))
-          }
-        },
-        { type: 'separator' },
-        {
-          label: '退出 CPilot',
-          click: () => {
-            quitting = true
-            app.quit()
-          }
-        }
-      ])
-    )
+    rebuildTrayMenu()
     tray.on('click', () => showMainWindow())
     log('tray', 'created')
   } catch (error) {
@@ -381,8 +562,8 @@ function ensureUpdater(): Updater {
     logger: (line) => log('update', line),
     onAvailable: (result) => {
       pendingUpdate = result
-      const version = result.release?.version ?? ''
-      tray?.setToolTip(`CPilot · 可更新至 ${version}`)
+      trayUpdateVersion = result.release?.version ?? ''
+      rebuildTrayMenu()
       mainWindow?.webContents.send('update:available', result)
     },
     onProgress: (progress: DownloadProgress) => {
@@ -542,9 +723,6 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  /** 所有 HTTP 请求统一经此落日志；只含方法/路径/状态/耗时/错误码 */
-  const httpLog = (line: string): void => log('http', line)
-
   ipcMain.handle('update:check', async (_event, force?: boolean): Promise<UpdateCheckResult> => {
     const result = await ensureUpdater().check(Boolean(force))
     pendingUpdate = result.hasUpdate ? result : null
@@ -680,76 +858,6 @@ async function registerIpc(): Promise<void> {
     app.quit()
   })
 
-  /** 取可用令牌：过期则先刷新并落盘；失败视为未登录 */
-  const currentAccessToken = async (): Promise<
-    { ok: true; token: string } | { ok: false; code: string }
-  > => {
-    const auth = await readAuth(userDataDir, secretCipher)
-    if (!auth) return { ok: false, code: 'unauthenticated' }
-    if (!isExpiringSoon(auth)) return { ok: true, token: auth.accessToken }
-
-    try {
-      const refreshed = await refreshTokenSet({
-        issuer: auth.issuer || SSO_ISSUER,
-        clientId: auth.clientId || SSO_CLIENT_ID,
-        refreshToken: auth.refreshToken,
-        logger: httpLog
-      })
-      await writeAuth(userDataDir, secretCipher, { ...auth, ...refreshed })
-      log('ipc', 'auth:refresh', 'ok')
-      return { ok: true, token: refreshed.accessToken }
-    } catch (error) {
-      log('ipc', 'auth:refresh', 'failed', String(error))
-      await clearAuth(userDataDir)
-      return { ok: false, code: 'session_expired' }
-    }
-  }
-
-  /**
-   * 概览数据：登录态、接口错误都收敛成 DashboardResult。
-   * 界面（api:dashboard）和余额提醒共用这一份实现，避免两套取数口径。
-   */
-  const loadDashboard = async (
-    payload: { sourceApp?: string } = {}
-  ): Promise<DashboardResult> => {
-    const access = await currentAccessToken()
-    if (!access.ok) {
-      return {
-        ok: false,
-        code: access.code,
-        message: access.code === 'unauthenticated' ? '需要登录后查看余额与用量' : '登录已过期，请重新登录'
-      }
-    }
-
-    const client = { baseUrl: API_BASE, logger: httpLog }
-    try {
-      const data = await buildDashboard(
-        {
-          entitlements: () => fetchEntitlements(client, access.token),
-          balance: () => fetchBalance(client, access.token),
-          usage: (query) => fetchUsage(client, access.token, query),
-          logs: (query) => fetchUsageLogs(client, access.token, query),
-          now: () => new Date()
-        },
-        payload
-      )
-      log('ipc', 'api:dashboard', 'ok', `${data.requests.length} logs`)
-      return { ok: true, data }
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        await clearAuth(userDataDir)
-        return { ok: false, code: 'unauthenticated', message: '登录已失效，请重新登录' }
-      }
-      const apiError = error instanceof ApiError ? error : undefined
-      log('ipc', 'api:dashboard', 'failed', apiError?.code ?? String(error))
-      return {
-        ok: false,
-        code: apiError?.code ?? 'unknown',
-        message: apiError?.message ?? String(error)
-      }
-    }
-  }
-
   ipcMain.handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}) =>
     loadDashboard(payload)
   )
@@ -858,6 +966,8 @@ async function registerIpc(): Promise<void> {
     await clearApiKey(userDataDir)
     await clearAuth(userDataDir)
     log('ipc', 'auth:logout', { reverted, failed })
+    // 退出后配置已还原：托盘的应用列表与今日用量都不再成立
+    void refreshTray()
 
     return { ok: true, reverted, failed }
   })
@@ -1134,6 +1244,10 @@ if (!gotLock) {
     await registerIpc()
     createWindow()
     setupTray()
+
+    // 托盘里的今日用量与已接入应用：启动后取一次，之后每小时一次
+    setTimeout(() => void refreshTray(), 5_000)
+    setInterval(() => void refreshTray(), TRAY_REFRESH_INTERVAL)
 
     // 余额 / 预算提醒：启动后查一次，之后每 3 小时一次（托盘常驻也能收到）
     setTimeout(() => void alertRunner?.(), ALERT_INITIAL_DELAY)

@@ -236,6 +236,12 @@ const api = {
       ipcRenderer.on('update:available', listener)
       return () => ipcRenderer.removeListener('update:available', listener)
     },
+    /** 托盘里点了「更新至 x.y.z」：主进程让界面打开更新弹窗 */
+    onOpen: (callback: () => void): (() => void) => {
+      const listener = (): void => callback()
+      ipcRenderer.on('update:open', listener)
+      return () => ipcRenderer.removeListener('update:open', listener)
+    },
     onProgress: (callback: (progress: DownloadProgress) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, progress: DownloadProgress): void =>
         callback(progress)

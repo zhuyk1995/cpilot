@@ -178,6 +178,8 @@ export interface CpilotUpdateApi {
   install: () => Promise<InstallResult>
   openPage: () => Promise<{ ok: boolean }>
   onAvailable: (callback: (result: UpdateCheckResult) => void) => () => void
+  /** 托盘里点了「更新至 x.y.z」 */
+  onOpen: (callback: () => void) => () => void
   onProgress: (callback: (progress: DownloadProgress) => void) => () => void
 }
 
