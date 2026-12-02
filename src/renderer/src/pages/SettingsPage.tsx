@@ -642,22 +642,23 @@ export function SettingsPage() {
           </Card>
         </section>
 
-        {/* 关于 */}
+        {/* 关于：纯说明不包卡片，免得整页变成一排盒子 */}
         <section className="mt-8">
           <SectionTitle>关于</SectionTitle>
-          <Card className="mt-3 divide-y divide-line-soft px-5">
-            <div className="py-3.5">
-              <p className="text-[12.5px] leading-[1.75] text-muted">
-                {BRAND.product} 由 {BRAND.platformName} 提供，用于在本机检测、安装并管理
-                Claude、ChatGPT、Claude Code、DeepSeek 与 Loop 桌面应用。
-              </p>
-              <div className="mt-3">
-                <Button variant="outline" size="sm" onClick={handleQuit}>
-                  退出 {BRAND.product}
-                </Button>
-              </div>
-            </div>
-          </Card>
+          <div className="mt-3">
+            <p className="max-w-[560px] text-[12.5px] leading-[1.75] text-muted">
+              {BRAND.product} 由 {BRAND.platformName} 提供，用于在本机检测、安装并管理
+              Claude、ChatGPT、Claude Code、DeepSeek 与 Loop 桌面应用。
+            </p>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2 -ml-2 px-2 text-[12px] text-muted hover:text-ink"
+              onClick={handleQuit}
+            >
+              退出 {BRAND.product}
+            </Button>
+          </div>
         </section>
 
         <div className="h-10" />

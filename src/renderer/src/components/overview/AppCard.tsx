@@ -78,27 +78,34 @@ export function AppCard({
         </div>
       </div>
 
-      {/* 「管理」是次要动作：去掉描边，让每张卡片只留一个实心主按钮 */}
+      {/*
+        卡片底部：左边「管理」是纯文字次级动作，靠左与标题对齐；
+        右边「打开」收成 36×36 图标按钮（已安装时是高频动作，不需要一直占一整条）。
+        未安装时「安装」仍是文字按钮——这一卡的主行动不该让用户猜图标。
+      */}
       <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 flex-1 px-3 text-[12px] font-medium text-ink-2 hover:bg-ink/5"
-          onClick={() => navigate(`/apps/${app.id}`)}
-        >
-          管理
-        </Button>
-        {state?.installed ? (
-          <Button
-            size="sm"
-            className="h-8 flex-1 px-3 text-[12px]"
-            iconRight={<ArrowUpRight size={13} strokeWidth={2} />}
-            onClick={() => void handleOpen()}
+        <div className="flex min-w-0 flex-1 items-center">
+          <button
+            type="button"
+            onClick={() => navigate(`/apps/${app.id}`)}
+            className="h-9 truncate rounded-lg pr-2 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
           >
-            打开
-          </Button>
+            管理
+          </button>
+        </div>
+        {state?.installed ? (
+          // 不用 Button：cn 只是字符串拼接，h-8 会被 size 里的 h-9 覆盖，这里直接写死尺寸
+          <button
+            type="button"
+            aria-label={`打开 ${app.name}`}
+            title={`打开 ${app.name}`}
+            onClick={() => void handleOpen()}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30"
+          >
+            <ArrowUpRight size={15} strokeWidth={2.1} />
+          </button>
         ) : (
-          <Button size="sm" className="h-8 flex-1 px-3 text-[12px]" onClick={handleInstall}>
+          <Button size="sm" className="flex-1 px-3 text-[12px]" onClick={handleInstall}>
             安装
           </Button>
         )}
