@@ -37,10 +37,10 @@ export function StatsGrid({ data }: { data: DashboardData }) {
   return (
     <Card className="grid grid-cols-4 divide-x divide-line-soft">
       {items.map((item) => (
-        <div key={item.label} className="min-w-0 px-4 py-4">
+        <div key={item.label} className="min-w-0 px-4 py-4 first:pl-5 last:pr-5">
           <div className="truncate text-[12px] text-muted">{item.label}</div>
           <div className="mt-2 flex items-baseline gap-1 text-ink">
-            <span className="text-[21px] font-semibold leading-none tracking-[-0.01em] tabular">
+            <span className="text-[20px] font-semibold leading-none tracking-[-0.01em] tabular">
               {item.value}
             </span>
             {item.unit && (

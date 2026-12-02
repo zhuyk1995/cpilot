@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Check, RefreshCw } from 'lucide-react'
+import { ArrowUpRight, Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { AccessSnapshot, AppInstallProgress, InstallerInfo, LocalAppState } from '@shared/local'
+import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/ui/AppGlyph'
 import { Banner } from '../components/ui/Banner'
@@ -34,7 +35,7 @@ function StatusRow({
   className?: string
 }) {
   return (
-    <div className={`flex items-start gap-3 px-5 py-[18px] ${className}`}>
+    <div className={`flex items-start gap-3.5 px-5 py-4 ${className}`}>
       {/* 未完成不画对勾：以前两步都显示 ✓，等于告诉用户「都做好了」 */}
       <span
         className={`mt-[3px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${
@@ -52,12 +53,12 @@ function StatusRow({
         <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
           <span>{title}</span>
           {badge && (
-            <span className="rounded-[5px] border border-line px-[6px] py-[1px] text-[12px] font-normal text-muted-2">
+            <span className="rounded-[5px] border border-line px-1.5 py-px text-[11px] font-normal leading-4 text-muted-2">
               {badge}
             </span>
           )}
         </div>
-        {desc && <div className="mt-1 text-[13px] leading-[1.7] text-muted">{desc}</div>}
+        {desc && <div className="mt-1 text-[12px] leading-[1.65] text-muted">{desc}</div>}
         {children}
       </div>
 
@@ -84,10 +85,10 @@ function ActionRow({
   onAction?: () => void
 }) {
   return (
-    <div className="flex items-center gap-4 px-5 py-[18px]">
+    <div className="flex items-center gap-4 px-5 py-4">
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">{title}</div>
-        <div className="mt-1 text-[13px] leading-[1.7] text-muted">{desc}</div>
+        <div className="mt-1 text-[12px] leading-[1.65] text-muted">{desc}</div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {hint && <span className="text-[12px] text-muted-2">{hint}</span>}
@@ -394,7 +395,7 @@ export function AppDetailPage() {
   return (
     <PageShell>
       {/* 与设置页同一套版心：窗口变宽时内容居中，不贴左上角 */}
-      <div className="mx-auto w-full max-w-[900px]">
+      <PageBody>
       <div className="flex items-start gap-4">
         <AppGlyph id={app.id} />
 
@@ -408,7 +409,7 @@ export function AppDetailPage() {
             <button
               type="button"
               onClick={() => redetect(true)}
-              className="flex items-center gap-1 text-orange transition-opacity hover:opacity-70"
+              className="flex items-center gap-1 text-muted transition-colors hover:text-ink"
             >
               <RefreshCw size={11} strokeWidth={2.2} />
               重新检测
@@ -418,7 +419,7 @@ export function AppDetailPage() {
                 type="button"
                 onClick={() => void handleCheckUpdate()}
                 disabled={checking}
-                className="text-orange transition-opacity hover:opacity-70 disabled:opacity-50"
+                className="text-muted transition-colors hover:text-ink disabled:opacity-50"
               >
                 {checking ? '检查中…' : '检查更新'}
               </button>
@@ -427,8 +428,8 @@ export function AppDetailPage() {
         </div>
 
         <Button
-          className="mt-1 min-w-[76px]"
-          iconRight={<span className="text-[13px] leading-none">↗</span>}
+          className="mt-0.5 min-w-[84px] shrink-0"
+          iconRight={<ArrowUpRight size={14} strokeWidth={2.1} />}
           onClick={() => void handleOpen()}
           disabled={!installed}
         >
@@ -436,16 +437,16 @@ export function AppDetailPage() {
         </Button>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px]">
-        <span className="rounded-[5px] border border-line bg-card px-[7px] py-[2px] text-[12px] text-muted-2">
-          {installed ? '已安装' : '未安装'}
-        </span>
-        <span className="text-ink-2">
-          {version ? `${targetName} ${version}` : targetName}
-        </span>
+      {/* 只留「装的是哪个 + 接没接上」；版本已在上面的状态行，不重复第四遍 */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted">
+        <span>{targetName}</span>
         <span
-          className={`rounded-[5px] border px-[7px] py-[2px] text-[12px] ${
-            connected ? 'border-line text-ink-2' : 'border-line text-muted-2'
+          className={`rounded-[5px] px-1.5 py-px text-[11px] leading-4 ${
+            selfManaged
+              ? 'border border-line text-muted-2'
+              : connected
+                ? 'bg-done-soft text-teal'
+                : 'border border-line text-muted-2'
           }`}
         >
           {selfManaged ? '在应用内设置' : connected ? `已接入 ${BRAND.platformName}` : '未接入'}
@@ -520,7 +521,7 @@ export function AppDetailPage() {
             ) : connected ? (
               <button
                 type="button"
-                className="text-[12px] text-orange transition-opacity hover:opacity-70"
+                className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink"
                 onClick={() => navigate('/settings')}
               >
                 重新配置
@@ -528,7 +529,7 @@ export function AppDetailPage() {
             ) : (
               <button
                 type="button"
-                className="text-[12px] text-orange transition-opacity hover:opacity-70 disabled:opacity-50"
+                className="rounded-md px-1.5 py-0.5 text-[12px] font-medium text-orange transition-colors hover:bg-orange/10 disabled:opacity-50"
                 onClick={() => void handleAutoConfigure()}
                 disabled={configuring}
               >
@@ -549,7 +550,6 @@ export function AppDetailPage() {
           done={installed}
           title={targetName}
           badge={installed ? '已安装' : '未安装'}
-          right={installed ? `已安装 · ${version ?? '版本未知'}` : '未检测到'}
           desc={
             installed
               ? '已安装在本机，点右上角「打开」即可使用'
@@ -577,7 +577,7 @@ export function AppDetailPage() {
         )}
       </Card>
 
-      <p className="mt-3 max-w-[620px] text-[13px] leading-[1.7] text-muted-2">
+      <p className="mt-3 max-w-[620px] text-[12px] leading-[1.7] text-muted-2">
         {installed
           ? '需要升级时在下方「管理」里更新，已有配置会保持不变。'
           : '还没安装。安装包准备好后可直接在这里下载安装。'}
@@ -653,7 +653,7 @@ export function AppDetailPage() {
           在终端执行 <span className="font-mono">{cliCommand}</span> 也可启动
         </p>
       )}
-      </div>
+      </PageBody>
     </PageShell>
   )
 }

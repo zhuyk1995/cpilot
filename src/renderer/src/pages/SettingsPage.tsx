@@ -4,6 +4,7 @@ import type { GatewaySettings, ProbeResult } from '@shared/local'
 import { ALERT_THRESHOLDS } from '@shared/alerts'
 import type { ThemePreference } from '@shared/appearance'
 import type { UpdateCheckResult } from '@shared/update'
+import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { ChangelogDialog } from '../components/settings/ReleaseNotes'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
@@ -32,26 +33,28 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
  */
 function Row({
   title,
+  value,
   desc,
-  children,
-  align = 'center'
+  children
 }: {
   title: string
+  /** 跟在标题后面的值：邮箱、设备编号这类短信息，贴着标题读比甩到最右端好找 */
+  value?: React.ReactNode
   desc?: string
   children?: React.ReactNode
-  align?: 'center' | 'start'
 }) {
   return (
-    <div
-      className={`flex justify-between gap-6 py-3.5 ${
-        align === 'start' ? 'items-start' : 'items-center'
-      }`}
-    >
+    <div className="flex items-center justify-between gap-6 py-4">
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-ink">{title}</div>
-        {desc && <p className="mt-1 text-[12px] leading-[1.6] text-muted">{desc}</p>}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="shrink-0 text-[13px] font-medium text-ink">{title}</span>
+          {value}
+        </div>
+        {desc && <p className="mt-1 text-[12px] leading-[1.65] text-muted">{desc}</p>}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-2.5">{children}</div>}
+      {children && (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">{children}</div>
+      )}
     </div>
   )
 }
@@ -59,9 +62,9 @@ function Row({
 /** 长文本块：标题在上、正文整行铺开（隐私条款这类左右分栏很难读） */
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="py-3.5">
+    <div className="py-4">
       <div className="text-[13px] font-medium text-ink">{title}</div>
-      <div className="mt-1.5 text-[12.5px] leading-[1.75] text-muted">{children}</div>
+      <div className="mt-1.5 max-w-[660px] text-[13px] leading-[1.75] text-muted">{children}</div>
     </div>
   )
 }
@@ -407,20 +410,21 @@ export function SettingsPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto w-full max-w-[720px]">
+      <PageBody>
         <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink">设置</h1>
 
         {/* 账号 */}
         <section className="mt-8">
           <SectionTitle>账号</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
-            <Row title="邮箱">
-              <span
-                className="max-w-[240px] truncate text-[13px] text-ink-2"
-                title={profile?.email ?? ''}
-              >
-                {profile?.email ?? '—'}
-              </span>
+            <Row
+              title="邮箱"
+              value={
+                <span className="max-w-[280px] truncate text-[13px] text-muted" title={profile?.email ?? ''}>
+                  {profile?.email ?? '—'}
+                </span>
+              }
+            >
               <Button variant="outline" size="sm" onClick={requestLogout}>
                 {confirmLogout ? '确认退出？' : '退出登录'}
               </Button>
@@ -434,7 +438,6 @@ export function SettingsPage() {
           <Card className="mt-3 divide-y divide-line-soft px-5">
             <Row
               title="主题"
-              align="start"
               desc={
                 theme === 'system'
                   ? `跟随系统，当前为${resolvedTheme === 'dark' ? '深色' : '浅色'}`
@@ -447,7 +450,7 @@ export function SettingsPage() {
                 onChange={(next) => void setPreference(next)}
               />
             </Row>
-            {themeError && <p className="py-3.5 text-[12px] text-danger">{themeError}</p>}
+            {themeError && <p className="py-4 text-[12px] text-danger">{themeError}</p>}
           </Card>
         </section>
 
@@ -470,53 +473,52 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>{BRAND.product}</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
-            {/* 版本号很长，单独占一行；动作放第二行，避免三样东西挤在同一行 */}
-            <div className="py-3.5">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-[13px] font-medium text-ink">版本</span>
-                <span className="font-mono text-[12px] leading-5 break-all text-ink-2">
-                  {info.version}
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
+            {/* 版本与两个入口放同一行：左边读信息，右边做动作，比上下堆两行清爽 */}
+            <Row
+              title="版本"
+              value={
+                <span className="truncate font-mono text-[12px] text-muted">{info.version}</span>
+              }
+            >
+              <button
+                type="button"
+                onClick={() => setChangelogOpen(true)}
+                className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink"
+              >
+                更新日志
+              </button>
+              {hasUpdate ? (
                 <button
                   type="button"
-                  onClick={() => setChangelogOpen(true)}
-                  className="text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink-2"
+                  onClick={() => setDialogOpen(true)}
+                  className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-warn transition-colors hover:bg-warn-soft hover:text-orange"
                 >
-                  更新日志
+                  <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
+                  更新至 <span className="font-mono">{update?.release?.version}</span>
                 </button>
-                {hasUpdate ? (
-                  <button
-                    type="button"
-                    onClick={() => setDialogOpen(true)}
-                    className="flex items-center gap-1.5 font-medium text-warn transition-colors hover:text-orange"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
-                    更新至 <span className="font-mono text-[11px]">{update?.release?.version}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={checkNow}
-                    disabled={checking}
-                    className="text-muted underline decoration-line underline-offset-2 transition-colors hover:text-ink-2 disabled:opacity-50"
-                  >
-                    {checking ? '检查中…' : '检查更新'}
-                  </button>
-                )}
-                {checkMessage && (
-                  <span className={checkOk ? 'text-muted-2' : 'text-danger'}>{checkMessage}</span>
-                )}
-              </div>
-            </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={checkNow}
+                  disabled={checking}
+                  className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
+                >
+                  {checking ? '检查中…' : '检查更新'}
+                </button>
+              )}
+              {checkMessage && (
+                <span className={`text-[12px] ${checkOk ? 'text-muted-2' : 'text-danger'}`}>
+                  {checkMessage}
+                </span>
+              )}
+            </Row>
 
             <Row title="开机时自动启动" desc="启动后只显示在系统托盘，不打开主窗口">
               <Toggle on={autoStart} onChange={handleAutoStart} label="开机时自动启动" />
             </Row>
 
-            <div className="py-3.5">
-              <p className="rounded-[10px] border border-line/70 bg-soft px-3.5 py-3 text-[12px] leading-relaxed text-muted">
+            <div className="py-4">
+              <p className="rounded-[10px] border border-line/70 bg-soft px-4 py-3 text-[13px] leading-[1.7] text-muted">
                 关闭主窗口后，{BRAND.product} 将最小化到系统托盘并继续运行。如需完全退出，请点下方「退出
                 {BRAND.product}」，或右键点击系统托盘图标后选择「退出 {BRAND.product}」。
               </p>
@@ -528,7 +530,7 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>模型与密钥</SectionTitle>
           <Card className="mt-3 px-5 py-4">
-            <p className="text-[12.5px] leading-[1.75] text-muted">
+            <p className="max-w-[660px] text-[13px] leading-[1.75] text-muted">
               安装时已自动配置好，一般不需要修改。密钥用系统密钥库加密保存在本机，界面只显示后四位。
             </p>
 
@@ -640,18 +642,24 @@ export function SettingsPage() {
               {BRAND.product} 30 天后，账号邮箱将被删除。如需删除数据，请将下方的设备编号提供给客服。
             </Block>
 
-            <Row title="设备编号" desc="联系客服或申请删除数据时提供">
-              <span className="max-w-[220px] truncate font-mono text-[12px] text-ink-2">
-                {info.deviceId}
-              </span>
+            <Row
+              title="设备编号"
+              desc="联系客服或申请删除数据时提供"
+              value={
+                <span className="max-w-[280px] truncate font-mono text-[12px] text-muted">
+                  {info.deviceId}
+                </span>
+              }
+            >
               <Button variant="outline" size="sm" onClick={handleCopyDeviceId}>
                 {copied ? '已复制' : '复制'}
               </Button>
             </Row>
 
-            <Row title="最近一次上传诊断信息">
-              <span className="text-[13px] text-muted-2">暂无记录</span>
-            </Row>
+            <Row
+              title="最近一次上传诊断信息"
+              value={<span className="text-[13px] text-muted-2">暂无记录</span>}
+            />
           </Card>
         </section>
 
@@ -659,8 +667,8 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>卸载</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
-            <div className="py-3.5">
-              <p className="text-[12.5px] leading-[1.75] text-muted">
+            <div className="py-4">
+              <p className="max-w-[660px] text-[13px] leading-[1.75] text-muted">
                 如果只想卸载某个应用，请到左侧对应的应用页面操作。这里用于卸载 {BRAND.product}
                 ：会先把本机配置恢复到安装{BRAND.product} 之前的样子，再清除保存的密钥，最后启动卸载程序。任一还原失败都会中止卸载。
               </p>
@@ -685,7 +693,7 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>关于</SectionTitle>
           <div className="mt-3">
-            <p className="max-w-[560px] text-[12.5px] leading-[1.75] text-muted">
+            <p className="max-w-[660px] text-[13px] leading-[1.75] text-muted">
               {BRAND.product} 由 {BRAND.platformName} 提供，用于在本机检测、安装并管理
               Claude、ChatGPT、Claude Code、DeepSeek 与 Loop 桌面应用。
             </p>
@@ -701,7 +709,7 @@ export function SettingsPage() {
         </section>
 
         <div className="h-10" />
-      </div>
+      </PageBody>
 
       {dialogOpen && update && <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />}
       {changelogOpen && <ChangelogDialog entries={CHANGELOG} onClose={() => setChangelogOpen(false)} />}

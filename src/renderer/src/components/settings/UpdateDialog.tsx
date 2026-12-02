@@ -88,14 +88,14 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim px-6">
       <div
-        className="w-full max-w-[440px] overflow-hidden rounded-[16px] bg-card shadow-float"
+        className="w-full max-w-[440px] overflow-hidden rounded-card bg-card shadow-float"
         role="dialog"
         aria-modal="true"
         aria-label="发现新版本"
       >
         <div className="flex items-start justify-between px-5 pt-4">
           <div>
-            <div className="text-[15px] font-semibold text-ink">发现新版本 {version}</div>
+            <div className="text-[16px] font-semibold tracking-tight text-ink">发现新版本 {version}</div>
             <div className="mt-1 text-[12px] text-muted">
               当前 {result.current}
               {result.asset ? ` · ${formatBytes(result.asset.size)}` : ''}

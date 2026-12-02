@@ -83,15 +83,15 @@ export function LoginPage() {
       <TitleBar />
       {toastVisible && toastMessage ? <Toast message={toastMessage} /> : null}
 
-      <div className="flex min-h-0 flex-1 items-center gap-10 pl-[72px] pr-16 pb-12">
+      <div className="flex min-h-0 flex-1 items-center gap-12 px-14 pb-10">
         <section className="flex min-w-0 flex-1 flex-col justify-center">
           <ArchDiagram />
 
-          <p className="mt-6 text-[11px] font-medium tracking-[0.2em] text-muted-2">
+          <p className="mt-7 text-[11px] font-medium tracking-[0.2em] text-muted-2">
             CLAUDE · CHATGPT · CLAUDE CODE · DEEPSEEK
           </p>
 
-          <h1 className="mt-5 text-[48px] font-extrabold leading-[1.07] tracking-[-0.02em] text-ink">
+          <h1 className="mt-5 text-[40px] font-bold leading-[1.14] tracking-[-0.02em] text-ink">
             一次登录，
             <br />
             全部应用
@@ -99,23 +99,23 @@ export function LoginPage() {
             直接可用
           </h1>
 
-          <p className="mt-7 max-w-[430px] text-[14px] leading-[1.9] text-muted">
+          <p className="mt-6 max-w-[420px] text-[13px] leading-[1.85] text-muted">
             本机已安装的应用，登录后自动完成全部配置。不需要改文件、不需要填密钥，打开就能用。
           </p>
         </section>
 
-        <section className="w-[432px] shrink-0">
-          <Card className="rounded-panel px-8 py-9 shadow-float">
-            <h2 className="text-[20px] font-bold tracking-tight">
+        <section className="w-[400px] shrink-0">
+          <Card className="rounded-panel px-7 py-8 shadow-float">
+            <h2 className="text-[16px] font-semibold tracking-tight">
               登录 {BRAND.platformName} 账号
             </h2>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+            <p className="mt-1.5 text-[12px] leading-[1.7] text-muted">
               将打开浏览器跳转到平台账号中心完成登录。
             </p>
 
             <Button
               type="button"
-              className="mt-8 w-full font-semibold"
+              className="mt-6 w-full"
               onClick={handleLogin}
               disabled={pending}
             >
@@ -138,7 +138,7 @@ export function LoginPage() {
               </p>
             )}
 
-            <p className="mt-4 text-[12px] leading-relaxed text-muted-2">
+            <p className="mt-4 text-[12px] leading-[1.7] text-muted-2">
               登录由 {BRAND.platformName} 账号中心完成，本应用不接触您的密码。没有账号请联系管理员开通。
             </p>
           </Card>

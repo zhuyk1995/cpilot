@@ -20,8 +20,9 @@ const VARIANT_CLASS: Record<Variant, string> = {
 }
 
 const SIZE_CLASS: Record<Size, string> = {
-  sm: 'h-9 px-4 text-[13px]',
-  md: 'h-11 px-5 text-[14px]'
+  /** 卡片/设置行里的次级动作：32px 高，和 13px 的文字、36px 的行高同一节奏 */
+  sm: 'h-8 px-3.5 text-[12px]',
+  md: 'h-10 px-5 text-[13px]'
 }
 
 export function Button({

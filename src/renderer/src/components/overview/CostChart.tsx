@@ -66,7 +66,7 @@ export function CostChart({
   const xPercent = hover !== null && count > 1 ? (hover / (count - 1)) * 100 : 0
 
   return (
-    <Card className="flex flex-col px-4 py-4">
+    <Card className="flex flex-col px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[13px] font-semibold text-ink">近 30 天费用</h3>
         <span className="text-[11px] text-muted tabular">
@@ -80,7 +80,7 @@ export function CostChart({
           {ticks.map((tick) => (
             <span
               key={tick}
-              className="absolute right-0 -translate-y-1/2 text-[10px] leading-none text-muted-2 tabular"
+              className="absolute right-0 -translate-y-1/2 text-[11px] leading-none text-muted-2 tabular"
               style={{ top: `${((1 - tick / max) * 100).toFixed(2)}%` }}
             >
               {formatCredits(tick)}
@@ -169,7 +169,7 @@ export function CostChart({
           </div>
 
           {/* X 轴只给三个锚点，够定位又不吵 */}
-          <div className="mt-2 flex justify-between text-[10px] leading-none text-muted-2 tabular">
+          <div className="mt-2 flex justify-between text-[11px] leading-none text-muted-2 tabular">
             <span>{count > 0 ? dayLabel(0, count, updatedAt) : '—'}</span>
             <span>{count > 2 ? dayLabel(Math.floor((count - 1) / 2), count, updatedAt) : ''}</span>
             <span>{count > 0 ? dayLabel(count - 1, count, updatedAt) : '—'}</span>

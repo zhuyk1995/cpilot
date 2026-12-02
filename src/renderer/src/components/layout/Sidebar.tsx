@@ -47,7 +47,7 @@ function StatusMark({
 }) {
   if (disabled) {
     return (
-      <span className="shrink-0 rounded-[4px] border border-line px-1 text-[10px] leading-[15px] font-normal text-muted-2">
+      <span className="shrink-0 rounded-[4px] border border-line px-1 text-[11px] leading-[15px] font-normal text-muted-2">
         已停用
       </span>
     )
@@ -143,7 +143,7 @@ export function Sidebar() {
           <span className="min-w-0 flex-1 truncate">概览</span>
         </NavLink>
 
-        <div className="mt-2 mb-1 px-2.5 text-[10px] font-medium tracking-[0.08em] text-muted-2">
+        <div className="mt-2 mb-1 px-2.5 text-[11px] font-medium tracking-[0.08em] text-muted-2">
           应用
         </div>
         {APP_ITEMS.map(renderItem)}

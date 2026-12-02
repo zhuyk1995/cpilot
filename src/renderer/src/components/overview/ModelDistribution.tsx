@@ -14,7 +14,7 @@ export function ModelDistribution({ models }: { models: ModelCost[] }) {
   const max = models.length > 0 ? Math.max(...models.map((model) => model.amount)) : 0
 
   return (
-    <Card className="flex flex-col px-4 py-4">
+    <Card className="flex flex-col px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-[13px] font-semibold text-ink">模型消耗分布</h3>
         <span className="text-[11px] text-muted">近 30 天</span>

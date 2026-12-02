@@ -33,7 +33,7 @@ function Frame({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim px-6" onClick={onClose}>
       <div
-        className="flex max-h-[80vh] w-full max-w-[520px] flex-col overflow-hidden rounded-[16px] border border-line bg-card shadow-float"
+        className="flex max-h-[80vh] w-full max-w-[520px] flex-col overflow-hidden rounded-card border border-line bg-card shadow-float"
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -41,7 +41,7 @@ function Frame({
       >
         <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4">
           <div className="min-w-0">
-            <div className="text-[15px] font-semibold text-ink">{title}</div>
+            <div className="text-[16px] font-semibold tracking-tight text-ink">{title}</div>
             {meta && <div className="mt-1 break-all text-[12px] leading-relaxed text-muted">{meta}</div>}
           </div>
           <button
@@ -65,9 +65,29 @@ function Frame({
   )
 }
 
+/**
+ * 说明正文：`- ` 开头的行按条目排版，并给换行后的文字留出悬挂缩进。
+ * 之前整段用 pre-wrap 直接输出，长条目折行后会顶到最左边，整块看起来像没对齐。
+ */
 function Notes({ text }: { text: string }) {
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
   return (
-    <div className="whitespace-pre-wrap text-[12.5px] leading-[1.85] text-ink-2">{text}</div>
+    <div className="text-[13px] leading-[1.8] text-ink-2">
+      {lines.map((line, index) =>
+        line.startsWith('- ') ? (
+          <div key={index} className="relative pl-3.5">
+            <span className="absolute left-0 text-muted-2" aria-hidden="true">
+              ·
+            </span>
+            {line.slice(2)}
+          </div>
+        ) : (
+          <p key={index} className="whitespace-pre-wrap">
+            {line}
+          </p>
+        )
+      )}
+    </div>
   )
 }
 
@@ -101,7 +121,7 @@ export function ChangelogDialog({
                 {entry.title && <span className="text-[13px] font-semibold text-ink">{entry.title}</span>}
                 {entry.date && <span className="text-[11px] text-muted-2 tabular">{entry.date}</span>}
                 {index === 0 && (
-                  <span className="rounded-[4px] border border-orange/40 px-1.5 py-[1px] text-[10px] text-orange">
+                  <span className="rounded-[4px] border border-orange/40 px-1.5 py-[1px] text-[11px] text-orange">
                     最新
                   </span>
                 )}

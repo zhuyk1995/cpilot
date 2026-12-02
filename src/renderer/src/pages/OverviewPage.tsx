@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { AppCard } from '../components/overview/AppCard'
 import { CostChart } from '../components/overview/CostChart'
@@ -72,7 +73,7 @@ function Placeholder({
   return (
     <Card className="mt-4 flex flex-col items-start gap-2.5 px-5 py-5">
       <div className="text-[13px] font-semibold text-ink">{title}</div>
-      <div className="max-w-[560px] text-[12px] leading-relaxed text-muted">{description}</div>
+      <div className="max-w-[560px] text-[13px] leading-[1.75] text-muted">{description}</div>
       {actionLabel && onAction && (
         <Button variant="outline" size="sm" onClick={onAction}>
           {actionLabel}
@@ -156,7 +157,7 @@ export function OverviewPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto w-full max-w-[1040px]">
+      <PageBody>
         {/* 页头：标题 + 刷新。刷新从筛选器下面挪出来，避免和余额抢位置 */}
         <header className="flex items-end justify-between gap-6">
           <div className="min-w-0">
@@ -164,13 +165,13 @@ export function OverviewPage() {
               概览
             </h1>
             {profile?.name && (
-              <p className="mt-1 truncate text-[11px] text-muted-2">{profile.name}</p>
+              <p className="mt-1.5 truncate text-[12px] text-muted-2">{profile.name}</p>
             )}
           </div>
           <button
             type="button"
             onClick={handleRefresh}
-            className="-mr-1 flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] text-muted-2 transition-colors hover:bg-ink/5 hover:text-ink-2"
+            className="-mr-2 flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] text-muted-2 transition-colors hover:bg-ink/5 hover:text-ink-2"
           >
             <RefreshCw size={12} strokeWidth={1.9} />
             {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
@@ -182,17 +183,17 @@ export function OverviewPage() {
         {autoMessage && <Banner className="mt-3">{autoMessage}</Banner>}
 
         {/* 应用状态：三张卡片一行铺满，不留 2+1 的空档 */}
-        <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="mt-4 grid grid-cols-3 gap-4">
           {visibleApps.map((app) => (
             <AppCard key={app.id} app={app} state={localApps?.[app.id]} loading={localLoading} />
           ))}
         </div>
 
         {/* 余额：整页唯一的视觉重心 */}
-        <section className="mt-7">
-          <div className="text-[11px] font-medium text-muted">可用余额</div>
+        <section className="mt-8">
+          <div className="text-[12px] font-medium text-muted">可用余额</div>
           <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="text-[34px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
+            <span className="text-[32px] font-bold leading-none tracking-[-0.02em] text-ink tabular">
               {data
                 ? data.balance.toLocaleString('en-US', {
                     minimumFractionDigits: 2,
@@ -227,11 +228,11 @@ export function OverviewPage() {
         {data && (
           <>
             {/* 统计区自带筛选：筛选本来就只作用于统计、趋势和明细，和余额无关 */}
-            <section className="mt-7">
+            <section className="mt-8">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-[13px] font-semibold text-ink">用量概览</h2>
-                  <p className="mt-0.5 text-[11px] text-muted-2">
+                  <h2 className="text-[14px] font-semibold text-ink">用量概览</h2>
+                  <p className="mt-1 text-[12px] text-muted-2">
                     筛选只影响统计口径，不改变扣费
                   </p>
                 </div>
@@ -264,7 +265,7 @@ export function OverviewPage() {
             <RequestTable requests={data.requests} filter={filter} />
           </>
         )}
-      </div>
+      </PageBody>
     </PageShell>
   )
 }

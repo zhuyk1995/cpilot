@@ -24,7 +24,7 @@ function StepMark({ index, state }: { index: number; state: ChecklistStepState }
   return (
     <span
       className={cn(
-        'mt-[1px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border text-[10px] font-medium tabular',
+        'mt-[1px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border text-[11px] font-medium tabular',
         state === 'active' ? 'border-orange text-orange' : 'border-line text-muted-2'
       )}
     >
@@ -154,7 +154,7 @@ export function SetupChecklist({
             type="button"
             onClick={() => setCollapsed((value) => !value)}
             aria-expanded={!collapsed}
-            className="flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-ink/[0.03]"
+            className="flex w-full items-center gap-2.5 px-5 py-3.5 text-left transition-colors hover:bg-ink/[0.03]"
           >
             <span
               className={cn(
@@ -193,7 +193,7 @@ export function SetupChecklist({
           >
             <ol className="divide-y divide-line-soft overflow-hidden border-t border-line-soft">
               {view.steps.map((step, index) => (
-                <li key={step.id} className="flex items-start gap-3 px-4 py-3">
+                <li key={step.id} className="flex items-start gap-3 px-5 py-3.5">
                   <StepMark index={index} state={step.state} />
                   <div className="min-w-0 flex-1">
                     <div

@@ -65,7 +65,7 @@ export function AppCard({
 
   // 参考版式：logo + 名称/状态在上，两个操作按钮在下一行并撑满卡片宽度
   return (
-    <Card className="flex flex-col gap-3 px-4 py-3.5 transition-shadow hover:shadow-card-hover">
+    <Card className="flex flex-col gap-3 px-5 py-4 transition-shadow hover:shadow-card-hover">
       <div className="flex items-center gap-3">
         <AppGlyph id={app.id} size={44} />
 
@@ -88,7 +88,7 @@ export function AppCard({
           <button
             type="button"
             onClick={() => navigate(`/apps/${app.id}`)}
-            className="h-9 truncate rounded-lg pr-2 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
+            className="h-8 truncate rounded-lg pr-2 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
           >
             管理
           </button>
@@ -100,12 +100,12 @@ export function AppCard({
             aria-label={`打开 ${app.name}`}
             title={`打开 ${app.name}`}
             onClick={() => void handleOpen()}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30"
           >
-            <ArrowUpRight size={15} strokeWidth={2.1} />
+            <ArrowUpRight size={14} strokeWidth={2.1} />
           </button>
         ) : (
-          <Button size="sm" className="flex-1 px-3 text-[12px]" onClick={handleInstall}>
+          <Button size="sm" className="flex-1 px-3" onClick={handleInstall}>
             安装
           </Button>
         )}
