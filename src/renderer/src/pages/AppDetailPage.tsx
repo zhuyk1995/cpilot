@@ -37,7 +37,7 @@ function StatusRow({
     <div className={`flex items-start gap-3 px-5 py-[18px] ${className}`}>
       <span
         className={`mt-[3px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full ${
-          done ? 'bg-[#E7F3EF] text-teal' : 'bg-[#F1ECE3] text-[#A39B8F]'
+          done ? 'bg-done-soft text-teal' : 'bg-track text-muted-2'
         }`}
       >
         <Check size={11} strokeWidth={3.2} />
@@ -214,7 +214,7 @@ export function AppDetailPage() {
       : '未安装'
 
   const dotClass = `h-[6px] w-[6px] rounded-full ${
-    loading ? 'bg-[#D8D2C6]' : installed ? 'bg-teal' : 'bg-[#C9C2B6]'
+    loading ? 'bg-idle' : installed ? 'bg-teal' : 'bg-off'
   }`
 
   const handleOpen = async (): Promise<void> => {
@@ -502,7 +502,7 @@ export function AppDetailPage() {
 
       <h2 className="mt-8 text-[15px] font-semibold text-ink">安装状态</h2>
 
-      <Card className="mt-3 divide-y divide-[#EFE9DF]">
+      <Card className="mt-3 divide-y divide-line">
         {/* 配置状态：只显示结果，字段全部隐藏；未配置时一键写入默认值 */}
         <StatusRow
           done={connected}
@@ -578,7 +578,7 @@ export function AppDetailPage() {
 
       <h2 className="mt-8 text-[15px] font-semibold text-ink">管理</h2>
 
-      <Card className="mt-3 divide-y divide-[#EFE9DF]">
+      <Card className="mt-3 divide-y divide-line">
         <ActionRow
           title="恢复本机配置"
           desc={

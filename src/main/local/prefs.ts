@@ -1,9 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DEFAULT_THEME, isThemePreference, type ThemePreference } from '../../shared/appearance.ts'
 import { writeFileAtomic } from './atomic.ts'
 
 export interface Prefs {
   version: 1
+  /** 界面外观：跟随系统 / 浅色 / 深色 */
+  theme: ThemePreference
   /** 应用 -> 可选项 id -> 开关状态 */
   options: Record<string, Record<string, boolean>>
   /** 已停用的应用：不卸载，仅从概览隐藏 */
@@ -13,7 +16,7 @@ export interface Prefs {
 const FILE_NAME = 'prefs.json'
 
 function emptyPrefs(): Prefs {
-  return { version: 1, options: {}, disabled: [] }
+  return { version: 1, theme: DEFAULT_THEME, options: {}, disabled: [] }
 }
 
 export async function readPrefs(userDataDir: string): Promise<Prefs> {
@@ -24,6 +27,8 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
     const parsed = JSON.parse(raw) as Partial<Prefs>
     return {
       version: 1,
+      // 老版本没有这个字段（或值被手改坏）：退回跟随系统
+      theme: isThemePreference(parsed.theme) ? parsed.theme : DEFAULT_THEME,
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -61,4 +66,13 @@ export async function setDisabled(
   if (disabled) set.add(appId)
   else set.delete(appId)
   return writePrefs(userDataDir, { ...prefs, disabled: [...set] })
+}
+
+/** 外观偏好：写盘后由主进程同步 nativeTheme，下次启动直接沿用 */
+export async function setTheme(
+  userDataDir: string,
+  theme: ThemePreference
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, theme })
 }

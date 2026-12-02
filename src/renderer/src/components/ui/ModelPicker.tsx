@@ -124,7 +124,7 @@ export function ModelPicker({
           <div className="max-h-[220px] overflow-y-auto py-1">
             {loading && <div className="px-3 py-2 text-[12px] text-muted">正在读取…</div>}
             {!loading && error && (
-              <div className="px-3 py-2 text-[12px] text-[#B4482A]">
+              <div className="px-3 py-2 text-[12px] text-danger">
                 {error}
                 <button
                   type="button"
@@ -149,8 +149,8 @@ export function ModelPicker({
                     setOpen(false)
                   }}
                   className={cn(
-                    'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-[#f7f3eb]',
-                    item.id === value && 'bg-[#f7f3eb]'
+                    'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left transition-colors hover:bg-soft',
+                    item.id === value && 'bg-soft'
                   )}
                 >
                   <span className="min-w-0">

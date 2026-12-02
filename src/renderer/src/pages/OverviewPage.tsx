@@ -22,7 +22,7 @@ import type { AppFilter } from '../types'
 
 /** 加载骨架：保持与真实内容一致的版式，避免数据回来时整页跳动 */
 function LoadingSkeleton() {
-  const block = 'animate-pulse rounded bg-[#EFEAE1]'
+  const block = 'animate-pulse rounded bg-skeleton'
 
   return (
     <div className="mt-4 space-y-4">

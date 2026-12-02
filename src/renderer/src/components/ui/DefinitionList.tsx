@@ -15,7 +15,7 @@ interface DefinitionListProps {
 /** 左标签 / 右值 的键值列表，用于接入配置、设备信息等 */
 export function DefinitionList({ items, className = '' }: DefinitionListProps) {
   return (
-    <dl className={`divide-y divide-[#F2EDE4] ${className}`}>
+    <dl className={`divide-y divide-line-soft ${className}`}>
       {items.map((item, index) => (
         <div key={index} className="flex items-start justify-between gap-6 py-2.5 first:pt-0 last:pb-0">
           <dt className="shrink-0 text-[13px] leading-6 text-muted">{item.label}</dt>

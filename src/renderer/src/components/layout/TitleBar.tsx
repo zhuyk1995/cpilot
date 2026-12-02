@@ -71,9 +71,9 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => setDialogOpen(true)}
-          className="no-drag ml-auto mr-1 flex items-center gap-1.5 rounded-full border border-[#E8C4B8] bg-[#FBF1EC] px-2.5 py-1 text-[11px] font-medium text-[#8A4A22] transition-colors hover:bg-[#F7E5DC]"
+          className="no-drag ml-auto mr-1 flex items-center gap-1.5 rounded-full border border-warn-line bg-warn-soft px-2.5 py-1 text-[11px] font-medium text-warn transition-colors hover:border-orange/50"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-[#C0392B]" />
+          <span className="h-1.5 w-1.5 rounded-full bg-danger" />
           有新版本 {shortVersion(update.release?.version)}
         </button>
       )}
@@ -84,7 +84,7 @@ export function TitleBar() {
             type="button"
             aria-label="最小化"
             onClick={() => win?.minimize()}
-            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-black/5"
+            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
           >
             <Minus size={14} strokeWidth={1.6} />
           </button>
@@ -92,7 +92,7 @@ export function TitleBar() {
             type="button"
             aria-label={maximized ? '还原' : '最大化'}
             onClick={() => win?.maximize()}
-            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-black/5"
+            className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
           >
             {maximized ? (
               <Copy size={12} strokeWidth={1.6} />

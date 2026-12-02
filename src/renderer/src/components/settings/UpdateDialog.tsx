@@ -86,7 +86,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
         : ''
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#14120f]/25 px-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim px-6">
       <div
         className="w-full max-w-[440px] overflow-hidden rounded-[16px] bg-card shadow-float"
         role="dialog"
@@ -106,14 +106,14 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
             type="button"
             aria-label="关闭"
             onClick={onClose}
-            className="-mr-1 -mt-1 rounded-full p-1.5 text-muted transition-colors hover:bg-[#efeae1]"
+            className="-mr-1 -mt-1 rounded-full p-1.5 text-muted transition-colors hover:bg-hover"
           >
             <X size={16} />
           </button>
         </div>
 
         {notes && (
-          <div className="mx-5 mt-3 max-h-[160px] overflow-auto whitespace-pre-wrap rounded-[10px] bg-[#F7F3EB] px-3.5 py-3 text-[12px] leading-relaxed text-ink-2">
+          <div className="mx-5 mt-3 max-h-[160px] overflow-auto whitespace-pre-wrap rounded-[10px] bg-soft px-3.5 py-3 text-[12px] leading-relaxed text-ink-2">
             {notes}
           </div>
         )}
@@ -125,7 +125,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
           </div>
         )}
 
-        {error && <div className="mx-5 mt-3 text-[12px] text-[#C0392B]">{error}</div>}
+        {error && <div className="mx-5 mt-3 text-[12px] text-danger">{error}</div>}
         {done && !error && <div className="mx-5 mt-3 text-[12px] text-teal">{done}</div>}
 
         <div className="mt-4 flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">

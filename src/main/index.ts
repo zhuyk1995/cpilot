@@ -1,4 +1,14 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  safeStorage,
+  shell,
+  Tray
+} from 'electron'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,6 +23,14 @@ import type {
   RevertOutcome,
   VaultStatus
 } from '../shared/local'
+import {
+  isThemePreference,
+  resolveTheme,
+  THEME_BACKGROUND,
+  type AppearanceSnapshot,
+  type ResolvedTheme,
+  type ThemePreference
+} from '../shared/appearance.ts'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import { ApiError } from './api/client'
 import { revealApiKey } from './api/api-key'
@@ -37,7 +55,7 @@ import { restartApp } from './local/process'
 import { fetchModels, probeGateway } from './local/probe'
 import { readManifest } from './local/manifest'
 import { layoutFor } from './local/paths'
-import { readPrefs, setDisabled, setOption } from './local/prefs'
+import { readPrefs, setDisabled, setOption, setTheme } from './local/prefs'
 import { clearApiKey, readApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
@@ -178,6 +196,16 @@ function trayIcon(): Electron.NativeImage {
   return nativeImage.createEmpty()
 }
 
+/** 当前实际生效的主题：themeSource 已经等于用户偏好（system 时由系统决定明暗） */
+function currentTheme(): ResolvedTheme {
+  return resolveTheme(nativeTheme.themeSource, nativeTheme.shouldUseDarkColors)
+}
+
+/** 窗口底色跟着主题走：拖窗口 / 调整大小时露出的边就是这个颜色 */
+function syncWindowTheme(): void {
+  mainWindow?.setBackgroundColor(THEME_BACKGROUND[currentTheme()])
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -185,7 +213,7 @@ function createWindow(): void {
     minWidth: 1040,
     minHeight: 700,
     show: false,
-    backgroundColor: '#F5F2EC',
+    backgroundColor: THEME_BACKGROUND[currentTheme()],
     autoHideMenuBar: true,
     ...(isMac
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
@@ -502,6 +530,31 @@ async function registerIpc(): Promise<void> {
   })
 
   ipcMain.handle('app:settings', async () => buildSettings())
+
+  /** 外观：读回用户偏好 + 当前实际生效主题 */
+  ipcMain.handle('appearance:get', async (): Promise<AppearanceSnapshot> => {
+    const prefs = await readPrefs(userDataDir)
+    return { preference: prefs.theme, resolved: currentTheme() }
+  })
+
+  /**
+   * 切换外观：落盘 + 改 themeSource。
+   * themeSource 是 Electron 的唯一开关：渲染进程的 prefers-color-scheme、
+   * 原生控件和窗口装饰都会跟着变，界面不需要再自己判断系统。
+   */
+  ipcMain.handle(
+    'appearance:set',
+    async (_event, preference: ThemePreference): Promise<AppearanceSnapshot> => {
+      if (!isThemePreference(preference)) {
+        return { preference: nativeTheme.themeSource, resolved: currentTheme() }
+      }
+      await setTheme(userDataDir, preference)
+      nativeTheme.themeSource = preference
+      syncWindowTheme()
+      log('appearance', 'set', preference, currentTheme())
+      return { preference, resolved: currentTheme() }
+    }
+  )
 
   const modelClient = createModelCatalogClient({ baseUrl: API_BASE, logger: httpLog })
   ipcMain.handle('api:models', async (): Promise<ModelCatalogResult> => {
@@ -932,9 +985,17 @@ if (!gotLock) {
     log('app', 'ready', { version: app.getVersion(), userDataDir })
     log('app', 'login item', { openAtLogin: autoStartEnabled() })
 
+    // 外观要在建窗口之前定好：窗口底色与首帧都依赖它，否则深色用户会先看到米白一闪
+    const prefs = await readPrefs(userDataDir)
+    nativeTheme.themeSource = prefs.theme
+    log('appearance', 'restored', prefs.theme, currentTheme())
+
     await registerIpc()
     createWindow()
     setupTray()
+
+    // 系统主题变化（或上面改了 themeSource）时同步窗口底色；界面侧由 CSS 变量自己响应
+    nativeTheme.on('updated', () => syncWindowTheme())
 
     // 启动后静默补齐：以前登录过但没配成功的应用，开机自动修好（未登录无密钥，直接跳过）
     setTimeout(() => void runAutoProvision(), 6000)

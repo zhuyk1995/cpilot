@@ -47,7 +47,7 @@ export function Sidebar() {
               className={({ isActive }) =>
                 cn(
                   'flex min-h-9 w-[168px] items-center gap-2.5 rounded-xl px-2.5 py-1 text-[13px] font-semibold transition-colors',
-                  isActive ? 'bg-card text-ink shadow-card' : 'text-ink hover:bg-white/60'
+                  isActive ? 'bg-card text-ink shadow-card' : 'text-ink hover:bg-ink/5'
                 )
               }
             >
@@ -79,7 +79,7 @@ export function Sidebar() {
                 ) : localApps?.[appId]?.installed ? (
                   <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-teal" title="已就绪" />
                 ) : (
-                  <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-[#C9C2B6]" title="未安装" />
+                  <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-off]" title="未安装" />
                 ))}
             </NavLink>
           )

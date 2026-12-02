@@ -12,7 +12,7 @@ interface BannerProps {
 /** 顶部提示条：用于「某应用正在安装，完成后即可操作」这类跨页状态说明 */
 export function Banner({ children, action, tone = 'info', className = '' }: BannerProps) {
   const toneClass =
-    tone === 'warn' ? 'bg-[#FBF1EC] text-[#8A4A22]' : 'bg-[#F7F3EB] text-muted'
+    tone === 'warn' ? 'bg-warn-soft text-warn' : 'bg-soft text-muted'
 
   return (
     <div

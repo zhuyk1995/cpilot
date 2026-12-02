@@ -10,7 +10,7 @@ export function ProgressBar({ percent, className = '' }: ProgressBarProps) {
 
   return (
     <div
-      className={`h-[5px] w-full overflow-hidden rounded-full bg-[#EDE7DC] ${className}`}
+      className={`h-[5px] w-full overflow-hidden rounded-full bg-track ${className}`}
       role="progressbar"
       aria-valuenow={value}
       aria-valuemin={0}

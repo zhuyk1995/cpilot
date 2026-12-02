@@ -3,7 +3,8 @@ import type { ModelCost } from '../../types'
 import { formatCredits } from '../../lib/format'
 import { Card } from '../ui/Card'
 
-const BAR_COLORS = ['#C25A31', '#3D7A6B', '#2B2721']
+// 用语义变量而不是固定色值：深色下会自动换成提亮后的品牌橙 / 青绿 / 正文色
+const BAR_COLORS = ['var(--color-orange)', 'var(--color-teal-dark)', 'var(--color-ink)']
 
 export function ModelDistribution({ models }: { models: ModelCost[] }) {
   const max = Math.max(...models.map((model) => model.amount))

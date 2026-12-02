@@ -19,6 +19,7 @@ import type {
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
+import type { AppearanceSnapshot, ThemePreference } from '@shared/appearance'
 import type { ProfileResult } from '@shared/profile'
 import type {
   DownloadProgress,
@@ -124,6 +125,11 @@ export interface CpilotPrefsApi {
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
 }
 
+export interface CpilotAppearanceApi {
+  get: () => Promise<AppearanceSnapshot>
+  set: (preference: ThemePreference) => Promise<AppearanceSnapshot>
+}
+
 export interface CpilotApiGroup {
   models: () => Promise<ModelCatalogResult>
   dashboard: (payload?: { sourceApp?: string }) => Promise<DashboardResult>
@@ -168,6 +174,7 @@ export interface CpilotApi {
   local: CpilotLocalApi
   app: CpilotAppApi
   prefs: CpilotPrefsApi
+  appearance: CpilotAppearanceApi
   update: CpilotUpdateApi
 }
 

@@ -16,7 +16,7 @@ export function Toggle({ on, onChange, disabled, label }: ToggleProps) {
       disabled={disabled}
       onClick={() => onChange?.(!on)}
       className={`relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full transition-colors ${
-        on ? 'bg-teal' : 'bg-[#D8D2C6]'
+        on ? 'bg-teal' : 'bg-idle'
       } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
     >
       <span

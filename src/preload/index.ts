@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
+import type { AppearanceSnapshot, ThemePreference } from '../shared/appearance'
 import type { ProfileResult } from '../shared/profile'
 import type {
   DownloadProgress,
@@ -157,6 +158,12 @@ const api = {
     }): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:set-option', payload),
     setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
       ipcRenderer.invoke('prefs:set-disabled', payload)
+  },
+  /** 外观偏好：跟随系统 / 浅色 / 深色，落盘并同步 nativeTheme */
+  appearance: {
+    get: (): Promise<AppearanceSnapshot> => ipcRenderer.invoke('appearance:get'),
+    set: (preference: ThemePreference): Promise<AppearanceSnapshot> =>
+      ipcRenderer.invoke('appearance:set', preference)
   },
   app: {
     settings: (): Promise<AppSettings> => ipcRenderer.invoke('app:settings'),

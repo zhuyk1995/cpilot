@@ -43,7 +43,7 @@ function ChatGptGlyph({ size }: { size: number }) {
   // 官方标记是闭合的六向结；这里用两个交叠的三角近似它的轮廓，等比不变形
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F]"
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F] ring-1 ring-line"
       style={{ width: size, height: size }}
     >
       <svg width={23 * scale} height={23 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -59,7 +59,7 @@ function ClaudeCodeGlyph({ size }: { size: number }) {
   const scale = size / 44
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F]"
+      className="grid shrink-0 place-items-center rounded-[27%] bg-[#17140F] ring-1 ring-line"
       style={{ width: size, height: size }}
     >
       <span className="font-mono font-bold tracking-tight text-orange" style={{ fontSize: 12 * scale }}>

@@ -56,15 +56,15 @@ export function CostChart({ series, total }: { series: CostPoint[]; total: numbe
           >
             <defs>
               <linearGradient id="cost-area" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#C25A31" stopOpacity="0.2" />
-                <stop offset="100%" stopColor="#C25A31" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--color-orange)" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="var(--color-orange)" stopOpacity="0" />
               </linearGradient>
             </defs>
             <path d={areaPath} fill="url(#cost-area)" />
             <path
               d={linePath}
               fill="none"
-              stroke="#C25A31"
+              stroke="var(--color-orange)"
               strokeWidth="1.6"
               strokeLinejoin="round"
               strokeLinecap="round"

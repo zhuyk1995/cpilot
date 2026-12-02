@@ -45,10 +45,10 @@ export function AppCard({
 
   const status = (() => {
     if (!state) {
-      return { dot: 'bg-[#D8D2C6]', text: loading ? '检测中…' : '状态未知' }
+      return { dot: 'bg-idle', text: loading ? '检测中…' : '状态未知' }
     }
     if (!state.installed) {
-      return { dot: 'bg-[#C9C2B6]', text: '未安装' }
+      return { dot: 'bg-off', text: '未安装' }
     }
     if (state.updateAvailable) {
       return {

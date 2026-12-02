@@ -133,7 +133,7 @@ export function LoginPage() {
             )}
 
             {notice && (
-              <p className="mt-4 rounded-[10px] bg-[#FBF1EC] px-3.5 py-3 text-[12px] leading-relaxed text-[#8A4A22]">
+              <p className="mt-4 rounded-[10px] bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
                 {notice}
               </p>
             )}

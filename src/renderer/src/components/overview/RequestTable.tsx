@@ -47,7 +47,7 @@ export function RequestTable({ requests, filter }: RequestTableProps) {
         </thead>
         <tbody>
           {requests.map((request) => (
-            <tr key={request.id} className="border-b border-line-soft transition-colors last:border-0 hover:bg-[#FBF9F5]">
+            <tr key={request.id} className="border-b border-line-soft transition-colors last:border-0 hover:bg-cream">
               <td className="py-2.5 pl-5 text-muted tabular">{formatClock(request.time)}</td>
               <td className="max-w-[240px] truncate py-2.5 pr-4 text-ink-2" title={request.model}>
                 {modelDisplayName(request.model)}

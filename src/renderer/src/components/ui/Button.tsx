@@ -12,11 +12,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASS: Record<Variant, string> = {
-  primary: 'bg-ink text-white hover:bg-[#2a2620]',
-  outline: 'bg-card text-ink border border-line hover:bg-[#f8f5ef]',
-  ghost: 'text-ink-2 hover:bg-[#efeae1]',
+  primary: 'bg-ink text-canvas hover:bg-ink-hover',
+  outline: 'bg-card text-ink border border-line hover:bg-hover',
+  ghost: 'text-ink-2 hover:bg-hover',
   // 不可逆操作：只染文字与描边，不用实心红，避免误触
-  danger: 'bg-card text-[#C0392B] border border-[#E7C6C0] hover:bg-[#FBEDEA]'
+  danger: 'bg-card text-danger border border-danger-line hover:bg-danger-soft'
 }
 
 const SIZE_CLASS: Record<Size, string> = {

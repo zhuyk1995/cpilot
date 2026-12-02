@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { GatewaySettings, ProbeResult } from '@shared/local'
+import type { ThemePreference } from '@shared/appearance'
 import type { UpdateCheckResult } from '@shared/update'
 import { PageShell } from '../components/layout/PageShell'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
@@ -8,11 +9,19 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { ModelPicker } from '../components/ui/ModelPicker'
+import { Segmented } from '../components/ui/Segmented'
 import { Toggle } from '../components/ui/Toggle'
 import { BRAND } from '../brand'
 import { device } from '../data/mock'
 import { applyToInstalledAgents } from '../lib/applyAll'
+import { useAppearance } from '../lib/appearance'
 import { useProfile } from '../lib/useProfile'
+
+const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' }
+]
 
 function Row({
   label,
@@ -44,6 +53,12 @@ export function SettingsPage() {
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [info, setInfo] = useState({ version: '—', deviceId: device.id, logDir: '' })
   const { profile } = useProfile()
+  const {
+    preference: theme,
+    resolved: resolvedTheme,
+    error: themeError,
+    setPreference
+  } = useAppearance()
 
   /** 版本感知：主进程后台检查的结果 + 手动检查的即时结果 */
   const [update, setUpdate] = useState<UpdateCheckResult | null>(null)
@@ -351,7 +366,7 @@ export function SettingsPage() {
       {/* 账号 */}
       <section className="mt-7 max-w-[760px]">
         <h2 className="text-[15px] font-semibold text-ink">账号</h2>
-        <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
+        <Card className="mt-3 divide-y divide-line px-5">
           <Row label="邮箱">
             <div className="flex items-center justify-end gap-4">
               <span className="truncate">{profile?.email ?? '—'}</span>
@@ -363,10 +378,37 @@ export function SettingsPage() {
         </Card>
       </section>
 
+      {/* 外观：三档，切换即时生效并记住 */}
+      <section className="mt-9 max-w-[760px]">
+        <h2 className="text-[15px] font-semibold text-ink">外观</h2>
+        <Card className="mt-3 divide-y divide-line px-5">
+          <Row label="主题">
+            <div className="flex flex-col items-end gap-1.5">
+              <Segmented
+                options={THEME_OPTIONS}
+                value={theme}
+                onChange={(next) => void setPreference(next)}
+              />
+              <span className="text-[12px] text-muted-2">
+                {theme === 'system'
+                  ? `跟随系统，当前为${resolvedTheme === 'dark' ? '深色' : '浅色'}`
+                  : `已固定为${theme === 'dark' ? '深色' : '浅色'}，不随系统变化`}
+              </span>
+              {themeError && <span className="text-[12px] text-danger">{themeError}</span>}
+            </div>
+          </Row>
+          <div className="py-3.5">
+            <p className="text-[12px] leading-relaxed text-muted">
+              深色适合在编辑器、终端旁边长时间使用；界面颜色与窗口底色会一起切换，并记住到下次启动。
+            </p>
+          </div>
+        </Card>
+      </section>
+
       {/* 本产品：版本、自启、托盘说明 */}
       <section className="mt-9 max-w-[760px]">
         <h2 className="text-[15px] font-semibold text-ink">{BRAND.product}</h2>
-        <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
+        <Card className="mt-3 divide-y divide-line px-5">
           <Row label="版本">
             <div className="flex flex-col items-end gap-1">
               <div className="flex items-center justify-end gap-2">
@@ -375,7 +417,7 @@ export function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setDialogOpen(true)}
-                    className="text-[12px] text-[#C0392B] underline decoration-[#C0392B]/40 underline-offset-2 transition-opacity hover:opacity-70"
+                    className="text-[12px] text-danger underline decoration-danger/40 underline-offset-2 transition-opacity hover:opacity-70"
                   >
                     更新至 {update?.release?.version}
                   </button>
@@ -391,7 +433,7 @@ export function SettingsPage() {
                 )}
               </div>
               {checkMessage && (
-                <span className={`text-[12px] ${checkOk ? 'text-muted-2' : 'text-[#C0392B]'}`}>
+                <span className={`text-[12px] ${checkOk ? 'text-muted-2' : 'text-danger'}`}>
                   {checkMessage}
                 </span>
               )}
@@ -404,7 +446,7 @@ export function SettingsPage() {
             </div>
           </Row>
           <div className="py-3.5">
-            <p className="rounded-[10px] bg-[#F7F3EB] px-3.5 py-3 text-[12px] leading-relaxed text-muted">
+            <p className="rounded-[10px] bg-soft px-3.5 py-3 text-[12px] leading-relaxed text-muted">
               关闭主窗口后，{BRAND.product} 将最小化到系统托盘并继续运行。如需完全退出，请点击页面底部的「退出
               {BRAND.product}」，或右键点击系统托盘图标后选择「退出 {BRAND.product}」。
             </p>
@@ -483,7 +525,7 @@ export function SettingsPage() {
           )}
 
           {probe && (
-            <p className={`mt-2 text-[12px] ${probe.ok ? 'text-teal' : 'text-[#B4482A]'}`}>
+            <p className={`mt-2 text-[12px] ${probe.ok ? 'text-teal' : 'text-danger'}`}>
               {probe.message}
               {probe.latencyMs !== undefined ? ` · ${probe.latencyMs}ms` : ''}
               {probe.modelCount !== undefined ? ` · ${probe.modelCount} 个模型` : ''}
@@ -510,7 +552,7 @@ export function SettingsPage() {
       {/* 隐私与数据 */}
       <section className="mt-9 max-w-[760px]">
         <h2 className="text-[15px] font-semibold text-ink">隐私与数据</h2>
-        <Card className="mt-3 divide-y divide-[#EFE9DF] px-5">
+        <Card className="mt-3 divide-y divide-line px-5">
           <Row label="发送的内容">
             <Paragraph>
               定期向平台发送运行情况（{BRAND.product} 与各应用版本、安装结果、系统与硬件概况、网络情况、杀毒软件名称、登录方式、各应用所用密钥的平台编号和尾号 4
