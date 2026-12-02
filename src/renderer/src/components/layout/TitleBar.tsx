@@ -7,27 +7,23 @@ import { BRAND } from '../../brand'
 import { cn } from '../../lib/format'
 
 /**
- * 品牌标记：与应用图标同一枚钥匙孔（一次登录，所有应用直接用）。
- *
- * 图标底色换成米白之后，标题栏里不必再套一个色块——画布本身就是米白的，
- * 色块会变成一块看不见的方块。这里直接画橙色钥匙孔，深浅两套主题跟着 --color-orange 走。
+ * 品牌标记：与应用图标同一套造型（橙底 + 白色 C，开口处一枚小方块）。
+ * 18px 里只保留「C + 一个方块」，其余两个方块缩到这个尺寸只会变成噪点。
  */
 function Mark() {
   return (
-    <svg
-      width="17"
-      height="17"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0 text-orange"
-    >
-      <circle cx="8" cy="5.2" r="3.7" fill="currentColor" />
-      <path
-        d="M6.85 7.5 6 12.1q-.16 1 .82 1h2.36q.98 0 .82-1L9.15 7.5Z"
-        fill="currentColor"
-      />
-    </svg>
+    <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-[5px] bg-[linear-gradient(160deg,#FDA324,#F3740F)]">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path
+          d="M11.9 14.1A4.4 4.4 0 1 1 11.9 4.9"
+          stroke="#FFFFFF"
+          strokeWidth="2.7"
+          strokeLinecap="round"
+          transform="rotate(8 9 9.4)"
+        />
+        <rect x="12.2" y="12.2" width="2.9" height="2.9" rx="0.85" fill="#B4E1FE" />
+      </svg>
+    </span>
   )
 }
 
