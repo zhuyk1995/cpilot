@@ -20,7 +20,8 @@
     "dl:manifest": "node scripts/make-update-manifest.mjs",
     "release:manifest": "node scripts/make-update-manifest.mjs",
     "release:win": "npm run build && npx electron-builder --win --publish never --config electron-builder.pkg.yml && npm run release:manifest",
-    "dl:serve": "node scripts/serve-dl.mjs"
+    "dl:serve": "node scripts/serve-dl.mjs",
+    "probe:detect": "node --experimental-loader ./scripts/probe/loader.mjs ./scripts/probe/detect.mjs"
   },
   "dependencies": {},
   "devDependencies": {
