@@ -12,8 +12,9 @@ import {
 } from 'electron'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
   ApplyOutcome,
@@ -61,6 +62,7 @@ import { gatewaySettings, writeGateway } from './local/gateway'
 import { installApp, installerInfo, uninstallApp } from './install/apps'
 import { planUninstall, uninstallCpilot } from './uninstall'
 import { revertForUninstall } from './local/uninstall-plan'
+import { clearAgentState } from './local/agent-state'
 import { openApp } from './local/launch'
 import { restartApp } from './local/process'
 import { fetchModels, probeGateway } from './local/probe'
@@ -1284,9 +1286,63 @@ async function registerIpc(): Promise<void> {
   })
 }
 
-const gotLock = app.requestSingleInstanceLock()
+/**
+ * NSIS 从「设置 → 应用 → 卸载」进来时调用的无窗口分支。
+ *
+ * 只在删文件之前跑：备份清单与 %APPDATA%\cpilot 都还在，能真正还原。
+ * 结果写 %TEMP%/cpilot-uninstall.log —— 卸载后 userData 目录可能被删，日志得留在外面。
+ * 失败也返回，但不能把卸载卡死：NSIS 侧不依赖退出码是否成功。
+ */
+const CLEANUP_FLAG = '--cpilot-cleanup'
 
-if (!gotLock) {
+async function runUninstallCleanup(): Promise<number> {
+  const startedAt = Date.now()
+  const lines: string[] = [`cleanup start ${new Date().toISOString()}`]
+  let failed = false
+
+  try {
+    const dir = app.getPath('userData')
+    initLogger(dir)
+    const result = await revertForUninstall(dir)
+    lines.push(`reverted=${result.reverted.join(',') || '-'} failed=${result.failed.join(',') || '-'}`)
+    if (result.failed.length > 0) {
+      failed = true
+      lines.push('skipped local state clear: revert had failures')
+    } else {
+      const cleaned = await clearAgentState(dir)
+      lines.push(`cleared=${cleaned.removed.join(',') || '-'}`)
+    }
+  } catch (error) {
+    failed = true
+    lines.push(`error=${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  lines.push(`done in ${Date.now() - startedAt}ms`)
+  const text = `${lines.join('\n')}\n`
+  try {
+    appendFileSync(join(tmpdir(), 'cpilot-uninstall.log'), text)
+  } catch {
+    // 临时目录写不了也不能影响卸载
+  }
+  log('uninstall', 'system cleanup', lines.join(' | '))
+  return failed ? 1 : 0
+}
+
+const cleanupMode = process.argv.includes(CLEANUP_FLAG)
+if (cleanupMode) {
+  void app.whenReady().then(async () => {
+    const code = await runUninstallCleanup()
+    app.exit(code)
+  })
+  // 30 秒硬兜底：任何一步挂住都要让卸载继续
+  setTimeout(() => app.exit(1), 30_000).unref()
+}
+
+const gotLock = cleanupMode ? false : app.requestSingleInstanceLock()
+
+if (cleanupMode) {
+  // 清理分支已接管：不抢单实例锁、不注册 IPC、不创建窗口
+} else if (!gotLock) {
   app.quit()
 } else {
   app.on('second-instance', () => showMainWindow())
