@@ -60,6 +60,25 @@ function makeDeps(calls: UsageQuery[] = []): DashboardDeps {
           ]
         }
       }
+      if (query.groupBy === 'app') {
+        return {
+          from: query.from ?? '',
+          to: query.to ?? '',
+          bucket: 'day',
+          groupBy: 'app',
+          requests: 0,
+          promptTokens: 0,
+          completionTokens: 0,
+          cachedTokens: 0,
+          costMicro: 0,
+          series: [
+            { id: 'claude', label: 'Claude', points: [{ start: '', requests: 30, promptTokens: 0, completionTokens: 0, cachedTokens: 0, costMicro: 400_000_000 }] },
+            { id: 'claude-code', label: 'Claude Code', points: [{ start: '', requests: 60, promptTokens: 0, completionTokens: 0, cachedTokens: 0, costMicro: 700_000_000 }] },
+            { id: 'chatgpt', label: 'ChatGPT', points: [{ start: '', requests: 12, promptTokens: 0, completionTokens: 0, cachedTokens: 0, costMicro: 100_000_000 }] },
+            { id: 'deepseek', label: 'DeepSeek', points: [{ start: '', requests: 1, promptTokens: 0, completionTokens: 0, cachedTokens: 0, costMicro: 0 }] }
+          ]
+        }
+      }
       if (query.bucket === 'day' && query.from === startOfMonth(NOW, TZ).toISOString()) {
         return {
           from: query.from ?? '',
@@ -169,10 +188,45 @@ test('请求明细映射到表格字段', async () => {
   })
 })
 
-test('sourceApp 透传到所有 usage 与 logs 查询', async () => {
+test('sourceApp 透传到除「应用分布」外的所有 usage 查询', async () => {
   const calls: UsageQuery[] = []
   await buildDashboard(makeDeps(calls), { sourceApp: 'cpilot' })
 
-  assert.equal(calls.length, 4)
-  for (const call of calls) assert.equal(call.sourceApp, 'cpilot')
+  // 五路查询里，按应用分布那一路必须保持全量，否则筛完选项就只剩自己
+  const scoped = calls.filter((call) => call.groupBy !== 'app')
+  assert.equal(scoped.length, 4)
+  for (const call of scoped) assert.equal(call.sourceApp, 'cpilot')
+
+  const appCalls = calls.filter((call) => call.groupBy === 'app')
+  assert.equal(appCalls.length, 1)
+  assert.equal(appCalls[0].sourceApp, undefined)
+})
+
+/**
+ * 筛选项必须由接口的按应用归因生成，而不是前端写死。
+ * 这条同时锁住两件事：分布按消耗排序、这次查询不带 sourceApp（否则筛完就只剩一个选项）。
+ */
+test('按应用归因：返回全部应用并按消耗排序，且不受当前筛选影响', async () => {
+  const calls: UsageQuery[] = []
+  const data = await buildDashboard(makeDeps(calls))
+
+  assert.ok(data.sources)
+  assert.deepEqual(
+    data.sources.map((item) => item.value),
+    ['claude-code', 'claude', 'chatgpt', 'deepseek'],
+    '按消耗从高到低'
+  )
+  assert.equal(data.sources[0].cost, 700)
+  assert.equal(data.sources[0].label, 'Claude Code')
+
+  const appQuery = calls.find((query) => query.groupBy === 'app')
+  assert.ok(appQuery, '应该发出了一次 groupBy=app 的查询')
+  assert.equal(appQuery.sourceApp, undefined, '这项查询不能带 sourceApp')
+
+  // 带筛选时，明细查询仍然要带上 sourceApp
+  const filteredCalls: UsageQuery[] = []
+  await buildDashboard(makeDeps(filteredCalls), { sourceApp: 'claude' })
+  const filteredAppQuery = filteredCalls.find((query) => query.groupBy === 'app')
+  assert.equal(filteredAppQuery?.sourceApp, undefined, '筛选时选项全集依然不带 sourceApp')
+  assert.ok(filteredCalls.some((query) => query.sourceApp === 'claude'), '明细/趋势要按筛选查')
 })

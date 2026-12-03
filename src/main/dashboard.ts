@@ -82,11 +82,13 @@ export async function buildDashboard(
   const windowFrom = new Date(now.getTime() - 29 * 86_400_000).toISOString()
   const sourceApp = options.sourceApp
 
-  const [today, month, trend, byModel, balanceDetail, logs] = await Promise.all([
+  const [today, month, trend, byModel, byApp, balanceDetail, logs] = await Promise.all([
     deps.usage({ from: todayFrom, to, bucket: 'hour', groupBy: 'none', sourceApp }),
     deps.usage({ from: monthFrom, to, bucket: 'day', groupBy: 'none', sourceApp }),
     deps.usage({ from: windowFrom, to, bucket: 'day', groupBy: 'none', sourceApp }),
     deps.usage({ from: windowFrom, to, bucket: 'day', groupBy: 'model', sourceApp }),
+    // 注意不传 sourceApp：这是「有哪些应用可选」的全集，不能跟着当前筛选变化
+    deps.usage({ from: windowFrom, to, bucket: 'day', groupBy: 'app' }),
     deps.balance(),
     deps.logs({ from: windowFrom, to, sourceApp, limit: 12 })
   ])
@@ -107,6 +109,15 @@ export async function buildDashboard(
     .slice(0, 6)
 
   const points = trend.series[0]?.points ?? []
+  const sources = byApp.series
+    .map((series) => ({
+      value: series.id || series.label,
+      label: series.label || series.id,
+      cost: toCredit(series.points.reduce((sum, point) => sum + point.costMicro, 0))
+    }))
+    .filter((item) => Boolean(item.value))
+    .sort((a, b) => b.cost - a.cost)
+
   const costSeries = points.map((point, index) => ({
     day: index + 1,
     amount: toCredit(point.costMicro)
@@ -125,6 +136,7 @@ export async function buildDashboard(
     models,
     costSeries,
     costTotal: toCredit(trend.costMicro),
+    sources,
     requests: logs.items.map((item) => ({
       id: item.requestId,
       time: item.occurredAt,

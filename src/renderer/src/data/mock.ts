@@ -145,8 +145,10 @@ function requestsFor(filter: AppFilter): RequestRecord[] {
 }
 
 /** 仅用于浏览器预览（无主进程桥接）；真实数据走 api:dashboard */
-export function getMockOverview(filter: AppFilter): DashboardData {
-  const share = percentageOf(filter)
+export function getMockOverview(filter: string): DashboardData {
+  // 真实筛选项来自接口的 groupBy=app；预览态只认这三个已知应用，其余按「全部」处理
+  const known: AppFilter = filter !== 'all' && filter in APP_SHARE ? (filter as AppFilter) : 'all'
+  const share = percentageOf(known)
   const monthCost = Number((1173.88 * share).toFixed(2))
   const todayCost = Number((73.89 * share).toFixed(2))
 
@@ -160,9 +162,15 @@ export function getMockOverview(filter: AppFilter): DashboardData {
     monthDaysLeft: 78,
     totalCost: monthCost,
     updatedAt: new Date().toISOString(),
-    models: modelsFor(filter),
+    models: modelsFor(known),
     costSeries: toSeries(DAYS.map((value) => Number((value * share).toFixed(2)))),
     costTotal: monthCost,
-    requests: requestsFor(filter)
+    // 与真实接口同形：预览时筛选器也只列出有消耗的应用
+    sources: Object.entries(APP_SHARE).map(([value, ratio]) => ({
+      value,
+      label: value,
+      cost: Number((1173.88 * ratio).toFixed(2))
+    })),
+    requests: requestsFor(known)
   }
 }

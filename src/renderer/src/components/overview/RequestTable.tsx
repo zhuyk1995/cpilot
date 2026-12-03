@@ -1,32 +1,26 @@
 import { modelDisplayName } from '@shared/model-name'
-import type { AppFilter, RequestRecord } from '../../types'
+import type { RequestRecord } from '../../types'
 import { formatClock, formatCredits, formatInt } from '../../lib/format'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 
 interface RequestTableProps {
   requests: RequestRecord[]
-  filter: AppFilter
-}
-
-const FILTER_LABEL: Record<AppFilter, string> = {
-  all: '全部应用',
-  claude: 'Claude',
-  chatgpt: 'ChatGPT',
-  'claude-code': 'Claude Code'
+  /** 当前筛选的展示名：应用名可能来自接口，这里不自带字典 */
+  filterLabel: string
 }
 
 const HEAD_CELL = 'py-2.5 text-[11px] font-normal text-muted-2'
 
 /** 最近请求明细：概览页底部通栏表格 */
-export function RequestTable({ requests, filter }: RequestTableProps) {
+export function RequestTable({ requests, filterLabel }: RequestTableProps) {
   return (
     <Card className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <h3 className="text-[14px] font-semibold text-ink">最近请求</h3>
         <div className="flex items-center gap-3">
           <span className="text-[12px] text-muted">
-            最新 {requests.length} 条（{FILTER_LABEL[filter]}）
+            最新 {requests.length} 条（{filterLabel}）
           </span>
           <Button variant="ghost" size="sm" onClick={() => console.log('[renderer] view all requests')}>
             查看全部

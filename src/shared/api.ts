@@ -57,6 +57,16 @@ export interface DashboardRequest {
 }
 
 /** 概览页数据；金额单位一律为积分（1 积分 = ¥1） */
+/** 按应用归因的用量分布（接口 groupBy=app） */
+export interface DashboardSource {
+  /** 原样回传给 usage/logs 的 sourceApp 值 */
+  value: string
+  /** 后端给的展示名，前端会优先用已知应用的本地名称 */
+  label: string
+  /** 近 30 天消耗（积分），用于排序 */
+  cost: number
+}
+
 export interface DashboardData {
   balance: number
   todayCost: number
@@ -79,6 +89,11 @@ export interface DashboardData {
   models: DashboardModel[]
   costSeries: DashboardPoint[]
   costTotal: number
+  /**
+   * 有调用量的应用，按消耗排序。筛选项由它生成，而不是前端写死——
+   * 平台加了新应用、或某个应用还没产生调用，界面都能自动对上。
+   */
+  sources?: DashboardSource[]
   requests: DashboardRequest[]
 }
 

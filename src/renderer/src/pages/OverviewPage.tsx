@@ -20,7 +20,24 @@ import { useLocalDetect } from '../lib/useLocalDetect'
 import { usePrefs } from '../lib/usePrefs'
 import { applyToInstalledAgents, ensureProvisionedKey, pendingTargets } from '../lib/applyAll'
 import { useProfile } from '../lib/useProfile'
-import type { AppFilter } from '../types'
+import type { LocalTargetId } from '@shared/local'
+
+/** 已知应用的展示名；接口返回的 sourceApp 若不在其中，就用接口给的 label */
+const APP_LABEL: Record<string, string> = {
+  claude: 'Claude',
+  chatgpt: 'ChatGPT',
+  'claude-code': 'Claude Code',
+  deepseek: 'DeepSeek',
+  loop: 'Loop',
+  'aigc-studio': 'AIGC Studio'
+}
+
+/** 接口不支持 groupBy=app 时的兜底：保持最早支持的那三个 */
+const FALLBACK_FILTERS = [
+  { value: 'claude', label: 'Claude' },
+  { value: 'chatgpt', label: 'ChatGPT' },
+  { value: 'claude-code', label: 'Claude Code' }
+]
 
 /** 加载骨架：保持与真实内容一致的版式，避免数据回来时整页跳动 */
 function LoadingSkeleton() {
@@ -85,7 +102,7 @@ function Placeholder({
 
 export function OverviewPage() {
   const navigate = useNavigate()
-  const [filter, setFilter] = useState<AppFilter>('all')
+  const [filter, setFilter] = useState<string>('all')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
   const { state, refresh } = useDashboard(filter === 'all' ? undefined : filter)
   const { disabled: hiddenApps } = usePrefs()
@@ -110,6 +127,27 @@ export function OverviewPage() {
       : state.status === 'preview'
         ? getMockOverview(filter)
         : null
+
+  /**
+   * 筛选项来自接口的按应用归因（groupBy=app），不再写死。
+   * 平台加了新应用、或某个应用还没产生调用，界面都能自动对上；
+   * 接口不支持这项分组时，退回最早支持的那三个，行为与之前一致。
+   */
+  const filterOptions = (() => {
+    const fromApi = data?.sources ?? []
+    const items =
+      fromApi.length > 0
+        ? fromApi.map((item) => ({ value: item.value, label: APP_LABEL[item.value] ?? item.label }))
+        : FALLBACK_FILTERS
+
+    const withAll = [{ value: 'all', label: '全部' }, ...items]
+    // 当前选中的应用如果不在新列表里（数据刷新后消失），补一条，避免控件显示为未选中
+    if (filter === 'all' || withAll.some((item) => item.value === filter)) return withAll
+    return [...withAll, { value: filter, label: APP_LABEL[filter] ?? filter }]
+  })()
+
+  const filterLabel =
+    filter === 'all' ? '全部应用' : (filterOptions.find((item) => item.value === filter)?.label ?? filter)
 
   /** 登录后自动补齐配置：每个会话只尝试一次，失败只提示不打断 */
   const [autoMessage, setAutoMessage] = useState('')
@@ -236,16 +274,7 @@ export function OverviewPage() {
                     筛选只影响统计口径，不改变扣费
                   </p>
                 </div>
-                <Segmented
-                  value={filter}
-                  onChange={setFilter}
-                  options={[
-                    { value: 'all', label: '全部' },
-                    { value: 'claude', label: 'Claude' },
-                    { value: 'chatgpt', label: 'ChatGPT' },
-                    { value: 'claude-code', label: 'Claude Code' }
-                  ]}
-                />
+                <Segmented value={filter} onChange={setFilter} options={filterOptions} />
               </div>
 
               <div className="mt-3">
@@ -262,7 +291,7 @@ export function OverviewPage() {
               <ModelDistribution models={data.models} />
             </div>
 
-            <RequestTable requests={data.requests} filter={filter} />
+            <RequestTable requests={data.requests} filterLabel={filterLabel} />
           </>
         )}
       </PageBody>
