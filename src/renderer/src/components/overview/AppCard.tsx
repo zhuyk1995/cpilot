@@ -74,7 +74,7 @@ export function AppCard({
   return (
     <Card className="flex flex-col gap-3 px-5 py-4 transition-shadow hover:shadow-card-hover">
       <div className="flex items-center gap-3">
-        <AppGlyph id={app.id} size={44} />
+        <AppGlyph id={app.id} size={44} icon={state?.icon} />
 
         <div className="min-w-0 flex-1">
           <div className="text-[14px] font-semibold tracking-tight text-ink">{app.name}</div>

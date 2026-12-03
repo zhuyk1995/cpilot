@@ -14,6 +14,17 @@ export type LocalTargetId =
 /** 安装来源：商店包 / 已知路径 / 开始菜单入口 / 未识别 */
 export type InstallSource = 'appx' | 'path' | 'pwa' | 'unknown'
 
+/**
+ * 应用图标：从本机安装包里读出来的官方图标（data URL）。
+ * 取不到就没有这个字段，界面回退到内置图形。
+ */
+export interface AppIcon {
+  /** data:image/png;base64 */
+  url: string
+  /** 图标自带底板（如 Claude 的橙色圆角块）；false 表示单色线条，需要按主题反色 */
+  plated: boolean
+}
+
 export interface LocalAppState {
   id: LocalTargetId
   label: string
@@ -40,6 +51,8 @@ export interface LocalAppState {
   keyFingerprint?: string
   /** 探测过程中的非致命问题，用于排查 */
   error?: string
+  /** 本机安装包里读到的官方图标；拿不到时为空，界面用内置图形兜底 */
+  icon?: AppIcon
   /** 安装来源：PowerShell 查到的商店包（AppX/MSIX）或磁盘路径 */
   installSource?: InstallSource
   /** 启动标识：商店包为 AUMID，独立安装为 exe 绝对路径 */

@@ -6,6 +6,7 @@ import { loadInstallers, type InstallerEntry } from '../install/manifest.ts'
 import { readAccess } from './access.ts'
 import { resolveFromRegistry } from './install-locate.ts'
 import { readRunningState } from './process.ts'
+import { readAppIcon } from './app-icon.ts'
 import { readDesktopVersion } from './exe-version.ts'
 import {
   normalizeVersion,
@@ -254,13 +255,17 @@ async function buildReport(
   // 一次 tasklist 补全运行状态：配置写完后界面要提示「重启才生效」
   const apps = await readRunningState(detected, { blocking })
 
+  // 图标只对已安装的应用有意义；读的是本机安装包里的官方资源，走内存缓存，
+  // 命中后几乎零成本，未命中也就几毫秒（一个 PNG 解码）
+  const withIcons = apps.map((state) => (state.installed ? { ...state, icon: readAppIcon(state) } : state))
+
   return {
     platform: process.platform,
     scannedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
     phase,
     stale,
-    apps
+    apps: withIcons
   }
 }
 

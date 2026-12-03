@@ -413,7 +413,7 @@ export function AppDetailPage() {
       {/* 与设置页同一套版心：窗口变宽时内容居中，不贴左上角 */}
       <PageBody>
       <div className="flex items-start gap-4">
-        <AppGlyph id={app.id} />
+        <AppGlyph id={app.id} icon={state?.icon} />
 
         <div className="min-w-0 flex-1">
           <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink">{app.name}</h1>

@@ -2,6 +2,7 @@
  * 应用品牌图标：概览卡片、侧边栏、详情页共用同一套，避免两处图标长不一样。
  * 每个 glyph 都自带底色方块；size 只控制方块边长，内部图案等比缩放。
  */
+import type { AppIcon } from '@shared/local'
 import type { AppId } from '../../types'
 
 function ClaudeGlyph({ size }: { size: number }) {
@@ -134,7 +135,57 @@ function AigcStudioGlyph({ size }: { size: number }) {
   )
 }
 
-export function AppGlyph({ id, size = 44 }: { id: AppId; size?: number }) {
+export function AppGlyph({
+  id,
+  size = 44,
+  icon
+}: {
+  id: AppId
+  size?: number
+  /** 本机安装包里读到的官方图标；有就优先用它，没有回退到下面的内置图形 */
+  icon?: AppIcon
+}) {
+  if (icon?.url) {
+    // 自带底板的完整图标（Claude 的橙色圆角块）：直接圆角裁切
+    if (icon.plated) {
+      return (
+        <img
+          src={icon.url}
+          width={size}
+          height={size}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="shrink-0 rounded-[27%] object-contain select-none"
+        />
+      )
+    }
+
+    // 单色线条（ChatGPT 的花形）：套一层语义色块，深色主题下由 .mono-brand-icon 反色
+    const inner = Math.round(size * 0.74)
+    return (
+      <span
+        className="grid shrink-0 place-items-center rounded-[27%] bg-soft ring-1 ring-line/60"
+        style={{ width: size, height: size }}
+      >
+        <img
+          src={icon.url}
+          width={inner}
+          height={inner}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="mono-brand-icon select-none"
+        />
+      </span>
+    )
+  }
+
+  return <BrandGlyph id={id} size={size} />
+}
+
+/** 内置图形：本机读不到官方图标时兜底（未安装、CLI 应用等） */
+function BrandGlyph({ id, size = 44 }: { id: AppId; size?: number }) {
   if (id === 'chatgpt') return <ChatGptGlyph size={size} />
   if (id === 'claude-code') return <ClaudeCodeGlyph size={size} />
   if (id === 'deepseek') return <DeepSeekGlyph size={size} />

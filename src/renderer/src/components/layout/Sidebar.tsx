@@ -106,7 +106,7 @@ export function Sidebar() {
         }
       >
         {item.glyph ? (
-          <AppGlyph id={item.glyph} size={20} />
+          <AppGlyph id={item.glyph} size={20} icon={localApps?.[item.glyph]?.icon} />
         ) : Icon ? (
           <Icon size={17} strokeWidth={1.9} className="shrink-0" />
         ) : null}

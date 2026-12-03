@@ -14,7 +14,17 @@ export const shell = {
     return ''
   }
 }
-export const nativeImage = { createFromPath: () => ({ resize: () => ({}) }), createEmpty: () => ({ resize: () => ({}) }) }
+export const nativeImage = {
+  // 探测脚本里不需要真图标：isEmpty 返回 true，readAppIcon 会直接放弃
+  createFromPath: () => ({
+    isEmpty: () => true,
+    getSize: () => ({ width: 0, height: 0 }),
+    resize: () => ({ getSize: () => ({ width: 0, height: 0 }), toBitmap: () => Buffer.alloc(0), toDataURL: () => '' }),
+    toBitmap: () => Buffer.alloc(0),
+    toDataURL: () => ''
+  }),
+  createEmpty: () => ({ resize: () => ({}) })
+}
 export const ipcMain = { handle: () => {}, on: () => {} }
 export const safeStorage = { isEncryptionAvailable: () => false, encryptString: () => Buffer.from(''), decryptString: () => '' }
 export const BrowserWindow = class {}
