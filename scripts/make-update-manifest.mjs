@@ -105,7 +105,7 @@ function platformOf(name) {
 
 /** 没传 --from-dir 时，从打包配置里读 directories.output，保证对当前产物生效 */
 function outputDirFromConfig() {
-  for (const config of ['electron-builder.pkg.yml', 'electron-builder.yml']) {
+  for (const config of ['electron-builder.yml']) {
     const path = resolve(config)
     if (!existsSync(path)) continue
     const match = readFileSync(path, 'utf8').match(/^\s*output:\s*(\S+)\s*$/m)

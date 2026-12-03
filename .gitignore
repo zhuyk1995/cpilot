@@ -14,13 +14,9 @@ Thumbs.db
 build-out/
 release-fresh/
 locktest/
-electron-builder.pkg.yml
 
 # 图标预览（npm run gen:icon -- --preview 生成，用于逐档检查）
 build/icon-preview/
-
-# 本地预览（截图/调试用浏览器 profile）
-.preview/
 
 # 本地预览（截图/调试用浏览器 profile）
 .preview/

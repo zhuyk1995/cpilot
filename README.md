@@ -51,14 +51,15 @@ npm run build        # typecheck + 打包到 out/
 npm run ci:version -- --set 0.1.5     # 正式版本号
 npm run build
 NODE_OPTIONS="" npx electron-builder --win --publish never \
-  --config electron-builder.yml -c.directories.output=release-out
+  -c.directories.output=release-out
 cp release-out/CPilot-Setup-*.exe release/
 node scripts/make-update-manifest.mjs --file release/CPilot-Setup-0.1.5-x64.exe --out release/latest.json
 ```
 
-> 打包时不要用 `electron-builder.pkg.yml`（那个文件保留给历史流水线，输出目录写死在 `release-pkg18`）。
-> 也不要省掉 `-c.directories.output`：`release/win-unpacked` 被占用时，electron-builder 会在
-> `unlink app.asar` 上报 EBUSY，换个空目录最省事。
+> 打包只用仓库里的 `electron-builder.yml`（extraResources、electronDist、nsis 卸载钩子都在里面）。
+> 输出目录必须用 `-c.directories.output=...` 临时指定：`release/win-unpacked` 被占用时，
+> electron-builder 会在 `unlink app.asar` 上报 EBUSY，换个空目录最省事。
+> 一条命令即可：`npm run release:win`（输出到 `release-pkg-<version>/`，并生成 latest.json）。
 
 ---
 

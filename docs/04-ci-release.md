@@ -239,7 +239,7 @@ node scripts/publish-release.mjs --tag v0.1.1 --file release/CPilot-Setup-0.1.1-
 
 ```bash
 npx electron-builder --win --publish never \
-  --config.directories.output="C:/Users/<你>/cpilot-dist"
+  -c.directories.output="C:/Users/<你>/cpilot-dist"
 ```
 
 生成后再把 exe 复制回 `release/` 即可。根治办法是把这个项目目录加入杀软/DLP 排除项。
@@ -272,30 +272,41 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electr
 #    输出目录换新的，避免 emptyDir 触发删除
 npx electron-builder --win --publish never \
   -c.electronDist=node_modules/electron/dist \
-  -c.directories.output=release-pkg3
+  -c.directories.output=release-pkg-3
 ```
 
 仍会卡在 locale 裁剪（`electronLanguages` 要删 50 个 `*.pak`，触发 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。
-本地出包时改用去掉该字段的临时配置即可（已加入 `.gitignore`）：
+本地出包时清空 `NODE_OPTIONS` 即可（垫片不加载就不会拦），**不要为此删掉 `electronLanguages`**：
 
 ```bash
-# electron-builder.pkg.yml = electron-builder.yml 去掉 electronLanguages，
-# 并把 directories.output 指向全新目录、补 electronDist
-npx electron-builder --win --publish never --config electron-builder.pkg.yml
+NODE_OPTIONS="" npx electron-builder --win --publish never \
+  -c.directories.output=release-pkg-3
 ```
 
-产物：`release-pkg3/CPilot-Setup-<version>-x64.exe`（119MB，含全部 locale，未签名）。
+产物：`release-pkg-3/CPilot-Setup-<version>-x64.exe`（约 108MB，未签名）。
 
 ### 已确认可用的完整命令
+
+最省事的一条（推荐，输出 `release-pkg-<version>/` 并自动生成清单）：
+
+```bash
+npm run release:win
+```
+
+手动等价命令：
 
 ```bash
 npm run ci:version && npm run build
 NODE_OPTIONS="" npx electron-builder --win --publish never \
-  --config.directories.output="C:/Users/<你>/cpilot-dist"
+  -c.directories.output="C:/Users/<你>/cpilot-dist"
 ```
 
-> 2026-12-02 更新：`electron-builder.pkg.yml` 已**补回** `electronLanguages`（只留 zh-CN / en-US）。
-> 若本机出包又卡在 locale 裁剪，先清空 `NODE_OPTIONS` 再跑（垫片不加载就不会拦），
+> 2026-12-03 更新：`electron-builder.pkg.yml` 已删除。它只是 `electron-builder.yml` 的手抄副本，
+> 且漏了 `nsis.include`（卸载还原钩子），输出目录还写死成 `release-pkg18`。
+> 现在仓库里只有一份打包配置，输出目录在命令行（`-c.directories.output`）或由 `npm run release:win` 传入；
+> `release-*` 仍然整体 ignore。换机器或上 CI 只需 clone 仓库，不再缺文件。
+>
+> 若本机出包又卡在 locale 裁剪，先清空 `NODE_OPTIONS` 再跑，
 > 或先把 `node_modules/electron/dist/locales` 裁到两个 pak；
 > **不要把该字段再删掉**——那会 55 个语言包（49MB）重新进包，见 §8。
 
@@ -311,7 +322,7 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 | 项 | 改前 | 改后 | 说明 |
 | --- | --- | --- | --- |
 | `app.asar` | 39.4MB（5153 个文件） | **0.98MB** | `lucide-react` / `react*` / `react-router*` 从 `dependencies` 移到 `devDependencies`——它们早已被 Vite 打进 renderer chunk，之前是**整包重复**进了 asar |
-| `locales/` | 49MB / 55 个 pak | **1.2MB / 2 个** | `electronLanguages: [zh-CN, en-US]`；`electron-builder.pkg.yml` 之前漏了这个字段 |
+| `locales/` | 49MB / 55 个 pak | **1.2MB / 2 个** | `electronLanguages: [zh-CN, en-US]`；旧本地副本曾漏掉这个字段 |
 | 安装包 | 118.7MB | **107.8MB** | 解包体积 397MB → 311MB |
 
 > 注意 `lucide-react` 本身 48MB，但**按需打包是好的**：renderer chunk 里搜不到任何未使用的图标名，
