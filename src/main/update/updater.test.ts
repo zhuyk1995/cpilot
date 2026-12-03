@@ -188,3 +188,38 @@ test('新版本没有匹配安装包时给出 no_asset，不误报可下载', as
     }
   })
 })
+
+test('同一个新版本只通知一次：三分钟一轮不会把弹窗反复推回来', async () => {
+  await withFeed('9.9.9', async (baseUrl) => {
+    const notified: string[] = []
+    const { updater, dir } = await makeUpdater(baseUrl, {
+      onAvailable: (result) => notified.push(result.release?.version ?? '')
+    })
+    try {
+      await updater.check(true)
+      await updater.check(true)
+      await updater.check(true)
+      assert.deepEqual(notified, ['9.9.9'])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+test('已是最新时不重复写日志：高频轮询不会把有效日志冲掉', async () => {
+  await withFeed('0.1.0', async (baseUrl) => {
+    const lines: string[] = []
+    const { updater, dir } = await makeUpdater(baseUrl, {
+      currentVersion: '1.0.0',
+      logger: (line) => lines.push(line)
+    })
+    try {
+      await updater.check(true)
+      await updater.check(true)
+      await updater.check(true)
+      assert.equal(lines.filter((line) => line.startsWith('update check ok')).length, 1)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})

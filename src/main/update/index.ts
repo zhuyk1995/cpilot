@@ -66,6 +66,13 @@ export function createUpdater(options: UpdaterOptions): Updater {
   let inFlight: Promise<UpdateCheckResult> | null = null
   let downloading: Promise<DownloadResult> | null = null
   let downloaded: Downloaded | null = null
+  /**
+   * 检查间隔拉到分钟级以后，同一条结论会被反复算出来：
+   * 「已是最新」每 3 分钟写一行日志、同一个新版本每 3 分钟推一次通知，
+   * 日志会被冲掉、托盘菜单会被反复重建。这里记住上一次的结论，只在结论变化时才动作。
+   */
+  let lastLoggedKey = ''
+  let lastNotifiedVersion = ''
 
   async function runCheck(): Promise<UpdateCheckResult> {
     const feed = await fetchLatestRelease(config)
@@ -81,7 +88,12 @@ export function createUpdater(options: UpdaterOptions): Updater {
         hasUpdate: false
       }
       lastResult = failed
-      options.logger(`update check failed: ${feed.code ?? 'unknown'} ${feed.message ?? ''}`.trim())
+      // 同样的失败不重复刷日志（断网时每 3 分钟一条会把有效日志冲掉），结论变化才记
+      const failedKey = `fail:${feed.code ?? 'unknown'}`
+      if (failedKey !== lastLoggedKey) {
+        lastLoggedKey = failedKey
+        options.logger(`update check failed: ${feed.code ?? 'unknown'} ${feed.message ?? ''}`.trim())
+      }
       return failed
     }
 
@@ -104,10 +116,20 @@ export function createUpdater(options: UpdaterOptions): Updater {
     if (hasUpdate && asset) {
       downloaded = downloaded?.version === release.version ? downloaded : null
     }
-    options.logger(
-      `update check ok: current=${result.current} latest=${release.version} hasUpdate=${hasUpdate} asset=${asset?.name ?? '-'}`
-    )
-    if (hasUpdate) options.onAvailable?.(result)
+
+    const okKey = `ok:${release.version}:${hasUpdate}:${asset?.name ?? '-'}`
+    if (okKey !== lastLoggedKey) {
+      lastLoggedKey = okKey
+      options.logger(
+        `update check ok: current=${result.current} latest=${release.version} hasUpdate=${hasUpdate} asset=${asset?.name ?? '-'}`
+      )
+    }
+
+    // 同一个版本只通知一次：用户点了「稍后」，不该每 3 分钟再弹回来
+    if (hasUpdate && release.version !== lastNotifiedVersion) {
+      lastNotifiedVersion = release.version
+      options.onAvailable?.(result)
+    }
     return result
   }
 

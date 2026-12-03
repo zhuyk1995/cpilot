@@ -146,8 +146,13 @@ const UPDATE_CONFIG = {
   token: process.env['CPILOT_GITEE_TOKEN'],
   manifestUrl: resolveUpdateFeed()
 }
-/** 版本检查间隔（首次检查并入启动队列，不再单独计时） */
-const UPDATE_INTERVAL = 6 * 60 * 60_000
+/**
+ * 版本检查间隔：3 分钟。
+ * 原来 6 小时是为了省请求，代价是发版后要等半天才有人看到提示；
+ * 清单只是几 KB 的静态文件，三分钟一次的请求量可以接受。
+ * 重复的「已是最新」不会重复写日志，同一个新版本也只通知一次（见 update/index.ts）。
+ */
+const UPDATE_INTERVAL = 3 * 60_000
 
 /**
  * 启动后的后台任务排队执行：等首屏绘制完再开始，彼此错开 600ms。
