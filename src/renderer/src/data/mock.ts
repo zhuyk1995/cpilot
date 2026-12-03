@@ -50,10 +50,17 @@ export const apps: AppInfo[] = [
   { id: 'aigc-studio', name: 'AIGC Studio', version: '', ready: false }
 ]
 
-/** 概览页展示的桌面应用卡（与参考界面一致：Claude 通过侧边栏进入，不在概览展示） */
-export const dashboardApps: AppInfo[] = apps.filter(
-  (app) => app.id !== 'claude' && app.id !== 'loop'
-)
+/**
+ * 概览页展示的桌面应用卡：与侧边栏保持同一份清单与顺序。
+ *
+ * 这张表只负责「有哪些卡、按什么顺序」，状态一律来自真实探测（`localApps`），
+ * 这里的 version / ready 只在浏览器预览时兜底。
+ *
+ * 早先这里 filter 掉了 claude 与 loop（照早期参考稿做的），后果是：
+ * 装了 Loop、侧边栏也有绿点，概览却一张卡都没有；六张卡也会排成 3+1，
+ * 右边空一大块。现在去掉过滤，六张卡正好两行三列。
+ */
+export const dashboardApps: AppInfo[] = apps
 
 /** 预览用的 30 天曲线：工作日高、周末低，总和归一到月消耗（否则图上会出现一根假的尖峰） */
 const DAY_SHAPE = Array.from({ length: 30 }, (_, index) => {
