@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import type { AppIcon } from '@shared/local'
 import type { AppId } from '../../types'
 import { BRAND_PATHS } from './brand-paths'
+import loopBrand from '../../assets/brand/loop.png'
 
 /** 底板：圆角方块，比圆角矩形更接近系统应用图标的观感 */
 function Tile({ size, bg, children }: { size: number; bg: string; children: ReactNode }) {
@@ -75,17 +76,19 @@ function DeepSeekGlyph({ size }: { size: number }) {
 }
 
 function LoopGlyph({ size }: { size: number }) {
-  const scale = size / 44
-  // Loop 安装包里只有 NSIS 通用图标，没有品牌图；保持中性循环箭头，不冒充别的品牌
+  // Loop 是 Tauri 应用，安装目录里没有独立图标文件；
+  // 这张 256×256 PNG 是从它自己的 echo-hand.exe 里提取的（scripts/extract-exe-icon.mjs），
+  // 自带黑色圆角底板，所以不再套 Tile。
   return (
-    <Tile size={size} bg="#1F6F5C">
-      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M19 8.5A7.6 7.6 0 0 0 6.4 7.1L4.4 9" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-        <path d="M4.4 4.9v4.1h4.1" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M5 15.5a7.6 7.6 0 0 0 12.6 1.4l2-1.9" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
-        <path d="M19.6 19.1V15h-4.1" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </Tile>
+    <img
+      src={loopBrand}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className="shrink-0 rounded-[24%] object-contain select-none"
+    />
   )
 }
 

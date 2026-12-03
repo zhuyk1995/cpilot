@@ -34,6 +34,14 @@ for (let i = 0; i < count; i += 1) {
 if (!best) throw new Error('ICO 里没有图像')
 
 const b = ico.subarray(best.offset, best.offset + best.bytes)
+
+// 256×256 的条目在 ICO 里通常是直接内嵌 PNG（不是 DIB），原样写出即可
+if (b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') {
+  writeFileSync(output, b)
+  console.log(`已提取 PNG 条目：${best.width}×${best.height}，${b.length} 字节`)
+  process.exit(0)
+}
+
 const headerSize = u32(b, 0)
 if (headerSize !== 40) throw new Error(`不支持的 DIB 头大小：${headerSize}`)
 const width = Math.abs(b.readInt32LE(4))
