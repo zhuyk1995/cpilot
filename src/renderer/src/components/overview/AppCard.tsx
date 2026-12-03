@@ -63,9 +63,10 @@ export function AppCard({
         text: `可更新至 ${state.latestVersion ?? ''}`.trim()
       }
     }
-    // 正在运行：配置改动要重启才生效，详情页可一键重启
+    // 正在运行：配置改动要重启才生效，详情页可一键重启；卡片只写「运行中」，
+    // 这句话在卡片里会把状态行撑满，也解释不了什么
     if (state.running) {
-      return { dot: 'bg-teal', text: selfManaged ? '运行中' : '运行中 · 配置改动需重启' }
+      return { dot: 'bg-teal', text: '运行中' }
     }
     return { dot: 'bg-teal', text: state.version ? `已就绪 · ${state.version}` : '已就绪' }
   })()
