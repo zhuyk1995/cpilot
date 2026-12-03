@@ -9,6 +9,8 @@
  * 因此「dev 快照 → 正式版」会被正确识别为升级。
  */
 
+import type { ErrorCode } from './errors'
+
 export interface UpdateAsset {
   name: string
   url: string
@@ -38,16 +40,7 @@ export interface UpdateRelease {
   assets: UpdateAsset[]
 }
 
-export type UpdateErrorCode =
-  | 'network'
-  | 'timeout'
-  | 'not_found'
-  | 'unauthorized'
-  | 'rate_limited'
-  | 'feed_invalid'
-  | 'no_asset'
-  | 'config'
-  | 'unknown'
+export type UpdateErrorCode = ErrorCode
 
 export interface UpdateCheckResult {
   ok: boolean
@@ -69,6 +62,8 @@ export interface DownloadProgress {
   total: number
   percent: number
   phase: 'downloading' | 'verifying' | 'ready' | 'failed'
+  /** phase 为 failed 时的统一错误码 */
+  code?: ErrorCode
   message?: string
 }
 
@@ -77,11 +72,16 @@ export interface DownloadResult {
   path?: string
   message?: string
   code?: UpdateErrorCode
+  /** 技术细节（状态码、校验结果），只进日志，界面不渲染 */
+  detail?: string
 }
 
 export interface InstallResult {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  /** 技术细节，只进日志 */
+  detail?: string
 }
 
 export interface ParsedVersion {

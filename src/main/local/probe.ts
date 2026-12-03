@@ -1,4 +1,5 @@
 import type { ModelListResult, ModelOption, ProbeResult } from '../../shared/local'
+import { errorText } from '../../shared/errors.ts'
 
 /**
  * 网关探测：一次 GET {baseUrl}/v1/models，同时服务「测试连接」与「获取模型列表」。
@@ -44,7 +45,7 @@ async function callModels(input: {
   const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
 
   if (!baseUrl) {
-    return { ok: false, code: 'network', message: '请先填写网关地址', latencyMs: 0, models: [] }
+    return { ok: false, code: 'invalid_url', message: errorText('invalid_url'), latencyMs: 0, models: [] }
   }
 
   let url: URL
@@ -53,8 +54,8 @@ async function callModels(input: {
   } catch {
     return {
       ok: false,
-      code: 'network',
-      message: '网关地址格式不对，应以 http(s):// 开头',
+      code: 'invalid_url',
+      message: errorText('invalid_url'),
       latencyMs: 0,
       models: []
     }
@@ -88,9 +89,9 @@ async function callModels(input: {
       return {
         ok: false,
         status,
-        code: 'unauthorized',
+        code: 'auth_failed',
         // 别只说「重新登录」：如果密钥来自平台、地址却是别的网关，重登多少次都是同一把
-        message: '这个地址拒绝了当前密钥（401），请确认地址与密钥来自同一平台',
+        message: errorText('auth_failed'),
         latencyMs,
         models: [],
         target
@@ -101,7 +102,7 @@ async function callModels(input: {
         ok: false,
         status,
         code: 'payment_required',
-        message: '账号余额不足，请先充值',
+        message: errorText('payment_required'),
         latencyMs,
         models: [],
         target
@@ -112,7 +113,7 @@ async function callModels(input: {
         ok: false,
         status,
         code: 'rate_limited',
-        message: '操作太频繁，请稍后再试',
+        message: errorText('rate_limited'),
         latencyMs,
         models: [],
         target
@@ -123,7 +124,7 @@ async function callModels(input: {
         ok: false,
         status,
         code: 'not_found',
-        message: '服务地址不对，请联系管理员确认',
+        message: errorText('not_found'),
         latencyMs,
         models: [],
         target
@@ -133,8 +134,8 @@ async function callModels(input: {
     return {
       ok: false,
       status,
-      code: 'network',
-      message: '服务暂时不可用，请稍后再试',
+      code: 'server_error',
+      message: errorText('server_error'),
       latencyMs,
       models: [],
       target
@@ -145,8 +146,8 @@ async function callModels(input: {
     if (name === 'TimeoutError' || name === 'AbortError') {
       return {
         ok: false,
-        code: 'network',
-        message: '连接超时，请检查网络或代理',
+        code: 'timeout',
+        message: errorText('timeout'),
         latencyMs,
         models: []
       }
@@ -154,7 +155,7 @@ async function callModels(input: {
     return {
       ok: false,
       code: 'network',
-      message: '连接失败，请检查网络后重试',
+      message: errorText('network'),
       latencyMs,
       models: []
     }

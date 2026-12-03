@@ -3,6 +3,8 @@
  * 只放纯类型，不放运行时代码，避免两侧构建产物互相牵连。
  */
 
+import type { ErrorCode } from './errors'
+
 export type LocalTargetId =
   | 'claude'
   | 'chatgpt'
@@ -119,6 +121,8 @@ export interface BackupSummary {
 export interface ApplyOutcome {
   ok: boolean
   backupId?: string
+  /** 统一错误码；文案由界面按映射表渲染 */
+  code?: ErrorCode
   /** 失败时的用户可读原因 */
   message?: string
   changes: Array<{ targetId: LocalTargetId; path: string; changedLines: number }>
@@ -129,6 +133,7 @@ export interface RevertOutcome {
   ok: boolean
   restoredPath?: string
   alreadyRestored?: boolean
+  code?: ErrorCode
   message?: string
 }
 
@@ -179,7 +184,10 @@ export interface AccessWriteInput {
 
 export interface AccessWriteOutcome {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  /** 技术细节，只进日志 */
+  detail?: string
   configPath?: string
   backupId?: string
   /** 写入后回读到的接入态，UI 可直接替换展示 */
@@ -195,7 +203,7 @@ export interface ModelOption {
 export interface ModelListResult {
   ok: boolean
   models: ModelOption[]
-  code?: 'ok' | 'unauthorized' | 'payment_required' | 'rate_limited' | 'not_found' | 'network'
+  code?: 'ok' | ErrorCode
   message?: string
   latencyMs?: number
   /** 实际请求的地址（host + path）：401 时能立刻看出是不是打错了网关 */
@@ -206,7 +214,7 @@ export interface ModelListResult {
 export interface ProbeResult {
   ok: boolean
   status?: number
-  code?: 'ok' | 'unauthorized' | 'payment_required' | 'rate_limited' | 'not_found' | 'network'
+  code?: 'ok' | ErrorCode
   message?: string
   latencyMs?: number
   modelCount?: number
@@ -241,12 +249,17 @@ export interface AppInstallProgress {
   total: number
   percent: number
   bytesPerSecond: number
+  /** 统一错误码：phase 为 error 时由界面据此取文案 */
+  code?: ErrorCode
   message?: string
 }
 
 export interface InstallOutcome {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  /** 技术细节，只进日志 */
+  detail?: string
   /** 是否已拉起安装器 / 下载页 */
   launched?: boolean
   path?: string
@@ -254,5 +267,8 @@ export interface InstallOutcome {
 
 export interface UninstallOutcome {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  /** 技术细节，只进日志 */
+  detail?: string
 }

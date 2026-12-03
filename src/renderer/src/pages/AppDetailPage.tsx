@@ -15,6 +15,7 @@ import { BRAND } from '../brand'
 import { apps } from '../data/mock'
 import { formatBytes, formatSpeed } from '../lib/format'
 import { useInstallProgress } from '../lib/installStore'
+import { failureText, outcomeText } from '../lib/error-copy'
 import { useLocalDetect } from '../lib/useLocalDetect'
 import { notifyPrefsChanged } from '../lib/usePrefs'
 
@@ -109,7 +110,7 @@ function ActionRow({
 
 const PHASE_LABEL: Record<AppInstallProgress['phase'], string> = {
   download: '正在下载安装包',
-  verify: '正在校验安装包',
+  verify: '正在确认安装包',
   install: '正在启动安装程序',
   done: '安装包已就绪',
   error: '下载或安装失败'
@@ -192,7 +193,7 @@ export function AppDetailPage() {
     if (!progress) return
     if (progress.phase === 'done' || progress.phase === 'error') {
       setInstalling(false)
-      setMessage(progress.message ?? null)
+      setMessage(progress.phase === 'error' ? failureText(progress) : (progress.message ?? null))
       redetect(true)
       void refreshAccess()
     }
@@ -241,7 +242,7 @@ export function AppDetailPage() {
       return
     }
     const result = await api.open(app.id)
-    setMessage(result.message ?? (result.ok ? '已启动' : '启动失败'))
+    setMessage(outcomeText(result, '已启动'))
   }
 
   /** 一键把「设置 → 模型与密钥」里的默认值写进本机应用，不暴露任何字段 */
@@ -274,14 +275,15 @@ export function AppDetailPage() {
             : running
               ? '配置已写入，点上方「重启应用」后生效'
               : '已完成配置，下次打开应用直接生效'
-          : (result.message ?? '配置失败')
+          : failureText(result)
       )
       if (result.ok) {
         setAccess(result.state ?? null)
         redetect(true)
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '配置失败')
+      console.warn('[renderer] write access failed', error)
+      setMessage(failureText({ ok: false }))
     } finally {
       setConfiguring(false)
     }
@@ -298,10 +300,11 @@ export function AppDetailPage() {
     setMessage(null)
     try {
       const result = await api.restart(app.id)
-      setMessage(result.message ?? (result.ok ? `正在重新启动 ${app.name}…` : '重启失败'))
+      setMessage(outcomeText(result, `正在重新启动 ${app.name}…`))
       if (result.ok) window.setTimeout(() => redetect(true), 2500)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '重启失败')
+      console.warn('[renderer] restart app failed', error)
+      setMessage(failureText({ ok: false }))
     } finally {
       setRestarting(false)
     }
@@ -317,10 +320,11 @@ export function AppDetailPage() {
     setMessage(null)
     try {
       const result = await api.install(app.id)
-      setMessage(result.message ?? (result.ok ? '安装程序已启动' : '安装失败'))
+      setMessage(outcomeText(result, '安装程序已启动'))
       if (result.ok) redetect(true)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '安装失败')
+      console.warn('[renderer] install app failed', error)
+      setMessage(failureText({ ok: false }))
     } finally {
       setInstalling(false)
     }
@@ -351,7 +355,7 @@ export function AppDetailPage() {
     if (!window.confirm(`确认卸载 ${targetName}？对话记录与设置默认保留。`)) return
 
     const result = await api.uninstall(app.id)
-    setMessage(result.message ?? (result.ok ? '已卸载' : '卸载失败'))
+    setMessage(outcomeText(result, '已卸载'))
     if (result.ok) redetect(true)
   }
 
@@ -365,7 +369,7 @@ export function AppDetailPage() {
         ? result.alreadyRestored
           ? '配置已是备份状态，无需重复恢复。'
           : '已恢复接入前的配置。'
-        : (result.message ?? '恢复失败')
+        : failureText(result)
     )
     if (result.ok) {
       redetect(true)

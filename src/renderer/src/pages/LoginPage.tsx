@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Toast } from '../components/ui/Toast'
 import { BRAND } from '../brand'
+import { failureText } from '../lib/error-copy'
 
 interface LoginLocationState {
   toast?: string
@@ -37,11 +38,7 @@ export function LoginPage() {
         navigate('/overview', { state: { toast: '登录成功。' } })
         return
       }
-      if (result.code === 'cancelled') {
-        setNotice('已取消登录。')
-        return
-      }
-      setNotice(result.message ?? '登录未完成')
+      setNotice(failureText(result))
     })
 
     return unsubscribe
@@ -65,10 +62,11 @@ export function LoginPage() {
       }
       // 端口占用 / 已在登录中：立即回到可操作状态
       setPending(false)
-      setNotice(result.message ?? '登录暂不可用')
+      setNotice(failureText(result))
     } catch (error) {
+      console.warn('[renderer] login start failed', error)
       setPending(false)
-      setNotice(`登录失败：${String(error)}`)
+      setNotice(failureText({ ok: false }))
     }
   }
 

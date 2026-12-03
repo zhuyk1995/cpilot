@@ -6,6 +6,7 @@
  * 避免每次启动都把用户自己改过的配置覆盖回去。
  */
 import type { LocalTargetId } from '../../shared/local'
+import { errorText, type ErrorCode } from '../../shared/errors.ts'
 import { needsProvision } from '../../shared/provision.ts'
 import type { SecretCipher } from '../auth/store'
 import { writeAccess } from './access.ts'
@@ -18,7 +19,7 @@ export interface AutoProvisionResult {
   total: number
   okCount: number
   applied: string[]
-  failed: Array<{ label: string; message: string }>
+  failed: Array<{ label: string; code: ErrorCode; message: string }>
   /** 给界面的一句话；不需要提示时为空串 */
   message: string
   /** 跳过原因，仅用于日志 */
@@ -63,7 +64,7 @@ export async function autoProvisionInstalled(
   if (targets.length === 0) return empty('nothing-to-do')
 
   const applied: string[] = []
-  const failed: Array<{ label: string; message: string }> = []
+  const failed: Array<{ label: string; code: ErrorCode; message: string }> = []
 
   for (const target of targets) {
     try {
@@ -77,9 +78,12 @@ export async function autoProvisionInstalled(
         { userDataDir }
       )
       if (result.ok) applied.push(target.label)
-      else failed.push({ label: target.label, message: result.message ?? '写入失败' })
+      else {
+        const code = result.code ?? 'write_failed'
+        failed.push({ label: target.label, code, message: errorText(code) })
+      }
     } catch {
-      failed.push({ label: target.label, message: '写入失败' })
+      failed.push({ label: target.label, code: 'write_failed', message: errorText('write_failed') })
     }
   }
 

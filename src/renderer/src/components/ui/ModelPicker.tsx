@@ -3,6 +3,7 @@ import type { ModelOption } from '@shared/local'
 import { modelDisplayName } from '@shared/model-name'
 import { Input } from './Input'
 import { cn } from '../../lib/format'
+import { failureText } from '../../lib/error-copy'
 
 interface ModelPickerProps {
   label: string
@@ -76,14 +77,15 @@ export function ModelPicker({
       const result = await api.models({ baseUrl, token })
       if (!result.ok) {
         setModels(null)
-        setError(result.message ?? '获取模型列表失败')
+        setError(failureText(result))
         return
       }
       setModels(result.models)
       if (result.models.length === 0) setError('暂时没有可选模型，可以直接填写模型名')
-    } catch {
+    } catch (failure) {
+      console.warn('[renderer] load models failed', failure)
       setModels(null)
-      setError('模型列表读取失败，请稍后重试')
+      setError(failureText({ ok: false }))
     } finally {
       setLoading(false)
     }

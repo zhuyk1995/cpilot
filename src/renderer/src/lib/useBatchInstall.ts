@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import type { LocalTargetId } from '@shared/local'
+import { failureText } from './error-copy'
 
 export type QueueState = 'queued' | 'running' | 'done' | 'failed' | 'skipped'
 
@@ -44,9 +45,13 @@ export function useBatchInstall(onFinished: () => void) {
         patch(id, { state: 'running' })
         try {
           const result = await api.install(id)
-          patch(id, { state: result.ok ? 'done' : 'failed', message: result.message })
+          patch(id, {
+            state: result.ok ? 'done' : 'failed',
+            message: result.ok ? result.message : failureText(result)
+          })
         } catch (error) {
-          patch(id, { state: 'failed', message: error instanceof Error ? error.message : '安装失败' })
+          console.warn('[renderer] install failed', error)
+          patch(id, { state: 'failed', message: failureText({ ok: false }) })
         }
       }
 

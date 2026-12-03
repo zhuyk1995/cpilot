@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import type { DownloadProgress, UpdateCheckResult } from '@shared/update'
 import { Button } from '../ui/Button'
 import { ProgressBar } from '../ui/ProgressBar'
+import { failureText } from '../../lib/error-copy'
 
 interface UpdateDialogProps {
   result: UpdateCheckResult
@@ -43,7 +44,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
     return api.onProgress((next) => {
       setProgress(next)
       if (next.phase === 'failed') {
-        setError(next.message ?? '下载失败')
+        setError(failureText(next))
         setBusy(false)
       }
     })
@@ -61,7 +62,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
       .download()
       .then(async (downloaded) => {
         if (!downloaded.ok) {
-          setError(downloaded.message ?? '下载失败')
+          setError(failureText(downloaded))
           setBusy(false)
           return
         }
@@ -69,10 +70,11 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
         const installed = await api.install()
         setBusy(false)
         setDone(installed.ok ? (installed.message ?? '安装程序已启动') : '')
-        if (!installed.ok) setError(installed.message ?? '启动安装程序失败')
+        if (!installed.ok) setError(failureText(installed))
       })
       .catch((failure: unknown) => {
-        setError(failure instanceof Error ? failure.message : '下载失败')
+        console.warn('[renderer] update download failed', failure)
+        setError(failureText({ ok: false }))
         setBusy(false)
       })
   }
@@ -80,7 +82,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   const percent = progress?.percent ?? 0
   const phaseText =
     progress?.phase === 'verifying'
-      ? '校验安装包…'
+      ? '正在确认安装包…'
       : progress?.phase === 'downloading'
         ? `下载中 ${percent}%`
         : ''

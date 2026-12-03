@@ -6,6 +6,7 @@ import type { AppInfo } from '../../types'
 import { AppGlyph } from '../ui/AppGlyph'
 import { Button, IconButton } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { outcomeText } from '../../lib/error-copy'
 
 export function AppCard({
   app,
@@ -36,9 +37,10 @@ export function AppCard({
     }
     try {
       const result = await api.open(app.id)
-      setMessage(result.message ?? (result.ok ? '已启动' : '启动失败'))
+      setMessage(outcomeText(result, '已启动'))
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '启动失败')
+      console.warn('[renderer] open app failed', error)
+      setMessage(outcomeText({ ok: false }, '已启动'))
     }
     window.setTimeout(() => setMessage(null), 4000)
   }

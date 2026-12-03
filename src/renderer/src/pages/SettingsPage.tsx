@@ -18,6 +18,7 @@ import { BRAND } from '../brand'
 import { CHANGELOG } from '../data/changelog'
 import { device } from '../data/mock'
 import { applyToInstalledAgents } from '../lib/applyAll'
+import { failureText, outcomeText } from '../lib/error-copy'
 import { formatPhoneAccount, isPhoneAccount } from '../lib/format'
 import { useAppearance } from '../lib/appearance'
 import { useProfile } from '../lib/useProfile'
@@ -210,21 +211,22 @@ export function SettingsPage() {
         setUpdate(result.hasUpdate ? result : null)
         if (!result.ok) {
           setCheckOk(false)
-          setCheckMessage(result.message ?? '检查更新失败，请稍后重试')
+          setCheckMessage(failureText(result))
         } else if (!result.hasUpdate) {
           setCheckOk(true)
           setCheckMessage('已是最新版本（刚刚检查）')
         } else if (!result.asset) {
           setCheckOk(false)
-          setCheckMessage(result.message ?? '新版本还没有可用的安装包')
+          setCheckMessage(failureText(result))
         } else {
           setCheckOk(true)
           setCheckMessage('')
         }
       })
       .catch((error: unknown) => {
+        console.warn('[renderer] check update failed', error)
         setCheckOk(false)
-        setCheckMessage(error instanceof Error ? error.message : '检查更新失败，请稍后重试')
+        setCheckMessage(failureText({ ok: false }))
       })
       .finally(() => setChecking(false))
   }
@@ -345,9 +347,10 @@ export function SettingsPage() {
       }
 
       const result = await api.uninstall()
-      setUninstallMessage(result.message ?? (result.ok ? '卸载程序已启动，应用即将退出' : '卸载失败'))
+      setUninstallMessage(outcomeText(result, '卸载程序已启动，应用即将退出'))
     } catch (error) {
-      setUninstallMessage(error instanceof Error ? error.message : '卸载失败')
+      console.warn('[renderer] uninstall failed', error)
+      setUninstallMessage(failureText({ ok: false }))
     } finally {
       setUninstalling(false)
     }
@@ -371,7 +374,8 @@ export function SettingsPage() {
       noteGateway('已保存')
       window.setTimeout(() => setGatewaySaved(''), 2500)
     } catch (error) {
-      noteGateway(error instanceof Error ? error.message : '保存失败', true)
+      console.warn('[renderer] save gateway failed', error)
+      noteGateway(failureText({ ok: false }), true)
     }
   }
 
@@ -413,10 +417,13 @@ export function SettingsPage() {
       setApplyMessage(
         result.failed.length === 0
           ? result.message
-          : `${result.message}：${result.failed.map((item) => `${item.label}（${item.message}）`).join('；')}`
+          : `${result.message}：${result.failed
+              .map((item) => `${item.label}（${failureText(item)}）`)
+              .join('；')}`
       )
     } catch (error) {
-      setApplyMessage(error instanceof Error ? error.message : '应用失败')
+      console.warn('[renderer] apply to agents failed', error)
+      setApplyMessage(failureText({ ok: false }))
     } finally {
       setApplying(false)
     }
@@ -451,7 +458,7 @@ export function SettingsPage() {
     try {
       const result = await api.provisionKey({ force: true })
       if (!result.ok) {
-        noteGateway(result.message ?? '平台没有返回密钥', true)
+        noteGateway(failureText(result), true)
         return
       }
       noteGateway(
@@ -482,7 +489,8 @@ export function SettingsPage() {
         }
       }
     } catch (error) {
-      noteGateway(error instanceof Error ? error.message : '取回失败', true)
+      console.warn('[renderer] refetch key failed', error)
+      noteGateway(failureText({ ok: false }), true)
     } finally {
       setRefetching(false)
     }
@@ -721,7 +729,7 @@ export function SettingsPage() {
 
             {probe && (
               <p className={`mt-2 text-[12px] ${probe.ok ? 'text-teal' : 'text-danger'}`}>
-                {probe.message}
+                {probe.ok ? '连接正常' : failureText(probe)}
                 {probe.latencyMs !== undefined ? ` · ${probe.latencyMs}ms` : ''}
                 {probe.modelCount !== undefined ? ` · ${probe.modelCount} 个模型` : ''}
                 {!probe.ok && probe.target ? ` · 请求地址 ${probe.target}` : ''}

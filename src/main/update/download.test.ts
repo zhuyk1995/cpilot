@@ -98,7 +98,8 @@ test('sha256 不匹配：判失败并清理临时文件', async () => {
           expectedSha256: 'deadbeef'
         })
         assert.equal(outcome.ok, false)
-        assert.match(outcome.message ?? '', /校验/)
+        assert.equal(outcome.code, 'installer_verify_failed')
+        assert.match(outcome.message ?? '', /重新下载/)
       }
     )
   } finally {
@@ -180,8 +181,8 @@ test('连上后长时间没有新字节：按停滞失败，且不留残余文�
           idleTimeoutMs: 300
         })
         assert.equal(outcome.ok, false)
-        assert.equal(outcome.code, 'timeout')
-        assert.match(outcome.message ?? '', /停滞/)
+        assert.equal(outcome.code, 'update_download_stalled')
+        assert.match(outcome.message ?? '', /进展/)
         await assert.rejects(readFile(dest))
       }
     )
@@ -213,8 +214,8 @@ test('写盘失败：返回失败结果，不抛未捕获异常', async () => {
           destPath: blocked
         })
         assert.equal(result.ok, false)
-        assert.equal(result.code, 'network')
-        assert.match(result.message ?? '', /下载中断/)
+        assert.equal(result.code, 'update_download_failed')
+        assert.match(result.message ?? '', /重试/)
       }
     )
   } finally {

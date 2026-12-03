@@ -9,6 +9,7 @@
  */
 
 import { join } from 'node:path'
+import { errorText } from '../../shared/errors.ts'
 import {
   isNewerVersion,
   type DownloadProgress,
@@ -104,8 +105,8 @@ export function createUpdater(options: UpdaterOptions): Updater {
 
     const result: UpdateCheckResult = {
       ok: true,
-      code: missingAsset ? 'no_asset' : undefined,
-      message: missingAsset ? `新版本 ${release.version} 没有适用于本机的安装包` : undefined,
+      code: missingAsset ? 'update_asset_missing' : undefined,
+      message: missingAsset ? errorText('update_asset_missing') : undefined,
       current: options.currentVersion,
       checkedAt,
       release,
@@ -149,7 +150,11 @@ export function createUpdater(options: UpdaterOptions): Updater {
     const result = lastResult
     const asset: UpdateAsset | undefined = result?.asset
     if (!result?.hasUpdate || !result.release || !asset) {
-      return Promise.resolve({ ok: false, message: '当前没有可下载的新版本' })
+      return Promise.resolve({
+        ok: false,
+        code: 'update_asset_missing',
+        message: errorText('update_asset_missing')
+      })
     }
     if (downloaded?.version === result.release.version) {
       return Promise.resolve({ ok: true, path: downloaded.path })
@@ -185,10 +190,11 @@ export function createUpdater(options: UpdaterOptions): Updater {
           total: asset.size,
           percent: 0,
           phase: 'failed',
+          code: outcome.code,
           message: outcome.message
         })
         options.logger(`update download failed: ${outcome.code ?? 'unknown'} ${outcome.message ?? ''}`)
-        return { ok: false, message: outcome.message, code: outcome.code }
+        return { ok: false, message: outcome.message, code: outcome.code, detail: outcome.detail }
       }
       downloaded = { version, path: outcome.path! }
       options.onProgress?.({
@@ -208,7 +214,9 @@ export function createUpdater(options: UpdaterOptions): Updater {
   }
 
   async function install(): Promise<InstallResult> {
-    if (!downloaded) return { ok: false, message: '请先下载安装包' }
+    if (!downloaded) {
+      return { ok: false, code: 'installer_not_ready', message: errorText('installer_not_ready') }
+    }
     options.logger(`update install: ${downloaded.path}`)
     return options.launchInstaller(downloaded.path)
   }

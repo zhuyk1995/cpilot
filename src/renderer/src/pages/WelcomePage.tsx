@@ -12,6 +12,7 @@ import { BRAND } from '../brand'
 import { apps as APP_LIST } from '../data/mock'
 import { cn } from '../lib/format'
 import { useInstallProgress } from '../lib/installStore'
+import { failureText } from '../lib/error-copy'
 import { useAuthStatus } from '../lib/useAuthStatus'
 import { useBatchInstall } from '../lib/useBatchInstall'
 import { useLocalDetect } from '../lib/useLocalDetect'
@@ -196,13 +197,12 @@ export function WelcomePage() {
     void api
       .start()
       .then((result) => {
-        if (!result.ok && result.code !== 'cancelled') {
-          setNotice(result.message ?? '登录没有完成，可以再试一次。')
-        }
+        if (!result.ok) setNotice(failureText(result))
         setLoginPending(false)
       })
-      .catch(() => {
-        setNotice('登录没有完成，可以再试一次。')
+      .catch((error) => {
+        console.warn('[renderer] login start failed', error)
+        setNotice(failureText({ ok: false }))
         setLoginPending(false)
       })
   }

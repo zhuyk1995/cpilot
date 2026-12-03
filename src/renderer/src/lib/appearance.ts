@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { AppearanceSnapshot, ResolvedTheme, ThemePreference } from '@shared/appearance'
+import { failureText } from './error-copy'
 
 /**
  * 外观状态的单一来源（module store）。
@@ -119,10 +120,11 @@ export async function setPreference(next: ThemePreference): Promise<void> {
     commit({ preference: applied.preference, resolved: applied.resolved })
   } catch (error) {
     writeCache(previous)
+    console.warn('[renderer] save appearance failed', error)
     commit({
       preference: previous,
       resolved: resolve(previous),
-      error: error instanceof Error ? error.message : '外观设置保存失败'
+      error: failureText({ ok: false })
     })
   }
 }

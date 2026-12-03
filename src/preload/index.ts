@@ -58,10 +58,10 @@ const api = {
       return () => ipcRenderer.removeListener('local:detect:update', listener)
     },
     /** 启动应用（商店包走 AUMID，CLI 开终端） */
-    open: (id: LocalTargetId): Promise<{ ok: boolean; message?: string }> =>
+    open: (id: LocalTargetId): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('local:open', id),
     /** 重启应用：先结束进程再启动，配置改动才会生效 */
-    restart: (id: LocalTargetId): Promise<{ ok: boolean; message?: string }> =>
+    restart: (id: LocalTargetId): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('local:restart', id),
     /** 读取某应用的真实接入配置（网关地址 / 模型 / 密钥尾号） */
     access: (id: LocalTargetId): Promise<AccessSnapshot> => ipcRenderer.invoke('local:access', id),
@@ -80,7 +80,7 @@ const api = {
       total: number
       okCount: number
       applied: string[]
-      failed: Array<{ label: string; message: string }>
+      failed: Array<{ label: string; code?: string; message: string }>
       message: string
     }> => ipcRenderer.invoke('local:auto-provision', options ?? {}),
     /** 主进程自动配置完成后回推，界面据此刷新接入状态 */
@@ -140,6 +140,7 @@ const api = {
      */
     provisionKey: (options?: { force?: boolean }): Promise<{
       ok: boolean
+      code?: string
       hint?: string
       /** 平台返回的密钥与本地已有的不是同一把 */
       changed?: boolean

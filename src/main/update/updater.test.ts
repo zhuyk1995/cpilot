@@ -123,7 +123,8 @@ test('清单 sha256 与文件不符：下载判失败并清理', async () => {
         await updater.check(true)
         const downloaded = await updater.download()
         assert.equal(downloaded.ok, false)
-        assert.match(downloaded.message ?? '', /校验/)
+        assert.equal(downloaded.code, 'installer_verify_failed')
+        assert.match(downloaded.message ?? '', /重新下载/)
       } finally {
         await rm(dir, { recursive: true, force: true })
       }
@@ -172,14 +173,14 @@ test('60 秒内重复检查复用缓存，force 会重新请求', async () => {
   }
 })
 
-test('新版本没有匹配安装包时给出 no_asset，不误报可下载', async () => {
+test('新版本没有匹配安装包时给出 update_asset_missing，不误报可下载', async () => {
   await withFeed('9.9.9', async (baseUrl) => {
     const { updater, dir } = await makeUpdater(baseUrl, { platform: 'linux', arch: 'x64' })
     try {
       const checked = await updater.check(true)
       assert.equal(checked.ok, true)
       assert.equal(checked.hasUpdate, true)
-      assert.equal(checked.code, 'no_asset')
+      assert.equal(checked.code, 'update_asset_missing')
       assert.equal(checked.asset, undefined)
       const downloaded = await updater.download()
       assert.equal(downloaded.ok, false)

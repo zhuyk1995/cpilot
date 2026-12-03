@@ -3,11 +3,14 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { shell } from 'electron'
 import type { LocalAppState } from '../../shared/local'
+import { errorText, type ErrorCode } from '../../shared/errors.ts'
 import { findTarget } from './targets'
 
 export interface OpenOutcome {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  detail?: string
 }
 
 /**
@@ -18,7 +21,9 @@ export interface OpenOutcome {
  * - CLI：开一个终端并执行命令，而不是后台裸跑
  */
 export async function openApp(state: LocalAppState): Promise<OpenOutcome> {
-  if (!state.installed) return { ok: false, message: '未检测到本机安装，请先下载安装' }
+  if (!state.installed) {
+    return { ok: false, code: 'app_not_installed', message: errorText('app_not_installed') }
+  }
 
   // 商店包与 PWA 都注册了 AUMID，必须走 AppsFolder 激活
   if ((state.installSource === 'appx' || state.installSource === 'pwa') && state.launchId) {
@@ -29,7 +34,12 @@ export async function openApp(state: LocalAppState): Promise<OpenOutcome> {
       }).unref()
       return { ok: true, message: `已启动 ${state.label}` }
     } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : '启动失败' }
+      return {
+        ok: false,
+        code: 'launch_failed',
+        message: errorText('launch_failed'),
+        detail: error instanceof Error ? error.message : String(error)
+      }
     }
   }
 
@@ -37,10 +47,14 @@ export async function openApp(state: LocalAppState): Promise<OpenOutcome> {
   if (target?.kind === 'cli') return openTerminal(target.cliCommand ?? 'claude')
 
   const path = state.launchId ?? state.binaryPath
-  if (!path || !existsSync(path)) return { ok: false, message: '启动路径不存在，请点「重新检测」' }
+  if (!path || !existsSync(path)) {
+    return { ok: false, code: 'launch_failed', message: errorText('launch_failed'), detail: 'launch path missing' }
+  }
 
   const error = await shell.openPath(path)
-  return error ? { ok: false, message: error } : { ok: true, message: `已启动 ${state.label}` }
+  return error
+    ? { ok: false, code: 'launch_failed', message: errorText('launch_failed'), detail: error }
+    : { ok: true, message: `已启动 ${state.label}` }
 }
 
 function openTerminal(command: string): OpenOutcome {
@@ -67,6 +81,11 @@ function openTerminal(command: string): OpenOutcome {
     spawn('x-terminal-emulator', ['-e', command], { detached: true, stdio: 'ignore' }).unref()
     return { ok: true, message: `已打开终端并执行 ${command}` }
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : '打开终端失败' }
+    return {
+      ok: false,
+      code: 'launch_failed',
+      message: errorText('launch_failed'),
+      detail: error instanceof Error ? error.message : String(error)
+    }
   }
 }

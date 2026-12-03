@@ -52,13 +52,13 @@ test('兼容 { models: [...] } 与 owned_by 字段', async () => {
   }
 })
 
-test('401 归类为 unauthorized，且不返回模型', async () => {
+test('401 归类为 auth_failed，且不返回模型', async () => {
   const restore = stubFetch(() => new Response('nope', { status: 401 }))
 
   try {
     const result = await fetchModels({ baseUrl: 'https://gw.example', token: 'bad' })
     assert.equal(result.ok, false)
-    assert.equal(result.code, 'unauthorized')
+    assert.equal(result.code, 'auth_failed')
     assert.deepEqual(result.models, [])
   } finally {
     restore()
@@ -73,7 +73,7 @@ test('地址为空时不发请求，直接给出提示', async () => {
   try {
     const result = await probeGateway({ baseUrl: '   ', token: 'sk' })
     assert.equal(result.ok, false)
-    assert.equal(result.code, 'network')
+    assert.equal(result.code, 'invalid_url')
     assert.match(result.message ?? '', /网关地址/)
   } finally {
     restore()
@@ -90,7 +90,7 @@ test('401：文案指向地址与密钥是否同一套，并带出实际请求�
 
   try {
     const result = await probeGateway({ baseUrl: 'https://claude-gpt.cc', token: 'sk-test' })
-    assert.equal(result.code, 'unauthorized')
+    assert.equal(result.code, 'auth_failed')
     assert.match(result.message ?? '', /地址/, '文案要把「地址」纳入排查方向')
     assert.equal(result.target, 'claude-gpt.cc/v1/models')
   } finally {

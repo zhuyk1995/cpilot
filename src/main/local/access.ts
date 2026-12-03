@@ -9,6 +9,7 @@ import type {
   LocalTargetId
 } from '../../shared/local'
 import { writeFileAtomic } from './atomic.ts'
+import { errorText } from '../../shared/errors.ts'
 import { createBackup, recordCreatedFile } from './backup.ts'
 import {
   applyJsonString,
@@ -293,15 +294,19 @@ export async function writeAccess(
   input: AccessWriteInput,
   options: { userDataDir: string }
 ): Promise<AccessWriteOutcome> {
-  if (!input.baseUrl.trim()) return { ok: false, message: '还没有可用的服务地址，请先在「设置」里完成配置' }
-  if (!findTarget(input.targetId)) return { ok: false, message: '不支持这个应用' }
+  if (!input.baseUrl.trim()) {
+    return { ok: false, code: 'missing_settings', message: errorText('missing_settings') }
+  }
+  if (!findTarget(input.targetId)) {
+    return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
+  }
 
   // DeepSeek / Loop 的模型设置在应用内完成，CPilot 不改写它的配置文件
   if (input.targetId === 'deepseek' || input.targetId === 'loop') {
-    return { ok: false, message: `请在 ${findTarget(input.targetId)?.label ?? '该应用'} 里完成模型设置` }
+    return { ok: false, code: 'not_configurable', message: errorText('not_configurable') }
   }
 
-  if (!input.token.trim()) return { ok: false, message: '还没有可用的密钥，请先完成登录或联系管理员' }
+  if (!input.token.trim()) return { ok: false, code: 'no_key', message: errorText('no_key') }
 
   let plan: WritePlan
   try {
@@ -315,7 +320,12 @@ export async function writeAccess(
       plan = await planClaudeDesktop(input)
     }
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : '生成新配置失败' }
+    return {
+      ok: false,
+      code: 'config_parse_failed',
+      message: errorText('config_parse_failed'),
+      detail: error instanceof Error ? error.message : String(error)
+    }
   }
 
   if (plan.after === plan.before) {
@@ -342,7 +352,7 @@ export async function writeAccess(
     const problem = plan.verify(await readFile(plan.path, 'utf8'))
     if (problem) {
       await writeFileAtomic(plan.path, plan.before)
-      return { ok: false, message: '写入后校验没通过，已自动还原，请重试' }
+      return { ok: false, code: 'verify_failed', message: errorText('verify_failed'), detail: problem }
     }
 
     // 原先没有这个文件：校验通过后登记「接入时新建」，卸载时才删得掉
@@ -353,9 +363,14 @@ export async function writeAccess(
         sourcePath: plan.path
       })
     }
-  } catch {
+  } catch (error) {
     if (existed) await writeFileAtomic(plan.path, plan.before).catch(() => undefined)
-    return { ok: false, message: '配置写入失败，请重试或联系管理员' }
+    return {
+      ok: false,
+      code: 'write_failed',
+      message: errorText('write_failed'),
+      detail: error instanceof Error ? error.message : String(error)
+    }
   }
 
   return {

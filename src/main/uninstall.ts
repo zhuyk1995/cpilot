@@ -17,8 +17,12 @@ import { log } from './logger'
 export type { UninstallPlan, UninstallPlanItem } from './local/uninstall-plan'
 export { planUninstall } from './local/uninstall-plan'
 
+import { errorText, type ErrorCode } from '../shared/errors'
+
 export interface UninstallResult {
   ok: boolean
+  code?: ErrorCode
+  detail?: string
   reverted: string[]
   failed: string[]
   /** 被清掉的本地状态文件（密钥 / 会话 / 网关默认值 / 旧版接入档案） */
@@ -49,7 +53,8 @@ export async function uninstallCpilot(options: { userDataDir: string }): Promise
       reverted: [],
       failed: [],
       cleaned: [],
-      message: '备份索引损坏，无法确认能安全还原配置，已中止卸载。请先备份配置文件后手动处理。'
+      code: 'uninstall_blocked',
+      message: errorText('uninstall_blocked')
     }
   }
 
@@ -61,7 +66,8 @@ export async function uninstallCpilot(options: { userDataDir: string }): Promise
       reverted: [],
       failed: [],
       cleaned: [],
-      message: '没有找到卸载程序（开发环境或便携版），未改动任何配置。请手动删除安装目录完成卸载。'
+      code: 'launcher_missing',
+      message: errorText('launcher_missing')
     }
   }
 
@@ -74,7 +80,9 @@ export async function uninstallCpilot(options: { userDataDir: string }): Promise
       reverted,
       failed,
       cleaned: [],
-      message: `有 ${failed.length} 个应用配置未能还原，已中止卸载：${failures.join('；')}`
+      code: 'uninstall_blocked',
+      detail: failures.join('; '),
+      message: errorText('uninstall_blocked')
     }
   }
 
@@ -102,7 +110,9 @@ export async function uninstallCpilot(options: { userDataDir: string }): Promise
       reverted,
       failed,
       cleaned: cleaned.removed,
-      message: error instanceof Error ? `启动卸载程序失败：${error.message}` : '启动卸载程序失败'
+      code: 'uninstall_failed',
+      detail: error instanceof Error ? error.message : String(error),
+      message: errorText('uninstall_failed')
     }
   }
 }

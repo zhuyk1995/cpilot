@@ -49,8 +49,8 @@ export interface CpilotLocalApi {
     token: string
   }) => Promise<ApplyOutcome>
   revert: (backupId: string) => Promise<RevertOutcome>
-  open: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
-  restart: (id: LocalTargetId) => Promise<{ ok: boolean; message?: string }>
+  open: (id: LocalTargetId) => Promise<{ ok: boolean; code?: string; message?: string }>
+  restart: (id: LocalTargetId) => Promise<{ ok: boolean; code?: string; message?: string }>
   access: (id: LocalTargetId) => Promise<AccessSnapshot>
   writeAccess: (payload: {
     targetId: LocalTargetId
@@ -63,7 +63,7 @@ export interface CpilotLocalApi {
     total: number
     okCount: number
     applied: string[]
-    failed: Array<{ label: string; message: string }>
+    failed: Array<{ label: string; code?: string; message: string }>
     message: string
   }>
   onProvisioned: (
@@ -160,6 +160,7 @@ export interface CpilotAuthApi {
   /** 从平台取主 Key；{ force: true } 时忽略本地已有密钥重新取 */
   provisionKey: (options?: { force?: boolean }) => Promise<{
     ok: boolean
+    code?: string
     hint?: string
     /** 平台返回的密钥与本地已有的不是同一把 */
     changed?: boolean

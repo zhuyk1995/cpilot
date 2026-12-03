@@ -9,6 +9,7 @@
  * 只做「读」，不缓存到磁盘；缓存由上层 updater 负责，避免这里出现隐式状态。
  */
 
+import { errorText } from '../../shared/errors.ts'
 import { parseVersion, type UpdateAsset, type UpdateErrorCode, type UpdateRelease } from '../../shared/update.ts'
 import { alignAssetUrl } from './source.ts'
 
@@ -153,10 +154,11 @@ export function alignManifestAssets(release: UpdateRelease, feedUrl: string): Up
 }
 
 function mapStatus(status: number): UpdateErrorCode {
-  if (status === 401 || status === 403) return 'unauthorized'
+  if (status === 401 || status === 403) return 'update_denied'
   if (status === 404) return 'not_found'
   if (status === 429) return 'rate_limited'
-  return 'unknown'
+  if (status >= 500) return 'server_error'
+  return 'update_check_failed'
 }
 
 /** 拉取最新发布；网络/权限/结构问题都转成 code，不抛异常 */
@@ -196,7 +198,7 @@ export async function fetchLatestRelease(config: FeedConfig): Promise<FeedResult
   if (!response.ok) {
     emit(response.status, `http_${response.status}`)
     const code = mapStatus(response.status)
-    return { ok: false, code, message: describe(code, config) }
+    return { ok: false, code, message: errorText(code) }
   }
 
   let body: unknown
@@ -204,13 +206,13 @@ export async function fetchLatestRelease(config: FeedConfig): Promise<FeedResult
     body = await response.json()
   } catch {
     emit(response.status, 'feed_invalid')
-    return { ok: false, code: 'feed_invalid', message: '更新信息格式不正确' }
+    return { ok: false, code: 'update_format_invalid', message: errorText('update_format_invalid') }
   }
 
   const parsed = config.manifestUrl ? normalizeManifest(body) : normalizeGiteeRelease(body)
   if (!parsed) {
     emit(response.status, 'feed_invalid')
-    return { ok: false, code: 'feed_invalid', message: '更新信息缺少有效的版本号' }
+    return { ok: false, code: 'update_format_invalid', message: errorText('update_format_invalid') }
   }
 
   // 静态清单里若还写着旧慢源地址，改到国内源同目录，避免 119MB 又绕回 47
@@ -218,21 +220,6 @@ export async function fetchLatestRelease(config: FeedConfig): Promise<FeedResult
 
   emit(response.status, `ok:${release.version}`)
   return { ok: true, release }
-}
-
-function describe(code: UpdateErrorCode, config: FeedConfig): string {
-  switch (code) {
-    case 'not_found':
-      return config.manifestUrl
-        ? '更新清单不存在（发布目录里还没有 latest.json）'
-        : `读不到 ${config.owner}/${config.repo} 的发布记录。仓库未公开时需要配置只读令牌或平台代理清单`
-    case 'unauthorized':
-      return '更新服务的令牌无效或已过期'
-    case 'rate_limited':
-      return '请求过于频繁，稍后再试'
-    default:
-      return '检查更新失败'
-  }
 }
 
 /**

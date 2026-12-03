@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { DashboardData } from '@shared/api'
+import { failureText } from './error-copy'
 
 export type DashboardState =
   /** 浏览器预览（无主进程桥接）：仍用 mock，便于调样式 */
@@ -40,18 +41,19 @@ export function useDashboard(sourceApp?: string): {
           setState({ status: 'ready', data: result.data })
           return
         }
-        if (result.code === 'unauthenticated' || result.code === 'session_expired') {
-          setState({ status: 'unauthenticated', message: result.message ?? '需要登录后查看' })
+        if (result.code === 'auth_required' || result.code === 'session_expired') {
+          setState({ status: 'unauthenticated', message: failureText(result) })
           return
         }
         setState({
           status: 'error',
           code: result.code,
-          message: result.message ?? '数据加载失败'
+          message: failureText(result)
         })
       })
       .catch((error: unknown) => {
-        if (!cancelled) setState({ status: 'error', message: String(error) })
+        console.warn('[renderer] dashboard load failed', error)
+        if (!cancelled) setState({ status: 'error', message: failureText({ ok: false }) })
       })
 
     return () => {

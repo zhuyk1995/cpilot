@@ -15,6 +15,7 @@ import type {
   UninstallOutcome
 } from '../../shared/local'
 import { findTarget, isOfficialDownloadUrl } from '../local/targets'
+import { errorText } from '../../shared/errors.ts'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
 import { currentEnv, installerKind } from './platform.ts'
 import { reuseDownloadedFile, sha256Of } from './reuse.ts'
@@ -183,7 +184,7 @@ async function runInstaller(path: string, args: string[]): Promise<InstallOutcom
       child.on('exit', (code) => resolve(code === 0 ? null : '安装镜像没有打开'))
     })
     return opened
-      ? { ok: false, message: opened, path, launched: false }
+      ? { ok: false, code: 'open_failed' as const, message: errorText('open_failed'), detail: opened, path, launched: false }
       : {
           ok: true,
           message: '已打开安装镜像，请把应用拖到「应用程序」文件夹',
@@ -203,7 +204,7 @@ async function runInstaller(path: string, args: string[]): Promise<InstallOutcom
       child.on('exit', (code) => resolve(code === 0 ? null : '安装没有完成（可能取消了授权）'))
     })
     return failure
-      ? { ok: false, message: failure, path, launched: false }
+      ? { ok: false, code: 'install_failed' as const, message: errorText('install_failed'), detail: failure, path, launched: false }
       : { ok: true, message: '安装完成', path, launched: false }
   }
 
@@ -233,7 +234,9 @@ async function runInstaller(path: string, args: string[]): Promise<InstallOutcom
   }
 
   const error = await shell.openPath(path)
-  return error ? { ok: false, message: error } : { ok: true, message: '已打开安装包', path, launched: true }
+  return error
+    ? { ok: false, code: 'open_failed', message: errorText('open_failed'), detail: error }
+    : { ok: true, message: '已打开安装包', path, launched: true }
 }
 
 /** 缓存里已有完好的包就直接用，省掉一次几十 MB 的重复下载 */
@@ -270,19 +273,24 @@ export async function installApp(
 
   const task = (async (): Promise<InstallOutcome> => {
     const target = findTarget(targetId)
-    if (!target) return { ok: false, message: `未知目标 ${targetId}` }
+    if (!target) return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
 
     const entries = await loadInstallers()
     const entry = entries.find((item) => item.targetId === targetId)
-    if (!entry) return { ok: false, message: '没有该应用的安装源' }
+    if (!entry) return { ok: false, code: 'installer_missing', message: errorText('installer_missing') }
 
     // 二次校验：即使清单一时被绕过，也不允许第三方下载站经手 DeepSeek 安装包
     if (targetId === 'deepseek' && entry.downloadUrl && !isOfficialDownloadUrl(entry.downloadUrl)) {
-      return { ok: false, message: '安装包来源不是官方渠道，已停止下载' }
+      return {
+        ok: false,
+        code: 'installer_untrusted',
+        message: errorText('installer_untrusted'),
+        detail: entry.downloadUrl
+      }
     }
 
     if (!entry.downloadUrl) {
-      return { ok: false, message: '安装包正在准备中，请稍后再试' }
+      return { ok: false, code: 'installer_not_ready', message: errorText('installer_not_ready') }
     }
 
     // 兜底名只在 URL 没有文件名时用（正常不会走到），后缀仍要跟随平台，
@@ -305,7 +313,7 @@ export async function installApp(
           total: received,
           percent: 100,
           bytesPerSecond: 0,
-          message: '正在校验安装包完整性'
+          message: '正在确认安装包完整'
         })
         let actual = await sha256Of(targetPath).catch(() => '')
         if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
@@ -317,7 +325,10 @@ export async function installApp(
           actual = await sha256Of(targetPath).catch(() => '')
           if (actual.toLowerCase() !== entry.sha256.toLowerCase()) {
             await unlink(targetPath).catch(() => undefined)
-            throw new Error('安装包校验没通过，已删除，请重试')
+            // 摘要对不上是个技术结论，界面只说「重新下载」
+            throw Object.assign(new Error('安装包摘要与清单不一致'), {
+              code: 'installer_verify_failed'
+            })
           }
         }
       }
@@ -342,16 +353,20 @@ export async function installApp(
       })
       return result
     } catch (error) {
-      const message = error instanceof Error ? error.message : '下载失败'
+      const raw = (error ?? {}) as { code?: unknown; message?: unknown }
+      const code = raw.code === 'installer_verify_failed' ? 'installer_verify_failed' : 'install_failed'
+      const detail = error instanceof Error ? error.message : String(error)
+      const message = errorText(code)
       emit(options.onProgress, targetId, {
         phase: 'error',
         received: 0,
         total: 0,
         percent: 0,
         bytesPerSecond: 0,
+        code,
         message
       })
-      return { ok: false, message }
+      return { ok: false, code, message, detail }
     }
   })()
 
@@ -377,7 +392,7 @@ export async function uninstallApp(state: {
   binaryPath?: string
 }): Promise<UninstallOutcome> {
   const target = findTarget(state.id)
-  if (!target) return { ok: false, message: `未知目标 ${state.id}` }
+  if (!target) return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
 
   if (process.platform === 'darwin') {
     const appPath = state.binaryPath
@@ -395,7 +410,7 @@ export async function uninstallApp(state: {
         )
       })
       return failure
-        ? { ok: false, message: failure }
+        ? { ok: false, code: 'uninstall_failed', message: errorText('uninstall_failed'), detail: failure }
         : { ok: true, message: `已把 ${state.label} 移到废纸篓（可恢复）` }
     }
 
@@ -410,12 +425,14 @@ export async function uninstallApp(state: {
       const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
         windowsHide: true
       })
-      child.on('error', (error) => resolve({ ok: false, message: error.message }))
+      child.on('error', (error) =>
+        resolve({ ok: false, code: 'uninstall_failed', message: errorText('uninstall_failed'), detail: error.message })
+      )
       child.on('exit', (code) =>
         resolve(
           code === 0
             ? { ok: true, message: `已卸载 ${state.label}` }
-            : { ok: false, message: '卸载没有完成，请稍后重试' }
+            : { ok: false, code: 'uninstall_failed', message: errorText('uninstall_failed'), detail: `exit ${code}` }
         )
       )
     })
@@ -424,7 +441,8 @@ export async function uninstallApp(state: {
   if (state.installSource === 'pwa') {
     return {
       ok: false,
-      message: '网页应用请在浏览器中移除（Chrome：设置 → 应用 → 卸载），本页不代为删除'
+      code: 'manual_uninstall',
+      message: errorText('manual_uninstall')
     }
   }
 

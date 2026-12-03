@@ -12,6 +12,7 @@
  */
 import { execFile } from 'node:child_process'
 import type { LocalAppState } from '../../shared/local'
+import { errorText, type ErrorCode } from '../../shared/errors.ts'
 import { openApp } from './launch.ts'
 import { matchRunning, parsePsComm, parseTasklistCsv } from './process-names.ts'
 import { findTarget, processNamesFor } from './targets.ts'
@@ -74,7 +75,9 @@ async function killByName(name: string): Promise<void> {
 
 export interface RestartResult {
   ok: boolean
+  code?: ErrorCode
   message?: string
+  detail?: string
 }
 
 /**
@@ -83,8 +86,10 @@ export interface RestartResult {
  */
 export async function restartApp(state: LocalAppState): Promise<RestartResult> {
   const target = findTarget(state.id)
-  if (!target) return { ok: false, message: '未识别的应用' }
-  if (!state.installed) return { ok: false, message: '本机还没有安装这个应用' }
+  if (!target) return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
+  if (!state.installed) {
+    return { ok: false, code: 'app_not_installed', message: errorText('app_not_installed') }
+  }
 
   const names = processNamesFor(target)
   if (names.length > 0) {

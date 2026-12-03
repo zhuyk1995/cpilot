@@ -16,6 +16,7 @@ import { dirname } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { UpdateErrorCode } from '../../shared/update'
+import { errorText } from '../../shared/errors.ts'
 
 export interface DownloadOptions {
   url: string
@@ -42,6 +43,8 @@ export interface DownloadOutcome {
   sha256?: string
   code?: UpdateErrorCode
   message?: string
+  /** 技术细节：只进日志 */
+  detail?: string
 }
 
 function formatBytes(bytes: number): string {
@@ -93,7 +96,8 @@ export async function downloadToFile(options: DownloadOptions): Promise<Download
     return {
       ok: false,
       code: timedOut ? 'timeout' : 'network',
-      message: timedOut ? '连不上下载服务器（连接超时）' : '下载失败，请检查网络'
+      message: errorText(timedOut ? 'timeout' : 'network'),
+      detail: error instanceof Error ? error.message : String(error)
     }
   }
   clearTimeout(connectTimer)
@@ -103,13 +107,13 @@ export async function downloadToFile(options: DownloadOptions): Promise<Download
     const status = response.status
     const code: UpdateErrorCode =
       status === 401 || status === 403
-        ? 'unauthorized'
+        ? 'update_denied'
         : status === 404
           ? 'not_found'
           : status === 429
             ? 'rate_limited'
-            : 'network'
-    return { ok: false, code, message: '下载失败，请检查网络后重试' }
+            : 'update_download_failed'
+    return { ok: false, code, message: errorText(code), detail: `http ${status}` }
   }
 
   // 服务器实际返回的字节数优先于清单里的声明值
@@ -164,15 +168,21 @@ export async function downloadToFile(options: DownloadOptions): Promise<Download
       await rm(partPath, { force: true })
       return {
         ok: false,
-        code: 'network',
-        message: `安装包不完整（${formatBytes(received)} / ${formatBytes(expected)}），请重试`
+        code: 'installer_incomplete',
+        message: errorText('installer_incomplete'),
+        detail: `${formatBytes(received)} / ${formatBytes(expected)}`
       }
     }
 
     const digest = hash.digest('hex')
     if (options.expectedSha256 && digest.toLowerCase() !== options.expectedSha256.toLowerCase()) {
       await rm(partPath, { force: true })
-      return { ok: false, code: 'feed_invalid', message: '安装包校验失败，请重新下载' }
+      return {
+        ok: false,
+        code: 'installer_verify_failed',
+        message: errorText('installer_verify_failed'),
+        detail: 'sha256 mismatch'
+      }
     }
 
     await rm(options.destPath, { force: true })
@@ -182,15 +192,24 @@ export async function downloadToFile(options: DownloadOptions): Promise<Download
     clearTimers()
     await rm(partPath, { force: true }).catch(() => undefined)
     if (stalled) {
-      return { ok: false, code: 'timeout', message: '下载停滞（长时间没有数据），请重试' }
+      return {
+        ok: false,
+        code: 'update_download_stalled',
+        message: errorText('update_download_stalled')
+      }
     }
     if (hardStopped) {
-      return { ok: false, code: 'timeout', message: '下载超时（超过最长等待时间），请重试' }
+      return {
+        ok: false,
+        code: 'update_download_timeout',
+        message: errorText('update_download_timeout')
+      }
     }
     return {
       ok: false,
-      code: 'network',
-      message: error instanceof Error ? `下载中断：${error.message}` : '下载中断'
+      code: 'update_download_failed',
+      message: errorText('update_download_failed'),
+      detail: error instanceof Error ? error.message : String(error)
     }
   }
 }

@@ -82,7 +82,7 @@ test('扩展名判定', () => {
   assert.equal(inferPlatform('a.zip'), undefined)
 })
 
-test('404 且无令牌 → not_found，提示配置只读令牌', async () => {
+test('404 且无令牌 → not_found，文案指向地址而不是仓库配置', async () => {
   const result = await fetchLatestRelease({
     apiBase: 'https://gitee.com/api/v5',
     owner: 'callfans',
@@ -92,7 +92,7 @@ test('404 且无令牌 → not_found，提示配置只读令牌', async () => {
   })
   assert.equal(result.ok, false)
   assert.equal(result.code, 'not_found')
-  assert.match(result.message ?? '', /令牌|代理/)
+  assert.match(result.message ?? '', /地址/) 
 })
 
 test('带令牌时请求头加 Authorization，成功解析', async () => {

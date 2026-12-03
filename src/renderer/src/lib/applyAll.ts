@@ -4,7 +4,7 @@ export interface ApplyAllResult {
   total: number
   okCount: number
   applied: string[]
-  failed: Array<{ label: string; message: string }>
+  failed: Array<{ label: string; code?: string; message: string }>
   message: string
 }
 
@@ -40,7 +40,7 @@ export async function applyToInstalledAgents(force = false): Promise<ApplyAllRes
     total: result.total,
     okCount: result.okCount,
     applied: result.applied,
-    failed: result.failed,
+    failed: result.failed.map((item) => ({ label: item.label, code: item.code, message: item.message })),
     message: result.message || (force ? '没有检测到需要配置的应用' : '')
   }
 }

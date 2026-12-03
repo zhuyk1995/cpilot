@@ -44,6 +44,8 @@ import {
 } from '../shared/appearance.ts'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import { ApiError } from './api/client'
+import { createIpcRegistrar } from './ipc'
+import { errorText, normalizeErrorCode, withErrorCopy } from '../shared/errors.ts'
 import { revealApiKey } from './api/api-key'
 import { buildAuthorizeUrl, createPkcePair, exchangeCode, isExpiringSoon, parseCallback, refreshTokenSet } from './api/auth'
 import { fetchBalance, fetchEntitlements } from './api/billing'
@@ -409,11 +411,8 @@ const loadDashboard = async (
 ): Promise<DashboardResult> => {
   const access = await currentAccessToken()
   if (!access.ok) {
-    return {
-      ok: false,
-      code: access.code,
-      message: access.code === 'unauthenticated' ? '需要登录后查看余额与用量' : '登录已过期，请重新登录'
-    }
+    // 文案由统一映射表给出，这里只负责选码
+    return { ok: false, code: access.code }
   }
 
   const client = { baseUrl: API_BASE, logger: httpLog }
@@ -433,15 +432,12 @@ const loadDashboard = async (
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await clearAuth(userDataDir)
-      return { ok: false, code: 'unauthenticated', message: '登录已失效，请重新登录' }
+      log('ipc', 'api:dashboard', 'failed', error.code)
+      return { ok: false, code: 'session_expired' }
     }
     const apiError = error instanceof ApiError ? error : undefined
     log('ipc', 'api:dashboard', 'failed', apiError?.code ?? String(error))
-    return {
-      ok: false,
-      code: apiError?.code ?? 'unknown',
-      message: apiError?.message ?? String(error)
-    }
+    return { ok: false, code: apiError?.code ?? 'unknown' }
   }
 }
 
@@ -633,18 +629,28 @@ async function launchInstaller(installerPath: string): Promise<InstallResult> {
       setTimeout(() => app.quit(), 400)
       return { ok: true, message: '安装程序已启动，应用即将退出' }
     } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : '启动安装程序失败' }
+      return {
+        ok: false,
+        code: 'install_failed',
+        message: errorText('install_failed'),
+        detail: error instanceof Error ? error.message : String(error)
+      }
     }
   }
 
   const error = await shell.openPath(installerPath)
-  if (error) return { ok: false, message: error }
+  if (error) {
+    return { ok: false, code: 'open_failed', message: errorText('open_failed'), detail: error }
+  }
   return process.platform === 'darwin'
     ? { ok: true, message: '已打开 dmg，请把 CPilot 拖入「应用程序」完成替换' }
     : { ok: true, message: '已打开安装包' }
 }
 
 async function registerIpc(): Promise<void> {
+  /** 所有 IPC 都从这里注册：失败结果统一映射文案，原始 code 只落日志 */
+  const handle = createIpcRegistrar((line) => log('ipc', line))
+
   ipcMain.on('win:minimize', () => mainWindow?.minimize())
   ipcMain.on('win:maximize', () => {
     if (!mainWindow) return
@@ -673,7 +679,7 @@ async function registerIpc(): Promise<void> {
    * 快照过期就顺手在后台补一次 full，回来后用事件推给渲染层。
    * 带 force 的是用户点「重新检测」，老老实实等完整结果。
    */
-  ipcMain.handle('local:detect', async (_event, force?: boolean) => {
+  handle('local:detect', async (_event, force?: boolean) => {
     if (force) {
       const report = await detectLocal(true, userDataDir)
       log('ipc', 'local:detect', `phase=full force ${report.durationMs}ms`)
@@ -686,30 +692,30 @@ async function registerIpc(): Promise<void> {
   })
 
   /** 启动应用：AUMID 激活 / exe 打开 / CLI 开终端 */
-  ipcMain.handle('local:open', async (_event, id: LocalTargetId) => {
+  handle('local:open', async (_event, id: LocalTargetId) => {
     const report = await detectLocal(false, userDataDir)
     const state = report.apps.find((item) => item.id === id)
-    if (!state) return { ok: false, message: '未识别的应用' }
+    if (!state) return { ok: false, code: 'app_not_found' }
     const result = await openApp(state)
     log('ipc', 'local:open', id, result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
   })
 
   /** 重启应用：结束进程后按原方式启动，让新写的配置生效 */
-  ipcMain.handle('local:restart', async (_event, id: LocalTargetId) => {
+  handle('local:restart', async (_event, id: LocalTargetId) => {
     const report = await detectLocal(false, userDataDir)
     const state = report.apps.find((item) => item.id === id)
-    if (!state) return { ok: false, message: '未识别的应用' }
+    if (!state) return { ok: false, code: 'app_not_found' }
     const result = await restartApp(state)
     log('ipc', 'local:restart', id, result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
   })
 
-  ipcMain.handle('local:access', async (_event, id: LocalTargetId) =>
+  handle('local:access', async (_event, id: LocalTargetId) =>
     readAccess(id, { userDataDir })
   )
 
-  ipcMain.handle(
+  handle(
     'local:access:write',
     async (_event, payload: { targetId: LocalTargetId; baseUrl: string; token: string; model?: string }) => {
       // 表单留空时沿用本地保管的密钥，避免每次接入都要重新粘贴
@@ -730,24 +736,24 @@ async function registerIpc(): Promise<void> {
    * 一键把平台下发的地址与主 Key 写进本机已安装的应用。
    * 幂等：已接入的默认跳过，force 才重写。
    */
-  ipcMain.handle(
+  handle(
     'local:auto-provision',
     async (_event, options?: { only?: LocalTargetId; force?: boolean }) =>
       runAutoProvision(options ?? {})
   )
 
-  ipcMain.handle('local:probe', async (_event, payload: { baseUrl: string; token: string }) => {
+  handle('local:probe', async (_event, payload: { baseUrl: string; token: string }) => {
     const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
-    if (!token) return { ok: false, code: 'unauthorized', message: '还没有可用的密钥，请先完成登录或联系管理员' }
+    if (!token) return { ok: false, code: 'no_key' }
     const result = await probeGateway({ baseUrl: payload.baseUrl, token })
     log('ipc', 'local:probe', result.code ?? '-', String(result.latencyMs ?? ''), `target=${result.target ?? '-'}`)
     return result
   })
 
-  ipcMain.handle('gateway:models', async (_event, payload: { baseUrl: string; token: string }) => {
+  handle('gateway:models', async (_event, payload: { baseUrl: string; token: string }) => {
     const token = payload.token?.trim() || (await readApiKey(userDataDir, secretCipher)) || ''
     if (!token) {
-      return { ok: false, code: 'unauthorized', models: [], message: '还没有可用的密钥，请先完成登录或联系管理员' }
+      return { ok: false, code: 'no_key', models: [] }
     }
     const result = await fetchModels({ baseUrl: payload.baseUrl, token })
     log(
@@ -759,11 +765,11 @@ async function registerIpc(): Promise<void> {
     return result
   })
 
-  ipcMain.handle('local:installer', async (_event, id: LocalTargetId, force?: boolean) =>
+  handle('local:installer', async (_event, id: LocalTargetId, force?: boolean) =>
     installerInfo(id, Boolean(force))
   )
 
-  ipcMain.handle('local:install', async (_event, id: LocalTargetId) => {
+  handle('local:install', async (_event, id: LocalTargetId) => {
     const result = await installApp(id, {
       downloadDir: join(userDataDir, 'downloads'),
       onProgress: (progress) => mainWindow?.webContents.send('app:install-progress', progress)
@@ -774,10 +780,12 @@ async function registerIpc(): Promise<void> {
     return result
   })
 
-  ipcMain.handle('local:uninstall', async (_event, id: LocalTargetId) => {
+  handle('local:uninstall', async (_event, id: LocalTargetId) => {
     const report = await detectLocal(false, userDataDir)
     const state = report.apps.find((item) => item.id === id)
-    if (!state?.installed) return { ok: false, message: '未检测到本机安装' }
+    if (!state?.installed) {
+      return { ok: false, code: 'app_not_installed', message: errorText('app_not_installed') }
+    }
     const result = await uninstallApp({
       id,
       label: state.label,
@@ -789,9 +797,9 @@ async function registerIpc(): Promise<void> {
     return result
   })
 
-  ipcMain.handle('gateway:get', async () => gatewaySettings(userDataDir, secretCipher))
+  handle('gateway:get', async () => gatewaySettings(userDataDir, secretCipher))
 
-  ipcMain.handle(
+  handle(
     'gateway:save',
     async (_event, payload: { baseUrl?: string; model?: string; token?: string; clearKey?: boolean }) => {
       if (payload.token) await writeApiKey(userDataDir, secretCipher, payload.token)
@@ -802,7 +810,7 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  ipcMain.handle('update:check', async (_event, force?: boolean): Promise<UpdateCheckResult> => {
+  handle('update:check', async (_event, force?: boolean): Promise<UpdateCheckResult> => {
     const result = await ensureUpdater().check(Boolean(force))
     pendingUpdate = result.hasUpdate ? result : null
     log(
@@ -813,34 +821,34 @@ async function registerIpc(): Promise<void> {
     return result
   })
 
-  ipcMain.handle('update:last', async (): Promise<UpdateCheckResult | null> => {
+  handle('update:last', async (): Promise<UpdateCheckResult | null> => {
     return pendingUpdate ?? ensureUpdater().lastResult()
   })
 
-  ipcMain.handle('update:download', async () => {
+  handle('update:download', async () => {
     const result = await ensureUpdater().download()
     log('ipc', 'update:download', result.ok ? (result.path ?? 'ok') : (result.message ?? 'failed'))
     return result
   })
 
-  ipcMain.handle('update:install', async () => {
+  handle('update:install', async () => {
     const result = await ensureUpdater().install()
     log('ipc', 'update:install', result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
   })
 
-  ipcMain.handle('update:open-page', async () => {
+  handle('update:open-page', async () => {
     await ensureUpdater().openPage()
     return { ok: true }
   })
 
-  ipcMain.handle('app:settings', async () => buildSettings())
+  handle('app:settings', async () => buildSettings())
 
   /** 刚更新过时返回 { from, to }，其余时候为 null；界面只据此决定弹不弹 */
-  ipcMain.handle('changelog:pending', async () => pendingWhatsNew)
+  handle('changelog:pending', async () => pendingWhatsNew)
 
   /** 用户看过（或主动关掉）本次更新内容：记下版本，下次启动不再弹 */
-  ipcMain.handle('changelog:seen', async () => {
+  handle('changelog:seen', async () => {
     await setLastSeenVersion(userDataDir, app.getVersion())
     pendingWhatsNew = null
     log('changelog', 'seen', app.getVersion())
@@ -848,7 +856,7 @@ async function registerIpc(): Promise<void> {
   })
 
   /** 外观：读回用户偏好 + 当前实际生效主题 */
-  ipcMain.handle('appearance:get', async (): Promise<AppearanceSnapshot> => {
+  handle('appearance:get', async (): Promise<AppearanceSnapshot> => {
     const prefs = await readPrefs(userDataDir)
     return { preference: prefs.theme, resolved: currentTheme() }
   })
@@ -858,7 +866,7 @@ async function registerIpc(): Promise<void> {
    * themeSource 是 Electron 的唯一开关：渲染进程的 prefers-color-scheme、
    * 原生控件和窗口装饰都会跟着变，界面不需要再自己判断系统。
    */
-  ipcMain.handle(
+  handle(
     'appearance:set',
     async (_event, preference: ThemePreference): Promise<AppearanceSnapshot> => {
       if (!isThemePreference(preference)) {
@@ -873,7 +881,7 @@ async function registerIpc(): Promise<void> {
   )
 
   const modelClient = createModelCatalogClient({ baseUrl: API_BASE, logger: httpLog })
-  ipcMain.handle('api:models', async (): Promise<ModelCatalogResult> => {
+  handle('api:models', async (): Promise<ModelCatalogResult> => {
     try {
       const catalog = await modelClient.fetchCatalog()
       log('ipc', 'api:models', `${catalog.models.length} models`)
@@ -881,31 +889,28 @@ async function registerIpc(): Promise<void> {
     } catch (error) {
       const apiError = error instanceof ApiError ? error : undefined
       log('ipc', 'api:models', 'failed', apiError?.code ?? String(error))
-      return {
-        ok: false,
-        code: apiError?.code ?? 'unknown',
-        message: apiError?.message ?? String(error)
-      }
+      if (apiError) log('ipc', 'api:models', 'detail', apiError.message)
+      return { ok: false, code: apiError?.code ?? 'unknown' }
     }
   })
 
-  ipcMain.handle('app:autostart:set', async (_event, enabled: boolean) => {
+  handle('app:autostart:set', async (_event, enabled: boolean) => {
     setAutoStart(enabled)
     return autoStartEnabled()
   })
 
-  ipcMain.handle('app:open-logs', async () => {
+  handle('app:open-logs', async () => {
     const dir = getLogDirectory()
     const error = await shell.openPath(dir)
     log('ipc', 'app:open-logs', dir, error || 'ok')
-    return { ok: !error, message: error || undefined }
+    return error ? { ok: false, code: 'open_failed' } : { ok: true }
   })
 
   /** 卸载 CPilot 前先给渲染层看要还原哪些目标 */
-  ipcMain.handle('app:uninstall:plan', async () => planUninstall(userDataDir))
+  handle('app:uninstall:plan', async () => planUninstall(userDataDir))
 
   /** 卸载 CPilot：还原配置 → 校验 → 清密钥 → 拉起卸载器 → 自身退出 */
-  ipcMain.handle('app:uninstall', async () => {
+  handle('app:uninstall', async () => {
     const result = await uninstallCpilot({ userDataDir })
     log('ipc', 'app:uninstall', result.ok ? 'ok' : (result.message ?? 'failed'), result.reverted.join(','))
     if (result.ok) {
@@ -919,16 +924,17 @@ async function registerIpc(): Promise<void> {
   })
 
   /** 只允许 http(s)，避免被当成任意协议处理器 */
-  ipcMain.handle('app:open-url', async (_event, url: string) => {
+  handle('app:open-url', async (_event, url: string) => {
     try {
       const parsed = new URL(url)
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        return { ok: false, message: '只支持打开 http(s) 链接' }
+        return { ok: false, code: 'unsupported_url' }
       }
       await shell.openExternal(parsed.toString())
       return { ok: true }
     } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : '链接格式不正确' }
+      log('ipc', 'app:open-url', 'failed', error instanceof Error ? error.message : String(error))
+      return { ok: false, code: 'open_failed' }
     }
   })
 
@@ -937,7 +943,7 @@ async function registerIpc(): Promise<void> {
     app.quit()
   })
 
-  ipcMain.handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}) =>
+  handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}) =>
     loadDashboard(payload)
   )
 
@@ -968,30 +974,30 @@ async function registerIpc(): Promise<void> {
   alertRunner = runAlerts
 
   /** 首次设置清单：走完一次就不再显示（用户不必反复看同样的三步） */
-  ipcMain.handle('onboarding:get', async () => {
+  handle('onboarding:get', async () => {
     const prefs = await readPrefs(userDataDir)
     return { done: Boolean(prefs.checklistDoneAt) }
   })
 
-  ipcMain.handle('onboarding:complete', async () => {
+  handle('onboarding:complete', async () => {
     const at = new Date().toISOString()
     await setChecklistDone(userDataDir, at)
     log('onboarding', 'done', at)
     return { done: true }
   })
 
-  ipcMain.handle('alerts:get', async () => ({
+  handle('alerts:get', async () => ({
     enabled: alertPrefs(await readPrefs(userDataDir)).enabled
   }))
 
-  ipcMain.handle('alerts:set-enabled', async (_event, enabled: boolean) => {
+  handle('alerts:set-enabled', async (_event, enabled: boolean) => {
     const prefs = await setAlertsEnabled(userDataDir, Boolean(enabled))
     const next = alertPrefs(prefs).enabled
     log('alerts', 'enabled', next)
     return { enabled: next }
   })
 
-  ipcMain.handle('auth:status', async () => {
+  handle('auth:status', async () => {
     const auth = await readAuth(userDataDir, secretCipher)
     return {
       loggedIn: Boolean(auth),
@@ -1033,7 +1039,7 @@ async function registerIpc(): Promise<void> {
   }
 
   /** 用户资料：平台 /me 优先，失败回退 idToken claims；两者都没有就返回空 */
-  ipcMain.handle('auth:profile', async () => {
+  handle('auth:profile', async () => {
     const access = await currentAccessToken()
     const auth = await readAuth(userDataDir, secretCipher)
     const result = await resolveProfile(
@@ -1048,7 +1054,7 @@ async function registerIpc(): Promise<void> {
    * 退出登录 = 撤销配置 + 清本地密钥 + 清令牌。
    * 远端密钥无法删除（个人账户只有一个主 Key，只有 rotate），文案里引导用户去官网处理。
    */
-  ipcMain.handle('auth:logout', async () => {
+  handle('auth:logout', async () => {
     // 与卸载共用一份还原语义：还原到「接入之前」，接入时新建的文件直接删除
     const { reverted, failed } = await revertForUninstall(userDataDir)
 
@@ -1063,9 +1069,9 @@ async function registerIpc(): Promise<void> {
 
   let cancelLogin: ((result: LoginResult) => void) | null = null
 
-  ipcMain.handle('auth:start', async () => {
+  handle('auth:start', async () => {
     if (cancelLogin) {
-      return { ok: false, code: 'already_pending', message: '登录已在进行中，请先在浏览器完成授权' }
+      return { ok: false, code: 'already_pending' }
     }
 
     const { verifier, challenge } = createPkcePair()
@@ -1090,8 +1096,9 @@ async function registerIpc(): Promise<void> {
       if (timer) clearTimeout(timer)
       cancelLogin = null
       server?.close()
-      mainWindow?.webContents.send('auth:result', result)
-      log('ipc', 'auth:result', result.ok ? 'ok' : (result.code ?? 'failed'))
+      // 事件推送同样走统一映射：界面拿到的 message 永远是表里的那句
+      mainWindow?.webContents.send('auth:result', withErrorCopy(result))
+      log('ipc', 'auth:result', result.ok ? 'ok' : `${result.code ?? 'failed'} ${result.message ?? ''}`)
     }
 
     server = createServer((request, response) => {
@@ -1112,12 +1119,12 @@ async function registerIpc(): Promise<void> {
       }
       if (parsed.state !== state) {
         response.end('<h3>状态校验失败，请回到 CPilot 重新登录。</h3>')
-        finish({ ok: false, code: 'state_mismatch', message: '回调 state 与请求不一致' })
+        finish({ ok: false, code: 'state_mismatch', message: 'state 与请求不一致' })
         return
       }
       if (!parsed.code) {
         response.end('<h3>缺少授权码。</h3>')
-        finish({ ok: false, code: 'missing_code', message: '回调缺少 code' })
+        finish({ ok: false, code: 'missing_code', message: '回调缺少授权码' })
         return
       }
 
@@ -1154,19 +1161,14 @@ async function registerIpc(): Promise<void> {
     })
 
     if (!listening) {
-      return {
-        ok: false,
-        code: 'port_unavailable',
-        message: `回调端口 ${LOGIN_PORT} 被占用，请关闭占用程序后重试`
-      }
+      log('ipc', 'auth:start', 'port busy', String(LOGIN_PORT))
+      return { ok: false, code: 'port_unavailable' }
     }
 
     timer = setTimeout(() => {
-      finish({
-        ok: false,
-        code: 'login_timeout',
-        message: `等待授权超时。若浏览器显示 redirect_uri 不合法，说明平台尚未把 ${LOGIN_REDIRECT} 加入白名单。`
-      })
+      // redirect_uri 白名单这类平台侧配置只进日志，不摆在界面上
+      log('ipc', 'auth:start', 'timeout', 'redirect_uri not whitelisted?', LOGIN_REDIRECT)
+      finish({ ok: false, code: 'login_timeout' })
     }, 90_000)
 
     cancelLogin = finish
@@ -1176,12 +1178,12 @@ async function registerIpc(): Promise<void> {
     return { ok: true, pending: true }
   })
 
-  ipcMain.handle('auth:cancel', async () => {
-    cancelLogin?.({ ok: false, code: 'cancelled', message: '已取消登录' })
+  handle('auth:cancel', async () => {
+    cancelLogin?.({ ok: false, code: 'login_cancelled' })
     return { ok: true }
   })
 
-  ipcMain.handle('vault:status', async (): Promise<VaultStatus> =>
+  handle('vault:status', async (): Promise<VaultStatus> =>
     vaultStatus(userDataDir, secretCipher)
   )
 
@@ -1190,47 +1192,44 @@ async function registerIpc(): Promise<void> {
    * - 默认：vault 已有密钥就跳过（老用户补签、首次登录后自动调用）
    * - force：忽略本地已有密钥重新取一次，用于「明明有登录态但密钥不对」的排查
    */
-  ipcMain.handle(
+  handle(
     'auth:provision-key',
     async (
       _event,
       options?: { force?: boolean }
-    ): Promise<{ ok: boolean; hint?: string; changed?: boolean; message?: string }> => {
+    ): Promise<{ ok: boolean; code?: string; hint?: string; changed?: boolean }> => {
       const access = await currentAccessToken()
-      if (!access.ok) return { ok: false, message: '请先登录' }
+      if (!access.ok) return { ok: false, code: 'auth_required' }
       const result = await provisionApiKey(access.token, options?.force === true)
-      return {
-        ok: result.ok,
-        hint: result.hint,
-        changed: result.changed,
-        message: result.ok ? undefined : '平台暂时没有返回密钥，请稍后重试'
-      }
+      return result.ok
+        ? { ok: true, hint: result.hint, changed: result.changed }
+        : { ok: false, code: 'key_unavailable' }
     }
   )
 
-  ipcMain.handle('vault:set', async (_event, key: string) => {
+  handle('vault:set', async (_event, key: string) => {
     try {
       const status = await writeApiKey(userDataDir, secretCipher, key)
       log('ipc', 'vault:set', 'ok', `hint=${status.hint ?? ''}`)
       return { ok: true, status }
     } catch (error) {
-      log('ipc', 'vault:set', 'failed')
-      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+      log('ipc', 'vault:set', 'failed', error instanceof Error ? error.message : String(error))
+      return { ok: false, code: 'vault_write_failed' }
     }
   })
 
-  ipcMain.handle('vault:clear', async () => {
+  handle('vault:clear', async () => {
     await clearApiKey(userDataDir)
     log('ipc', 'vault:clear')
     return { ok: true }
   })
 
-  ipcMain.handle('local:device', async () => {
+  handle('local:device', async () => {
     const device = await getOrCreateDeviceId(userDataDir)
     return { id: device.id, short: device.short, createdAt: device.createdAt }
   })
 
-  ipcMain.handle('local:backups', async (): Promise<BackupSummary[]> => {
+  handle('local:backups', async (): Promise<BackupSummary[]> => {
     const layout = layoutFor(userDataDir)
     const entries = await readManifest(layout.manifestPath)
     return entries.map((entry) => ({
@@ -1242,7 +1241,7 @@ async function registerIpc(): Promise<void> {
     }))
   })
 
-  ipcMain.handle(
+  handle(
     'local:apply',
     async (
       _event,
@@ -1254,11 +1253,15 @@ async function registerIpc(): Promise<void> {
         values: { baseUrl: payload.baseUrl, token: payload.token }
       })
       log('ipc', 'local:apply', result.ok ? 'ok' : (result.failure?.code ?? 'failed'))
+      if (result.failure) {
+        // 具体是哪份文件、哪个校验点没过，只留日志
+        log('ipc', 'local:apply', 'detail', result.failure.targetId ?? '-', result.failure.message)
+      }
 
       return {
         ok: result.ok,
         backupId: result.backupId,
-        message: result.failure?.message,
+        code: result.failure ? normalizeErrorCode(result.failure.code) : undefined,
         changes: result.diffs
           .filter((diff) => diff.changed)
           .map((diff) => ({
@@ -1270,12 +1273,12 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  ipcMain.handle('prefs:read', async (): Promise<PrefsSnapshot> => {
+  handle('prefs:read', async (): Promise<PrefsSnapshot> => {
     const prefs = await readPrefs(userDataDir)
     return { options: prefs.options, disabled: prefs.disabled }
   })
 
-  ipcMain.handle(
+  handle(
     'prefs:set-option',
     async (_event, payload: { appId: string; optionId: string; value: boolean }) => {
       const prefs = await setOption(userDataDir, payload.appId, payload.optionId, payload.value)
@@ -1284,7 +1287,7 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  ipcMain.handle(
+  handle(
     'prefs:set-disabled',
     async (_event, payload: { appId: string; disabled: boolean }) => {
       const prefs = await setDisabled(userDataDir, payload.appId, payload.disabled)
@@ -1293,14 +1296,15 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  ipcMain.handle('local:revert', async (_event, backupId: string): Promise<RevertOutcome> => {
+  handle('local:revert', async (_event, backupId: string): Promise<RevertOutcome> => {
     const result = await revertBackup({ userDataDir, backupId })
     log('ipc', 'local:revert', result.ok ? 'ok' : (result.failure?.code ?? 'failed'))
+    if (result.failure) log('ipc', 'local:revert', 'detail', result.failure.message)
     return {
       ok: result.ok,
       restoredPath: result.restoredPath,
       alreadyRestored: result.alreadyRestored,
-      message: result.failure?.message
+      code: result.failure ? normalizeErrorCode(result.failure.code) : undefined
     }
   })
 }
