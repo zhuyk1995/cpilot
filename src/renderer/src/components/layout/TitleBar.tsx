@@ -4,6 +4,7 @@ import { ArrowUpRight, Copy, Minus, Square, X } from 'lucide-react'
 import type { UpdateCheckResult } from '@shared/update'
 import { UpdateDialog } from '../settings/UpdateDialog'
 import { BRAND } from '../../brand'
+import { ProductMark } from '../ui/ProductMark'
 import { cn } from '../../lib/format'
 
 /**
@@ -103,7 +104,7 @@ export function TitleBar() {
     <header className="drag relative z-40 flex h-10 shrink-0 items-center bg-canvas">
       {/* 品牌区：mac 左侧要给红绿灯让位 */}
       <div className={cn('flex min-w-0 items-center gap-2', isMac ? 'pl-[78px]' : 'pl-6')}>
-        <Mark />
+        <ProductMark />
         <span className="shrink-0 text-[13px] font-semibold tracking-tight text-ink">
           {BRAND.product}
         </span>

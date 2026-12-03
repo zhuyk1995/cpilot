@@ -600,6 +600,15 @@ export function SettingsPage() {
               <Toggle on={autoStart} onChange={handleAutoStart} label="开机时自动启动" />
             </Row>
 
+            <Row
+              title="重新运行初始化"
+              desc="重新检查本机、补装缺失的应用，再登录一次。已装好的应用不会重复下载。"
+            >
+              <Button size="sm" variant="outline" onClick={() => navigate('/welcome')}>
+                重新运行
+              </Button>
+            </Row>
+
             <div className="py-4">
               <p className="rounded-[10px] border border-line/70 bg-soft px-4 py-3 text-[13px] leading-[1.7] text-muted">
                 关闭主窗口后，{BRAND.product} 将最小化到系统托盘并继续运行。如需完全退出，请点下方「退出
