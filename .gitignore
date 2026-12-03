@@ -24,3 +24,6 @@ build/icon-preview/
 
 # 本地预览（截图/调试用浏览器 profile）
 .preview/
+
+# 本地临时产物（图标提取中间文件等）
+.tmp/
