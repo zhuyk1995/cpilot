@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { ArrowUpRight, Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { AccessSnapshot, AppInstallProgress, InstallerInfo, LocalAppState } from '@shared/local'
+import { modelDisplayName } from '@shared/model-name'
 import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/ui/AppGlyph'
@@ -95,7 +96,7 @@ function ActionRow({
         <Button
           variant={variant}
           size="sm"
-          className="min-w-[76px]"
+          className="w-[92px]"
           disabled={disabled}
           onClick={onAction}
         >
@@ -558,7 +559,7 @@ export function AppDetailPage() {
             selfManaged
               ? `模型与密钥请在 ${app.name} 应用内填写，本工具不改写它的设置`
               : connected
-                ? `已自动配置 · 模型 ${model ?? '默认'}`
+                ? `已自动配置 · ${model ? modelDisplayName(model) : '默认模型'}`
                 : '点「自动配置」即可完成，不需要改文件'
           }
         />

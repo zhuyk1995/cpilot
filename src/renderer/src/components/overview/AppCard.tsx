@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import type { LocalAppState } from '@shared/local'
 import type { AppInfo } from '../../types'
 import { AppGlyph } from '../ui/AppGlyph'
-import { Button } from '../ui/Button'
+import { Button, IconButton } from '../ui/Button'
 import { Card } from '../ui/Card'
 
 export function AppCard({
@@ -87,32 +87,24 @@ export function AppCard({
 
       {/*
         卡片底部：左边「管理」是纯文字次级动作，靠左与标题对齐；
-        右边「打开」收成 36×36 图标按钮（已安装时是高频动作，不需要一直占一整条）。
+        右边「打开」收成 32×32 图标按钮（已安装时是高频动作，不需要一直占一整条）。
         未安装时「安装」仍是文字按钮——这一卡的主行动不该让用户猜图标。
       */}
-      <div className="flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center">
-          <button
-            type="button"
-            onClick={() => navigate(`/apps/${app.id}`)}
-            className="h-8 truncate rounded-lg pr-2 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink"
-          >
-            管理
-          </button>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-ml-2.5 px-2.5"
+          onClick={() => navigate(`/apps/${app.id}`)}
+        >
+          管理
+        </Button>
         {state?.installed ? (
-          // 不用 Button：cn 只是字符串拼接，h-8 会被 size 里的 h-9 覆盖，这里直接写死尺寸
-          <button
-            type="button"
-            aria-label={`打开 ${app.name}`}
-            title={`打开 ${app.name}`}
-            onClick={() => void handleOpen()}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30"
-          >
-            <ArrowUpRight size={14} strokeWidth={2.1} />
-          </button>
+          <IconButton variant="primary" label={`打开 ${app.name}`} onClick={() => void handleOpen()}>
+            <ArrowUpRight size={15} strokeWidth={2.1} />
+          </IconButton>
         ) : (
-          <Button size="sm" className="flex-1 px-3" onClick={handleInstall}>
+          <Button size="sm" className="min-w-[84px]" onClick={handleInstall}>
             安装
           </Button>
         )}

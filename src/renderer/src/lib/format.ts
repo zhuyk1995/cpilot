@@ -1,5 +1,14 @@
+import { twMerge } from 'tailwind-merge'
+
+/**
+ * 类名合并：同一属性的后者覆盖前者（h-8 覆盖 h-9、px-2 覆盖 px-5）。
+ *
+ * 以前是纯字符串拼接，调用方想改高度只能在注释里写「这里直接写死尺寸」，
+ * 于是全站出现了十几套按钮尺寸。改成 twMerge 之后，组件默认值与局部覆盖
+ * 能按预期生效，组件库才有办法收口。
+ */
 export function cn(...parts: Array<string | false | null | undefined>): string {
-  return parts.filter(Boolean).join(' ')
+  return twMerge(parts.filter(Boolean).join(' '))
 }
 
 export function formatUSD(value: number): string {

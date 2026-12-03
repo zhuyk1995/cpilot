@@ -23,7 +23,6 @@
     "dl:serve": "node scripts/serve-dl.mjs",
     "probe:detect": "node --experimental-loader ./scripts/probe/loader.mjs ./scripts/probe/detect.mjs"
   },
-  "dependencies": {},
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
@@ -38,8 +37,12 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.6",
     "sharp": "^0.35.5",
+    "simple-icons": "^16.39.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "tailwind-merge": "^3.7.3"
   }
 }
