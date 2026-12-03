@@ -15,6 +15,10 @@ electronLanguages:
   - en-US
 compression: maximum
 
+# 直接用本地 electron 运行时，不去缓存里翻、也不重新下载；
+# 缓存里那份解压产物带只读的 default_app.asar，打包时会卡在 unlink 上报 EBUSY。
+electronDist: node_modules/electron/dist
+
 # 托盘图标在运行时从 resourcesPath 读取，build/ 默认不进包
 extraResources:
   - from: build/icon.png
