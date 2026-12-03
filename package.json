@@ -1,7 +1,7 @@
 {
   "name": "cpilot",
   "version": "0.1.4",
-  "description": "CPilot desktop client - static UI replica",
+  "description": "CPilot 桌面客户端：装好、登录一次，本机 AI 应用自动完成接入配置",
   "author": "CPilot Team",
   "main": "./out/main/index.js",
   "private": true,
