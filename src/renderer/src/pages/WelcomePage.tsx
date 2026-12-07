@@ -186,6 +186,34 @@ export function WelcomePage() {
 
   const failedCount = Object.values(install.items).filter((item) => item.state === 'failed').length
 
+  /**
+   * 可自动安装 / 需手动安装的分组。
+   * 按钮文案必须由这两组算出来：之前固定写「一键安装 N 个应用」，N 只是可直链的数量，
+   * 用户会以为六个应用都能一键装完，装到一半发现剩下四个要自己去官网，落差比不做向导还大。
+   */
+  const installable = useMemo(
+    () =>
+      APP_LIST.filter(
+        (app) => !apps?.[app.id]?.installed && installers[app.id]?.hasDirectDownload
+      ),
+    [apps, installers]
+  )
+  const manual = useMemo(
+    () =>
+      APP_LIST.filter(
+        (app) => !apps?.[app.id]?.installed && !installers[app.id]?.hasDirectDownload
+      ),
+    [apps, installers]
+  )
+  const pickedNames = installable.filter((app) => picked.includes(app.id)).map((app) => app.name)
+
+  /** 2 个以内列名字，更多就报数量——按钮上堆六个应用名会撑成两行 */
+  const installLabel = (() => {
+    if (picked.length === 0) return '跳过安装'
+    if (pickedNames.length <= 2) return `安装 ${pickedNames.join(' 与 ')}`
+    return `一键安装 ${picked.length} 个应用`
+  })()
+
   const handleLogin = (): void => {
     const api = window.cpilot?.auth
     if (!api) {
@@ -265,7 +293,7 @@ export function WelcomePage() {
                         <span className="text-[12px] text-muted-2">{info?.sizeHint ?? '可自动安装'}</span>
                       ) : (
                         <span className="flex items-center gap-1.5">
-                          <span className="text-[12px] text-muted-2">需手动装</span>
+                          <span className="text-[12px] text-muted-2">需手动安装</span>
                           <Button
                             variant="ghost"
                             size="xs"
@@ -275,7 +303,7 @@ export function WelcomePage() {
                               if (url) void window.cpilot?.app?.openUrl(url)
                             }}
                           >
-                            下载
+                            去官网
                           </Button>
                         </span>
                       )
@@ -297,12 +325,14 @@ export function WelcomePage() {
                   void install.run(picked)
                 }}
               >
-                {picked.length === 0 ? '跳过安装' : `一键安装 ${picked.length} 个应用`}
+                {installLabel}
                 <ArrowRight size={15} />
               </Button>
             </div>
-            <p className="mt-3 text-center text-[12px] text-muted-2">
-              装好之后可以随时在概览里补装其它应用
+            <p className="mt-3 text-center text-[12px] leading-[1.7] text-muted-2">
+              {manual.length === 0
+                ? '装好之后可以随时在概览里补装其它应用'
+                : `其余 ${manual.length} 个应用需到官网下载安装，装好回到这里会自动识别；也可以在概览里随时补装。`}
             </p>
           </>
         )}

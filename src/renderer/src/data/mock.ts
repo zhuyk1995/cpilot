@@ -28,13 +28,6 @@ export const device = {
   name: 'DESKTOP-BKSPKHM'
 }
 
-/** 诊断上传记录（对应「隐私与数据」区块） */
-export const diagnostics = {
-  lastUploadedAt: '今天 15:13',
-  lastUploadKind: '手动上传',
-  lastUploadId: '20261125-116AEB'
-}
-
 /** 版本信息：current 为本机版本，latest 为平台最新版本 */
 export const release = {
   current: '0.1.0',
