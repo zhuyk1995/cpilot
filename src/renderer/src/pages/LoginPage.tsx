@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ArchDiagram } from '../components/login/ArchDiagram'
 import { TitleBar } from '../components/layout/TitleBar'
-import { Button } from '../components/ui/Button'
+import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Toast } from '../components/ui/Toast'
 import { BRAND } from '../brand'
@@ -121,13 +121,13 @@ export function LoginPage() {
             </Button>
 
             {pending && (
-              <button
-                type="button"
+              <TextButton
+                variant="quiet"
+                className="mt-3 w-full justify-center"
                 onClick={handleCancel}
-                className="mt-3 w-full text-[12px] text-muted transition-colors hover:text-ink-2"
               >
                 取消登录
-              </button>
+              </TextButton>
             )}
 
             {notice && (

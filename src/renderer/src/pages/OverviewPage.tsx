@@ -10,7 +10,7 @@ import { RequestTable } from '../components/overview/RequestTable'
 import { SetupChecklist } from '../components/overview/SetupChecklist'
 import { StatsGrid } from '../components/overview/StatsGrid'
 import { Banner } from '../components/ui/Banner'
-import { Button } from '../components/ui/Button'
+import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Segmented } from '../components/ui/Segmented'
 import { dashboardApps, getMockOverview } from '../data/mock'
@@ -206,14 +206,14 @@ export function OverviewPage() {
               <p className="mt-1.5 truncate text-[12px] text-muted-2">{profile.name}</p>
             )}
           </div>
-          <button
-            type="button"
+          <TextButton
+            variant="quietPill"
+            className="shrink-0"
             onClick={handleRefresh}
-            className="-mr-2 flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] text-muted-2 transition-colors hover:bg-ink/5 hover:text-ink-2"
           >
             <RefreshCw size={12} strokeWidth={1.9} />
             {data ? `更新于 ${formatClock(data.updatedAt)}` : '刷新'}
-          </button>
+          </TextButton>
         </header>
 
         <SetupChecklist apps={checklistApps} detected={localApps !== null} redetect={redetect} />

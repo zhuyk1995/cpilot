@@ -4,7 +4,7 @@ import { ArrowRight, Check, ExternalLink, Loader2, LogIn } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { InstallerInfo, LocalTargetId } from '@shared/local'
 import { AppGlyph } from '../components/ui/AppGlyph'
-import { Button } from '../components/ui/Button'
+import { Button, TextButton } from '../components/ui/Button'
 import { ProductMark } from '../components/ui/ProductMark'
 import { Card } from '../components/ui/Card'
 import { ProgressBar } from '../components/ui/ProgressBar'
@@ -217,13 +217,9 @@ export function WelcomePage() {
           <ProductMark size={20} />
           <span className="text-[13px] font-semibold text-ink">{BRAND.product}</span>
           <span className="text-[12px] text-muted-2">{BRAND.tagline}</span>
-          <button
-            type="button"
-            onClick={() => finish('/login')}
-            className="ml-auto text-[12px] text-muted transition-colors hover:text-ink"
-          >
+          <TextButton variant="quiet" className="ml-auto" onClick={() => finish('/login')}>
             稍后设置
-          </button>
+          </TextButton>
         </div>
 
         <div className="mb-2 flex items-center gap-1.5">

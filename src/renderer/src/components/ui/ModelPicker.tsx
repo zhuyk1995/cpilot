@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ModelOption } from '@shared/local'
 import { modelDisplayName } from '@shared/model-name'
 import { Input } from './Input'
+import { TextButton } from './Button'
 import { cn } from '../../lib/format'
 import { failureText } from '../../lib/error-copy'
 
@@ -104,14 +105,9 @@ export function ModelPicker({
     <div className={className}>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-muted">{label}</span>
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          className="text-[12px] text-orange transition-opacity hover:opacity-70 disabled:opacity-50"
-        >
+        <TextButton variant="accent" onClick={() => void load()} disabled={loading}>
           {loading ? '获取中…' : models ? (open ? '收起列表' : '选择模型') : '获取模型列表'}
-        </button>
+        </TextButton>
       </div>
 
       <Input
@@ -143,13 +139,9 @@ export function ModelPicker({
             {!loading && error && (
               <div className="px-3 py-2 text-[12px] text-danger">
                 {error}
-                <button
-                  type="button"
-                  onClick={() => void load(true)}
-                  className="ml-2 underline underline-offset-2"
-                >
+                <TextButton variant="linkInherit" className="ml-2" onClick={() => void load(true)}>
                   重试
-                </button>
+                </TextButton>
               </div>
             )}
             {!loading && !error && filtered.length === 0 && (

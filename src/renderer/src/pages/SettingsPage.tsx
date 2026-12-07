@@ -8,7 +8,7 @@ import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { ChangelogDialog } from '../components/settings/ReleaseNotes'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
-import { Button } from '../components/ui/Button'
+import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { ModelPicker } from '../components/ui/ModelPicker'
@@ -571,31 +571,18 @@ export function SettingsPage() {
                 <span className="truncate font-mono text-[12px] text-muted">{info.version}</span>
               }
             >
-              <button
-                type="button"
-                onClick={() => setChangelogOpen(true)}
-                className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink"
-              >
+              <TextButton variant="quietSoft" onClick={() => setChangelogOpen(true)}>
                 更新日志
-              </button>
+              </TextButton>
               {hasUpdate ? (
-                <button
-                  type="button"
-                  onClick={() => setDialogOpen(true)}
-                  className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-warn transition-colors hover:bg-warn-soft hover:text-orange"
-                >
+                <TextButton variant="warnSoft" onClick={() => setDialogOpen(true)}>
                   <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
                   更新至 <span className="font-mono">{update?.release?.version}</span>
-                </button>
+                </TextButton>
               ) : (
-                <button
-                  type="button"
-                  onClick={checkNow}
-                  disabled={checking}
-                  className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
-                >
+                <TextButton variant="quietSoft" onClick={checkNow} disabled={checking}>
                   {checking ? '检查中…' : '检查更新'}
-                </button>
+                </TextButton>
               )}
               {checkMessage && (
                 <span className={`text-[12px] ${checkOk ? 'text-muted-2' : 'text-danger'}`}>

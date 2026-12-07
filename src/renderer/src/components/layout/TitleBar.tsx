@@ -1,11 +1,46 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, Copy, Minus, Square, X } from 'lucide-react'
 import type { UpdateCheckResult } from '@shared/update'
 import { UpdateDialog } from '../settings/UpdateDialog'
 import { BRAND } from '../../brand'
 import { ProductMark } from '../ui/ProductMark'
+import { TextButton } from '../ui/Button'
 import { cn } from '../../lib/format'
+
+/**
+ * 窗口按钮（最小化 / 最大化 / 关闭）：
+ * 它不是应用内的胶囊按钮，而是贴合窗口边缘的系统区域——46px 宽、整格命中、
+ * 只有 hover 底色，关闭键用系统红。单独抽出来是为了「尺寸与 hover 只定义一次」，
+ * 也顺手补上键盘焦点环（原来三个裸 button 都没有）。
+ */
+function WindowControl({
+  label,
+  onClick,
+  danger = false,
+  children
+}: {
+  label: string
+  onClick: () => void
+  danger?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        'grid w-[46px] place-items-center text-ink-2 transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange/40',
+        danger ? 'hover:bg-[#e81123] hover:text-white' : 'hover:bg-ink/5'
+      )}
+    >
+      {children}
+    </button>
+  )
+}
 
 /**
  * 品牌标记：与应用图标同一枚钥匙孔（一次登录，所有应用直接用）。
@@ -115,48 +150,35 @@ export function TitleBar() {
       {/* 右侧只有一个组：徽标紧贴窗口按钮。原来徽标和按钮各带一个 ml-auto，被平分到了标题栏正中 */}
       <div className="no-drag ml-auto flex h-full shrink-0 items-center gap-1.5 pr-1">
         {update && (
-          <button
-            type="button"
+          <TextButton
+            variant="badgeWarn"
             onClick={() => setDialogOpen(true)}
             title={`当前 ${update.current}，可更新至 ${update.release?.version ?? ''}`}
-            className="flex h-6 items-center gap-1.5 rounded-full border border-warn-line/80 bg-warn-soft px-2.5 text-[11px] font-medium text-warn transition-colors hover:border-orange/50 hover:text-orange"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" />
             新版本 {updateLabel(update.release?.version)}
             <ArrowUpRight size={11} strokeWidth={2.2} className="opacity-70" aria-hidden="true" />
-          </button>
+          </TextButton>
         )}
 
         {!isMac && (
           <div className="flex h-full items-stretch">
-            <button
-              type="button"
-              aria-label="最小化"
-              onClick={() => win?.minimize()}
-              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
-            >
+            <WindowControl label="最小化" onClick={() => win?.minimize()}>
               <Minus size={14} strokeWidth={1.6} />
-            </button>
-            <button
-              type="button"
-              aria-label={maximized ? '还原' : '最大化'}
+            </WindowControl>
+            <WindowControl
+              label={maximized ? '还原' : '最大化'}
               onClick={() => win?.maximize()}
-              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-ink/5"
             >
               {maximized ? (
                 <Copy size={12} strokeWidth={1.6} />
               ) : (
                 <Square size={12} strokeWidth={1.6} />
               )}
-            </button>
-            <button
-              type="button"
-              aria-label="关闭"
-              onClick={() => win?.close()}
-              className="grid w-[46px] place-items-center text-ink-2 transition-colors hover:bg-[#e81123] hover:text-white"
-            >
+            </WindowControl>
+            <WindowControl label="关闭" danger onClick={() => win?.close()}>
               <X size={15} strokeWidth={1.6} />
-            </button>
+            </WindowControl>
           </div>
         )}
       </div>

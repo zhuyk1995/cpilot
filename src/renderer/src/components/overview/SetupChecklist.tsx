@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { buildChecklist, type ChecklistApp, type ChecklistStepState } from '@shared/checklist'
 import { cn } from '../../lib/format'
 import { useAuthStatus } from '../../lib/useAuthStatus'
-import { Button } from '../ui/Button'
+import { Button, TextButton } from '../ui/Button'
 
 /** 完成后再停留一会儿，然后整条淡出；不给用户「刚出现就消失」的突兀感 */
 const LEAVE_AFTER_DONE_MS = 1100
@@ -150,11 +150,16 @@ export function SetupChecklist({
     >
       <div className="overflow-hidden">
         <section className="rounded-card border border-line bg-card">
+          {/*
+            这里是整条卡片的折叠头：命中区是整个宽度、hover 是整行浅底，
+            不属于「文字动作」也不是胶囊按钮，所以不进 Button 家族；
+            但焦点环必须和全站一致，键盘用户才找得到当前位置。
+          */}
           <button
             type="button"
             onClick={() => setCollapsed((value) => !value)}
             aria-expanded={!collapsed}
-            className="flex w-full items-center gap-2.5 px-5 py-3.5 text-left transition-colors hover:bg-ink/[0.03]"
+            className="flex w-full items-center gap-2.5 rounded-t-card px-5 py-3.5 text-left transition-colors hover:bg-ink/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange/40"
           >
             <span
               className={cn(
@@ -217,13 +222,13 @@ export function SetupChecklist({
                     step.state === 'active' &&
                     settled &&
                     view.firstPendingAppId && (
-                      <button
-                        type="button"
+                      <TextButton
+                        variant="accent"
+                        className="mt-0.5 shrink-0"
                         onClick={() => navigate(`/apps/${view.firstPendingAppId}`)}
-                        className="mt-0.5 shrink-0 text-[12px] text-orange transition-opacity hover:opacity-70"
                       >
                         去处理
-                      </button>
+                      </TextButton>
                     )}
                 </li>
               ))}

@@ -66,7 +66,7 @@ export function Button({
  * 五个文件里，各写了一套尺寸。
  */
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'outline' | 'ghost'
+  variant?: 'primary' | 'outline' | 'ghost' | 'quiet'
   size?: 'sm' | 'md'
   /** 无障碍名，同时作为 title；图标本身不承担语义 */
   label: string
@@ -75,6 +75,14 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const ICON_SIZE: Record<'sm' | 'md', string> = {
   sm: 'h-7 w-7',
   md: 'h-8 w-8'
+}
+
+/** quiet：对话框角上的关闭键，比 ghost 弱一档（灰字，hover 才出现底色） */
+const ICON_VARIANT_CLASS: Record<'primary' | 'outline' | 'ghost' | 'quiet', string> = {
+  primary: VARIANT_CLASS.primary,
+  outline: VARIANT_CLASS.outline,
+  ghost: VARIANT_CLASS.ghost,
+  quiet: 'text-muted hover:bg-hover hover:text-ink'
 }
 
 export function IconButton({
@@ -93,8 +101,67 @@ export function IconButton({
       className={cn(
         'grid shrink-0 place-items-center rounded-full transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30 disabled:pointer-events-none disabled:opacity-50',
-        VARIANT_CLASS[variant],
+        ICON_VARIANT_CLASS[variant],
         ICON_SIZE[size],
+        className
+      )}
+      {...rest}
+    >
+      {children}
+    </button>
+  )
+}
+
+/**
+ * 文字动作：列表行、详情状态行、弹窗脚注里的「重新检测 / 检查更新 / 去处理」这类。
+ * 它们不该长成实心胶囊，但也不该每处手写一遍 hover、禁用态和焦点环——所以按
+ * 「语义强度」收成九个固定样式，新增文字动作时先看有没有现成的。
+ */
+type TextVariant =
+  /** 行内弱动作：灰字，hover 变深，无底色 */
+  | 'quiet'
+  /** 行内弱动作 + 浅底：成对出现的第二个动作（更新日志 / 检查更新） */
+  | 'quietSoft'
+  /** 页头右侧的刷新、时间戳：胶囊浅底，比 quiet 更不抢眼 */
+  | 'quietPill'
+  /** 主色文字动作：自动配置、去处理、获取模型列表 */
+  | 'accent'
+  /** 主色文字 + 浅底：需要一点强调的可点动作 */
+  | 'accentSoft'
+  /** 状态：有可用更新（设置行，灰底 hover） */
+  | 'warnSoft'
+  /** 状态：有可用更新（标题栏胶囊，带描边） */
+  | 'badgeWarn'
+  /** 下划线链接：弱化到几乎像正文（查看发布说明） */
+  | 'linkMuted'
+  /** 下划线 + 继承当前文字色：错误提示里的「重试」 */
+  | 'linkInherit'
+
+const TEXT_VARIANT_CLASS: Record<TextVariant, string> = {
+  quiet: 'rounded-md text-[12px] text-muted hover:text-ink',
+  quietSoft: 'rounded-md px-1.5 py-0.5 text-[12px] text-muted hover:bg-hover hover:text-ink',
+  quietPill: '-mr-2 rounded-full px-2.5 py-1.5 text-[12px] text-muted-2 hover:bg-ink/5 hover:text-ink-2',
+  accent: 'rounded-md text-[12px] text-orange hover:opacity-70',
+  accentSoft: 'rounded-md px-1.5 py-0.5 text-[12px] font-medium text-orange hover:bg-orange/10',
+  warnSoft: 'rounded-md px-1.5 py-0.5 text-[12px] font-medium text-warn hover:bg-warn-soft hover:text-orange',
+  badgeWarn:
+    'h-6 rounded-full border border-warn-line/80 bg-warn-soft px-2.5 text-[11px] font-medium text-warn hover:border-orange/50 hover:text-orange',
+  linkMuted: 'text-[12px] text-muted underline decoration-line underline-offset-2 hover:text-ink-2',
+  linkInherit: 'text-[12px] underline underline-offset-2 hover:opacity-80'
+}
+
+interface TextButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: TextVariant
+}
+
+export function TextButton({ variant = 'quiet', className, children, ...rest }: TextButtonProps) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'inline-flex items-center gap-1.5 transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange/30 disabled:pointer-events-none disabled:opacity-50',
+        TEXT_VARIANT_CLASS[variant],
         className
       )}
       {...rest}

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { ChangelogEntry } from '@shared/changelog'
-import { Button } from '../ui/Button'
+import { Button, IconButton } from '../ui/Button'
 
 /**
  * 更新日志与「本次更新内容」共用的弹窗外框。
@@ -44,14 +44,15 @@ function Frame({
             <div className="text-[16px] font-semibold tracking-tight text-ink">{title}</div>
             {meta && <div className="mt-1 break-all text-[12px] leading-relaxed text-muted">{meta}</div>}
           </div>
-          <button
-            type="button"
-            aria-label="关闭"
+          <IconButton
+            size="sm"
+            variant="quiet"
+            label="关闭"
+            className="-mr-1 -mt-1"
             onClick={onClose}
-            className="-mr-1 -mt-1 shrink-0 rounded-full p-1.5 text-muted transition-colors hover:bg-hover"
           >
             <X size={16} />
-          </button>
+          </IconButton>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5">{children}</div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { DownloadProgress, UpdateCheckResult } from '@shared/update'
-import { Button } from '../ui/Button'
+import { Button, IconButton, TextButton } from '../ui/Button'
 import { ProgressBar } from '../ui/ProgressBar'
 import { failureText } from '../../lib/error-copy'
 
@@ -104,14 +104,15 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
               {result.release?.publishedAt ? ` · ${formatDate(result.release.publishedAt)}` : ''}
             </div>
           </div>
-          <button
-            type="button"
-            aria-label="关闭"
+          <IconButton
+            size="sm"
+            variant="quiet"
+            label="关闭"
+            className="-mr-1 -mt-1"
             onClick={onClose}
-            className="-mr-1 -mt-1 rounded-full p-1.5 text-muted transition-colors hover:bg-hover"
           >
             <X size={16} />
-          </button>
+          </IconButton>
         </div>
 
         {notes && (
@@ -132,13 +133,13 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
 
         <div className="mt-4 flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">
           {result.release?.pageUrl && (
-            <button
-              type="button"
+            <TextButton
+              variant="linkMuted"
+              className="mr-auto"
               onClick={() => void window.cpilot?.update.openPage()}
-              className="mr-auto text-[12px] text-muted underline decoration-line underline-offset-2 hover:text-ink-2"
             >
               查看发布说明
-            </button>
+            </TextButton>
           )}
           <Button variant="outline" size="sm" onClick={onClose} disabled={busy}>
             稍后

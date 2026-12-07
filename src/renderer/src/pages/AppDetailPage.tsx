@@ -8,7 +8,7 @@ import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/ui/AppGlyph'
 import { Banner } from '../components/ui/Banner'
-import { Button } from '../components/ui/Button'
+import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { BRAND } from '../brand'
@@ -427,23 +427,18 @@ export function AppDetailPage() {
               <span className={dotClass} />
               {statusText}
             </span>
-            <button
-              type="button"
-              onClick={() => redetect(true)}
-              className="flex items-center gap-1 text-muted transition-colors hover:text-ink"
-            >
+            <TextButton variant="quiet" onClick={() => redetect(true)}>
               <RefreshCw size={11} strokeWidth={2.2} />
               重新检测
-            </button>
+            </TextButton>
             {installed && (
-              <button
-                type="button"
+              <TextButton
+                variant="quiet"
                 onClick={() => void handleCheckUpdate()}
                 disabled={checking}
-                className="text-muted transition-colors hover:text-ink disabled:opacity-50"
               >
                 {checking ? '检查中…' : '检查更新'}
-              </button>
+              </TextButton>
             )}
           </div>
         </div>
@@ -541,22 +536,17 @@ export function AppDetailPage() {
             selfManaged ? (
               <span className="text-[12px] text-muted-2">在应用内设置</span>
             ) : connected ? (
-              <button
-                type="button"
-                className="rounded-md px-1.5 py-0.5 text-[12px] text-muted transition-colors hover:bg-hover hover:text-ink"
-                onClick={() => navigate('/settings')}
-              >
+              <TextButton variant="quietSoft" onClick={() => navigate('/settings')}>
                 重新配置
-              </button>
+              </TextButton>
             ) : (
-              <button
-                type="button"
-                className="rounded-md px-1.5 py-0.5 text-[12px] font-medium text-orange transition-colors hover:bg-orange/10 disabled:opacity-50"
+              <TextButton
+                variant="accentSoft"
                 onClick={() => void handleAutoConfigure()}
                 disabled={configuring}
               >
                 {configuring ? '配置中…' : '自动配置'}
-              </button>
+              </TextButton>
             )
           }
           desc={
