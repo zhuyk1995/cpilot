@@ -256,12 +256,16 @@ export function isRetryable(raw?: string | number | null): boolean {
 /**
  * IPC 返回值的统一收口：
  *   - ok === false 的对象：code 换成人话对应的 key，message 换成映射文案，补 retryable
+ *   - 用户主动取消（cancelled === true）原样返回：取消不是失败，
+ *     不能给它安上「操作没有成功」的文案，否则界面会弹一个假报错
  *   - 其余原样返回（成功结果里的 message 是操作结果说明，不需要映射）
  */
 export function withErrorCopy<T>(value: T): T {
   if (!value || typeof value !== 'object') return value
   const record = value as Record<string, unknown>
   if (record.ok !== false) return value
+  // 取消是正常结果，不该被改写成失败文案
+  if (record.cancelled === true) return value
 
   const copy = errorCopy(typeof record.code === 'string' ? record.code : undefined)
   // detail 只给日志用：跨进程前剥掉，避免哪天被界面顺手渲染出去

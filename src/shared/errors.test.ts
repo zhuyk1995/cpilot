@@ -73,3 +73,11 @@ test('没有 code 的失败也给一句人话，不把 undefined 摆给用户', 
   assert.equal(failed.code, 'unknown')
   assert.equal(failed.message, errorText('unknown'))
 })
+
+test('withErrorCopy：用户主动取消不算失败，不能套失败文案', () => {
+  // 保存对话框点「取消」：ok:false 但 cancelled:true
+  const cancelled = withErrorCopy({ ok: false, cancelled: true })
+  assert.deepEqual(cancelled, { ok: false, cancelled: true })
+  assert.equal('message' in cancelled, false, '取消不该被安上「操作没有成功」')
+  assert.equal('retryable' in cancelled, false)
+})
