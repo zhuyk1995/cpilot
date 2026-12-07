@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, stat, unlink } from 'node:fs/promises'
+import { mkdir, stat, statfs, unlink } from 'node:fs/promises'
 import * as http from 'node:http'
 import * as https from 'node:https'
 import { basename, dirname, join } from 'node:path'
@@ -16,6 +16,7 @@ import type {
 } from '../../shared/local'
 import { findTarget, isOfficialDownloadUrl } from '../local/targets'
 import { errorText } from '../../shared/errors.ts'
+import { evaluateDisk, formatGB } from '../../shared/disk.ts'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
 import { currentEnv, installerKind } from './platform.ts'
 import { reuseDownloadedFile, sha256Of } from './reuse.ts'
@@ -169,6 +170,26 @@ async function downloadFile(
   return { path: targetPath, received }
 }
 
+/**
+ * 安装前磁盘预检。
+ *
+ * 只看下载目录所在的卷：安装包先落这里，解压也在同一卷。
+ * statfs 失败（老旧文件系统、权限受限）时放行——预检是优化，不能自己变成闸门。
+ */
+async function checkDiskSpace(
+  dir: string,
+  sizeHint: string | undefined
+): Promise<{ ok: boolean; required: number; available?: number; estimated: boolean }> {
+  let available: number | undefined
+  try {
+    const info = await statfs(dir)
+    available = info.bavail * info.bsize
+  } catch {
+    available = undefined
+  }
+  return evaluateDisk(available, sizeHint)
+}
+
 async function runInstaller(path: string, args: string[]): Promise<InstallOutcome> {
   const name = basename(path).toLowerCase()
   const kind = installerKind(name)
@@ -298,6 +319,27 @@ export async function installApp(
     const fallbackExt = currentEnv().platform === 'darwin' ? 'dmg' : 'exe'
     const fileName = basename(new URL(entry.downloadUrl).pathname) || `${targetId}-setup.${fallbackExt}`
     const targetPath = join(options.downloadDir, fileName)
+
+    // 先看磁盘：下载完才发现装不下，用户白等十几分钟
+    const disk = await checkDiskSpace(options.downloadDir, entry.sizeHint)
+    if (!disk.ok) {
+      const detail = `需要约 ${formatGB(disk.required)}，当前可用 ${formatGB(disk.available ?? 0)}`
+      emit(options.onProgress, targetId, {
+        phase: 'error',
+        received: 0,
+        total: 0,
+        percent: 0,
+        bytesPerSecond: 0,
+        code: 'disk_full',
+        message: `磁盘空间不够：需要约 ${formatGB(disk.required)}，可用 ${formatGB(disk.available ?? 0)}`
+      })
+      return {
+        ok: false,
+        code: 'disk_full',
+        message: `磁盘空间不够完成安装：需要约 ${formatGB(disk.required)}，当前可用 ${formatGB(disk.available ?? 0)}。请清理后重试。`,
+        detail
+      }
+    }
 
     try {
       // 已经下好且摘要一致：直接进安装，不再重复拉 46MB

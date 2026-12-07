@@ -67,6 +67,7 @@ import { detectLocal, detectLocalFast } from './local/detect'
 import { setInventoryCacheDir } from './local/inspect'
 import { gatewaySettings, writeGateway } from './local/gateway'
 import { installApp, installerInfo, uninstallApp } from './install/apps'
+import { appendInstallLog } from './install/install-log'
 import { planUninstall, uninstallCpilot } from './uninstall'
 import { revertForUninstall } from './local/uninstall-plan'
 import { clearAgentState } from './local/agent-state'
@@ -779,11 +780,26 @@ async function registerIpc(): Promise<void> {
   )
 
   handle('local:install', async (_event, id: LocalTargetId) => {
+    const startedAt = Date.now()
+    let lastBytes = 0
     const result = await installApp(id, {
       downloadDir: join(userDataDir, 'downloads'),
-      onProgress: (progress) => mainWindow?.webContents.send('app:install-progress', progress)
+      onProgress: (progress) => {
+        if (progress.total > 0) lastBytes = progress.total
+        mainWindow?.webContents.send('app:install-progress', progress)
+      }
     })
     log('ipc', 'local:install', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    // 结果落本地：平台上报接口就绪前，这是「装不上卡在哪一步」的唯一数据源
+    void appendInstallLog(userDataDir, {
+      at: new Date().toISOString(),
+      app: id,
+      phase: result.ok ? 'done' : 'error',
+      result: result.ok ? 'ok' : 'failed',
+      ...(result.code ? { code: result.code } : {}),
+      ...(lastBytes > 0 ? { bytes: lastBytes } : {}),
+      durationMs: Date.now() - startedAt
+    })
     // 装完立刻配好，不用用户再回详情页点一次
     if (result.ok) void runAutoProvision({ only: id })
     return result

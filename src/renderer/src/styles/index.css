@@ -20,6 +20,17 @@
   --color-teal-dark: #3d7a6b;
   --color-track: #efeae1;
 
+  /*
+   * 图表序列色：只给「多序列叠加」用，与品牌色分开。
+   * 之前直接循环 teal / orange / ink-2：第 4 条又回到 teal，和第 1 条同色；
+   * 而 orange 既是总量线的颜色又给了第 2 条，两条撞在一起分不清。
+   * 这里给四个彼此可区分的色相，且都避开了 orange（总量线专用）。
+   */
+  --color-series-1: #2e7d6f;
+  --color-series-2: #4a6fa5;
+  --color-series-3: #8a5a9e;
+  --color-series-4: #8c8578;
+
   /* 交互态与浮层 */
   --color-hover: #f2ece2;
   --color-soft: #f7f3eb;
@@ -78,6 +89,11 @@
   --color-orange: #e8835a;
   --color-teal: #46b795;
   --color-teal-dark: #74c8b0;
+  /* 图表序列色：深色下提亮一档，保证在 #1e1a15 卡片上仍可分辨 */
+  --color-series-1: #5fc3a4;
+  --color-series-2: #7aa3d8;
+  --color-series-3: #b98fd0;
+  --color-series-4: #968c7d;
   /* 比画布更深一档：分段控件的选中药丸、进度条槽、骨架屏都靠它 */
   --color-track: #12100c;
 

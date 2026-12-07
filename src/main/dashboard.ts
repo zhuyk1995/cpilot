@@ -109,12 +109,24 @@ export async function buildDashboard(
     .slice(0, 6)
 
   const points = trend.series[0]?.points ?? []
+  /**
+   * 按应用归因：除了总额，还要保留逐日点。
+   *
+   * 接口 groupBy=app 返回的每个 series 都带 points，与总趋势同一时间轴。
+   * 早先只把点求和成 cost，时间维度就丢了——「Claude 这周比上周多吗」答不了。
+   * 这里按 points 下标对齐（同一次请求、同一个 bucket，长度天然一致），
+   * 万一对不上就以总趋势长度为基准补 0，保证前端叠加时数组等长。
+   */
   const sources = byApp.series
-    .map((series) => ({
-      value: series.id || series.label,
-      label: series.label || series.id,
-      cost: toCredit(series.points.reduce((sum, point) => sum + point.costMicro, 0))
-    }))
+    .map((series) => {
+      const daily = points.map((_, index) => toCredit(series.points[index]?.costMicro ?? 0))
+      return {
+        value: series.id || series.label,
+        label: series.label || series.id,
+        cost: toCredit(series.points.reduce((sum, point) => sum + point.costMicro, 0)),
+        series: daily
+      }
+    })
     .filter((item) => Boolean(item.value))
     .sort((a, b) => b.cost - a.cost)
 

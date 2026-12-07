@@ -13,7 +13,7 @@ import { Card } from '../components/ui/Card'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { BRAND } from '../brand'
 import { apps } from '../data/mock'
-import { formatBytes, formatSpeed } from '../lib/format'
+import { formatBytes, formatEta, formatSpeed } from '../lib/format'
 import { useInstallProgress } from '../lib/installStore'
 import { failureText, outcomeText } from '../lib/error-copy'
 import { useLocalDetect } from '../lib/useLocalDetect'
@@ -585,6 +585,10 @@ export function AppDetailPage() {
                   ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
                   : formatBytes(progress.received)}
                 {progress.bytesPerSecond > 0 ? ` · ${formatSpeed(progress.bytesPerSecond)}` : ''}
+                {(() => {
+                  const eta = formatEta(progress.received, progress.total, progress.bytesPerSecond)
+                  return eta ? ` · ${eta}` : ''
+                })()}
               </div>
             </div>
           </StatusRow>

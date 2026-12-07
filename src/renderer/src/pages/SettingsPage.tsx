@@ -7,6 +7,7 @@ import type { UpdateCheckResult } from '@shared/update'
 import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { ChangelogDialog } from '../components/settings/ReleaseNotes'
+import { TutorialDialog } from '../components/settings/TutorialDialog'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
 import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -148,6 +149,9 @@ export function SettingsPage() {
   const [uninstallMessage, setUninstallMessage] = useState('')
   const [exporting, setExporting] = useState(false)
   const [diagnosticsNote, setDiagnosticsNote] = useState('')
+  /** 模型与密钥的高级项（地址/密钥/模型/保存/重新获取）默认收起 */
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
   /** 最近一次导出：从 app.settings 读，导出成功后本地也更新一次，不必重进页面 */
   const [lastExport, setLastExport] = useState<{ at: string; path: string } | null>(null)
 
@@ -665,52 +669,19 @@ export function SettingsPage() {
               安装时已自动配置好，一般不需要修改。密钥用系统密钥库加密保存在本机，界面只显示后四位。
             </p>
 
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <label className="block text-[12px] text-muted sm:col-span-2">
-                服务地址
-                <Input
-                  className="mt-1 h-10 text-[13px]"
-                  placeholder="由平台自动填写，一般不用改"
-                  value={gatewayForm.baseUrl}
-                  onChange={(event) =>
-                    setGatewayForm((prev) => ({ ...prev, baseUrl: event.target.value }))
-                  }
-                />
-              </label>
-              {foreignGateway && (
-                // 独立成一行（grid item）：放在 label 里会贴着下一个字段，读起来像挤在一起
-                <p className="text-[12px] leading-[1.7] text-muted sm:col-span-2">
-                  这不是平台网关。平台签发的密钥只对平台网关有效，用第三方网关请填它自己的密钥。
-                </p>
-              )}
-              <label className="block text-[12px] text-muted">
-                密钥
-                <Input
-                  className="mt-1 h-10 text-[13px]"
-                  type="password"
-                  placeholder={
-                    gateway?.hasKey
-                      ? `已保存 · 后四位 ${gateway.keyTail ?? ''}，留空则沿用`
-                      : '请先完成登录，或在此填写'
-                  }
-                  value={gatewayForm.token}
-                  onChange={(event) =>
-                    setGatewayForm((prev) => ({ ...prev, token: event.target.value }))
-                  }
-                />
-              </label>
-              <ModelPicker
-                label="默认模型"
-                value={gatewayForm.model}
-                onChange={(model) => setGatewayForm((prev) => ({ ...prev, model }))}
-                baseUrl={gatewayForm.baseUrl}
-                token={gatewayForm.token}
-                hint="可以从列表里选，也可以直接填写模型名"
-                resetSignal={`${gatewayForm.baseUrl}|${keyRevision}`}
-              />
-            </div>
-
+            {/*
+              日常动作留在外层：「应用生效」是把配置写进已装应用，用户经常要点；
+              地址/密钥/模型是排障才会碰的东西，收进「高级」。
+              之前四个按钮和三个字段平铺，普通用户看到密钥输入框会以为要自己填。
+            */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => void handleApplyToAgents()}
+                disabled={applying}
+              >
+                {applying ? '正在应用…' : '应用生效'}
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -719,28 +690,15 @@ export function SettingsPage() {
               >
                 {probing ? '检测中…' : '测试连接'}
               </Button>
-              <Button size="sm" onClick={() => void handleSaveGateway()}>
-                保存
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleApplyToAgents()}
-                disabled={applying}
+              <TextButton
+                variant="quietSoft"
+                onClick={() => setAdvancedOpen((prev) => !prev)}
               >
-                {applying ? '正在应用…' : '应用生效'}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleRefetchKey()}
-                disabled={refetching}
-              >
-                {refetching ? '取回中…' : '从平台重新获取密钥'}
-              </Button>
+                {advancedOpen ? '收起高级设置' : '高级设置'}
+              </TextButton>
               {gatewaySaved && (
                 <span
-                  className={`mt-1 basis-full text-[12px] leading-[1.65] ${
+                  className={`basis-full text-[12px] leading-[1.65] ${
                     gatewaySavedFailed ? 'text-danger' : 'text-muted'
                   }`}
                 >
@@ -750,7 +708,7 @@ export function SettingsPage() {
             </div>
 
             <p className="mt-2 text-[11px] leading-[1.7] text-muted-2">
-              「应用生效」会把上面的配置写入本机已安装的应用；原配置自动备份，卸载 CPilot
+              「应用生效」会把当前配置写入本机已安装的应用；原配置自动备份，卸载 CPilot
               时按备份还原。
             </p>
 
@@ -766,6 +724,69 @@ export function SettingsPage() {
                 {!probe.ok && probe.target ? ` · 请求地址 ${probe.target}` : ''}
               </p>
             )}
+
+            {advancedOpen && (
+              <div className="mt-4 border-t border-line-soft pt-4">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="block text-[12px] text-muted sm:col-span-2">
+                    服务地址
+                    <Input
+                      className="mt-1 h-10 text-[13px]"
+                      placeholder="由平台自动填写，一般不用改"
+                      value={gatewayForm.baseUrl}
+                      onChange={(event) =>
+                        setGatewayForm((prev) => ({ ...prev, baseUrl: event.target.value }))
+                      }
+                    />
+                  </label>
+                  {foreignGateway && (
+                    // 独立成一行（grid item）：放在 label 里会贴着下一个字段，读起来像挤在一起
+                    <p className="text-[12px] leading-[1.7] text-muted sm:col-span-2">
+                      这不是平台网关。平台签发的密钥只对平台网关有效，用第三方网关请填它自己的密钥。
+                    </p>
+                  )}
+                  <label className="block text-[12px] text-muted">
+                    密钥
+                    <Input
+                      className="mt-1 h-10 text-[13px]"
+                      type="password"
+                      placeholder={
+                        gateway?.hasKey
+                          ? `已保存 · 后四位 ${gateway?.keyTail ?? ''}，留空则沿用`
+                          : '请先完成登录，或在此填写'
+                      }
+                      value={gatewayForm.token}
+                      onChange={(event) =>
+                        setGatewayForm((prev) => ({ ...prev, token: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <ModelPicker
+                    label="默认模型"
+                    value={gatewayForm.model}
+                    onChange={(model) => setGatewayForm((prev) => ({ ...prev, model }))}
+                    baseUrl={gatewayForm.baseUrl}
+                    token={gatewayForm.token}
+                    hint="可以从列表里选，也可以直接填写模型名"
+                    resetSignal={`${gatewayForm.baseUrl}|${keyRevision}`}
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button size="sm" onClick={() => void handleSaveGateway()}>
+                    保存
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handleRefetchKey()}
+                    disabled={refetching}
+                  >
+                    {refetching ? '取回中…' : '从平台重新获取密钥'}
+                  </Button>
+                </div>
+              </div>
+            )}
           </Card>
         </section>
 
@@ -773,6 +794,11 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>帮助</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
+            <Row title="使用教程" desc="四步用起来：检测本机 → 装应用 → 登录 → 应用生效。">
+              <Button variant="outline" size="sm" onClick={() => setTutorialOpen(true)}>
+                查看教程
+              </Button>
+            </Row>
             <Row
               title="导出诊断包"
               desc="遇到装不上、配置不生效这类问题，导出后发给管理员即可。包含日志与检测结果，不含密钥明文与配置文件内容。"
@@ -889,6 +915,7 @@ export function SettingsPage() {
 
       {dialogOpen && update && <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />}
       {changelogOpen && <ChangelogDialog entries={CHANGELOG} onClose={() => setChangelogOpen(false)} />}
+      {tutorialOpen && <TutorialDialog onClose={() => setTutorialOpen(false)} />}
     </PageShell>
   )
 }

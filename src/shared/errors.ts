@@ -70,6 +70,10 @@ export const ERROR_TABLE = {
 
   // ── 安装 / 卸载 ──────────────────────────────────────────────
   installer_missing: { text: '没找到这个应用的安装包，请稍后再试或手动安装', retryable: false },
+  disk_full: {
+    text: '磁盘空间不够完成安装：请清理一些文件后重试，或换一个剩余空间更大的磁盘',
+    retryable: true
+  },
   installer_untrusted: { text: '安装包来源不是官方渠道，已停止下载', retryable: false },
   installer_not_ready: { text: '安装包正在准备中，请稍后再试', retryable: true },
   installer_incomplete: { text: '安装包下载不完整，请重新下载', retryable: true },
@@ -181,6 +185,7 @@ const ALIASES: Record<string, ErrorCode> = {
 
   // 安装 / 卸载
   installer_missing: 'installer_missing',
+  disk_full: 'disk_full',
   installer_untrusted: 'installer_untrusted',
   installer_not_ready: 'installer_not_ready',
   installer_incomplete: 'installer_incomplete',

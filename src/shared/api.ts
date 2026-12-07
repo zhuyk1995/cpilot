@@ -65,6 +65,12 @@ export interface DashboardSource {
   label: string
   /** 近 30 天消耗（积分），用于排序 */
   cost: number
+  /**
+   * 近 30 天逐日消耗（积分），与 costSeries 同一时间轴、同样补齐 0。
+   * 用于趋势图叠加对比：groupBy=app 的接口本来就返回逐日点，
+   * 早先只把点求和成 cost 就丢掉了时间维度，导致「Claude 这周比上周多吗」答不了。
+   */
+  series?: number[]
 }
 
 export interface DashboardData {

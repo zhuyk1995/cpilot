@@ -92,5 +92,11 @@ export function formatSpeed(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`
 }
 
+/**
+ * 剩余时间：只在「能算出个大概」时给，否则返回空串。
+ * 实现放在 shared/eta.ts（可单测），这里只做转出，调用方仍从 lib/format 引。
+ */
+export { formatEta } from '@shared/eta'
+
 // 账号展示工具放在 shared，能进单测；这里转出去，调用方仍然从 lib/format 引
 export { formatPhoneAccount, isPhoneAccount, maskPhoneAccount } from '@shared/account'

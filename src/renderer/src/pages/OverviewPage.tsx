@@ -274,6 +274,7 @@ export function OverviewPage() {
                 series={data.costSeries}
                 total={data.costTotal}
                 updatedAt={data.updatedAt}
+                apps={data.sources ?? []}
               />
               <ModelDistribution models={data.models} />
             </div>
