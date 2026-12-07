@@ -62,6 +62,7 @@ import { createModelCatalogClient } from './api/models'
 import { applyTargets } from './local/apply'
 import { readAccess, writeAccess } from './local/access'
 import { autoProvisionInstalled, type AutoProvisionResult } from './local/autoprovision'
+import { rotatePrimaryKey, type RotateOutcome } from './local/rotate'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal, detectLocalFast } from './local/detect'
 import { setInventoryCacheDir } from './local/inspect'
@@ -1366,8 +1367,61 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  handle('vault:set', async (_event, key: string) => {
-    try {
+  /**
+   * 轮换主 Key：旧 Key 立即失效 → 写 vault → 重写所有已安装应用 → 报告需重启的应用。
+   *
+   * 危险操作：平台限流 10 次/分钟，且旧 Key 一失效各应用立刻断掉。
+   * 界面必须二次确认；这里再挡一次「短时间内重复调用」，
+   * 避免用户连点把配额打满、也让状态不至于在半途被第二次调用打乱。
+   */
+  let rotatingAt = 0
+  handle(
+    'auth:rotate-key',
+    async (): Promise<RotateOutcome> => {
+      const now = Date.now()
+      const sinceLast = now - rotatingAt
+      if (rotatingAt > 0 && sinceLast < 5000) {
+        log('ipc', 'auth:rotate-key', 'throttled', `${sinceLast}ms`)
+        return {
+          ok: false,
+          code: 'rate_limited',
+          message: '刚刚已经轮换过，请稍等几秒再试'
+        }
+      }
+      rotatingAt = now
+
+      const outcome = await rotatePrimaryKey({
+        userDataDir,
+        cipher: secretCipher,
+        client: { baseUrl: API_BASE, logger: httpLog },
+        currentToken: async () => {
+          const access = await currentAccessToken()
+          return access.ok
+            ? { ok: true, token: access.token }
+            : { ok: false, code: access.code }
+        },
+        provision: (dir, cipher, options) => autoProvisionInstalled(dir, cipher, options)
+      })
+
+      log(
+        'ipc',
+        'auth:rotate-key',
+        outcome.ok ? 'ok' : `failed:${outcome.code ?? '-'}`,
+        `hint=${outcome.hint ?? '-'}`,
+        `applied=${outcome.applied?.length ?? 0}`,
+        `restart=${outcome.needsRestart?.join(',') || '-'}`,
+        outcome.keyLost ? 'KEY_LOST' : ''
+      )
+      // 密钥换了：托盘与应用列表的可用状态都变了，刷新一次
+      if (outcome.ok) {
+        void refreshTray()
+        void refreshDetection()
+      }
+      return outcome
+    }
+  )
+
+  handle('vault:set', async (_event, key: string) => {    try {
       const status = await writeApiKey(userDataDir, secretCipher, key)
       log('ipc', 'vault:set', 'ok', `hint=${status.hint ?? ''}`)
       return { ok: true, status }

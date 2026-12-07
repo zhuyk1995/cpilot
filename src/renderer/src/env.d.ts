@@ -171,6 +171,20 @@ export interface CpilotApiGroup {
   logs: (query?: RequestLogQuery) => Promise<RequestLogPage>
 }
 
+export interface CpilotRotateKeyResult {
+  ok: boolean
+  code?: string
+  message?: string
+  hint?: string
+  previousHint?: string
+  source?: 'rotate' | 'reveal'
+  applied?: string[]
+  failed?: Array<{ label: string; message: string }>
+  needsRestart?: string[]
+  /** 密钥已轮换但本地没存下新 Key：旧 Key 已失效，必须重新登录 */
+  keyLost?: boolean
+}
+
 export interface CpilotAuthApi {
   status: () => Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }>
   profile: () => Promise<ProfileResult>
@@ -183,6 +197,8 @@ export interface CpilotAuthApi {
     changed?: boolean
     message?: string
   }>
+  /** 轮换主 Key：旧 Key 立即失效，并重写所有已安装应用；需二次确认 */
+  rotateKey: () => Promise<CpilotRotateKeyResult>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (

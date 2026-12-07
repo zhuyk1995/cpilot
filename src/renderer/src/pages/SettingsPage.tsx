@@ -8,6 +8,7 @@ import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { ChangelogDialog } from '../components/settings/ReleaseNotes'
 import { TutorialDialog } from '../components/settings/TutorialDialog'
+import { RotateKeyDialog } from '../components/settings/RotateKeyDialog'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
 import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -152,6 +153,16 @@ export function SettingsPage() {
   /** 模型与密钥的高级项（地址/密钥/模型/保存/重新获取）默认收起 */
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [rotateOpen, setRotateOpen] = useState(false)
+  const [rotating, setRotating] = useState(false)
+  /** 轮换结果：成功也要显示「哪些应用要重启」，失败更要写清状态 */
+  const [rotateOutcome, setRotateOutcome] = useState<{
+    ok: boolean
+    keyLost?: boolean
+    text: string
+    needsRestart?: string[]
+    failed?: Array<{ label: string; message: string }>
+  } | null>(null)
   /** 最近一次导出：从 app.settings 读，导出成功后本地也更新一次，不必重进页面 */
   const [lastExport, setLastExport] = useState<{ at: string; path: string } | null>(null)
 
@@ -307,6 +318,70 @@ export function SettingsPage() {
         setDiagnosticsNote(failureText({ ok: false }))
       })
       .finally(() => setExporting(false))
+  }
+
+  /**
+   * 执行密钥轮换。
+   *
+   * 结果要分四种情况说清楚，不能只报「成功/失败」：
+   *   1. 成功 + 有需重启的应用 → 明确列出应用名
+   *   2. 成功 + 部分应用配置失败 → 说明哪些没写进去
+   *   3. keyLost（已轮换但本机没存下）→ 旧 Key 已失效，必须重新登录
+   *   4. 其它失败 → 原密钥仍然可用
+   */
+  const handleRotateKey = async (): Promise<void> => {
+    const api = window.cpilot?.auth
+    if (!api?.rotateKey) {
+      setRotateOpen(false)
+      setRotateOutcome({ ok: false, text: '当前环境不支持重新生成密钥' })
+      return
+    }
+
+    setRotating(true)
+    setRotateOutcome(null)
+    try {
+      const result = await api.rotateKey()
+      setRotateOpen(false)
+
+      if (!result.ok) {
+        // keyLost：已经轮换了，但本机没拿到新 Key —— 不能只说「失败」
+        setRotateOutcome({
+          ok: false,
+          keyLost: result.keyLost,
+          text: result.message ?? '重新生成没有成功'
+        })
+        return
+      }
+
+      const applied = result.applied ?? []
+      const failed = result.failed ?? []
+      const needsRestart = result.needsRestart ?? []
+
+      const parts: string[] = [`已换成新密钥${result.hint ? `（尾号 ${result.hint}）` : ''}`]
+      if (applied.length > 0) parts.push(`已更新 ${applied.length} 个应用的配置`)
+      if (failed.length > 0) parts.push(`${failed.map((item) => item.label).join('、')} 没有更新成功`)
+
+      setRotateOutcome({
+        ok: true,
+        text: parts.join('；'),
+        needsRestart,
+        failed
+      })
+
+      // 密钥换了：模型列表与探活结论都失效，刷新一次面板
+      setKeyRevision((value) => value + 1)
+      const next = await window.cpilot?.gateway?.get()
+      if (next) {
+        setGateway(next)
+        setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
+      }
+    } catch (error) {
+      console.warn('[renderer] rotate key failed', error)
+      setRotateOpen(false)
+      setRotateOutcome({ ok: false, text: failureText({ ok: false }) })
+    } finally {
+      setRotating(false)
+    }
   }
 
   const handleQuit = (): void => {
@@ -784,7 +859,47 @@ export function SettingsPage() {
                   >
                     {refetching ? '取回中…' : '从平台重新获取密钥'}
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRotateOutcome(null)
+                      setRotateOpen(true)
+                    }}
+                    disabled={rotating}
+                  >
+                    重新生成密钥
+                  </Button>
                 </div>
+
+                <p className="mt-2 text-[11px] leading-[1.7] text-muted-2">
+                  「从平台重新获取密钥」只是把现有密钥再取一次；要换掉旧密钥请用「重新生成密钥」——
+                  旧密钥会立即失效，各应用配置会自动更新，正在运行的应用需要重启。
+                </p>
+
+                {rotateOutcome && (
+                  <div
+                    className={`mt-3 rounded-[8px] border px-3 py-2.5 text-[12px] leading-[1.7] ${
+                      rotateOutcome.keyLost
+                        ? 'border-danger-line bg-danger-soft text-danger'
+                        : rotateOutcome.ok
+                          ? 'border-line bg-soft text-ink-2'
+                          : 'border-warn-line bg-warn-soft text-warn'
+                    }`}
+                  >
+                    <div>{rotateOutcome.text}</div>
+                    {rotateOutcome.needsRestart && rotateOutcome.needsRestart.length > 0 && (
+                      <div className="mt-1">
+                        需要重启才能生效：{rotateOutcome.needsRestart.join('、')}
+                      </div>
+                    )}
+                    {rotateOutcome.failed && rotateOutcome.failed.length > 0 && (
+                      <div className="mt-1">
+                        {rotateOutcome.failed.map((item) => `${item.label}：${item.message}`).join('；')}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </Card>
@@ -916,6 +1031,14 @@ export function SettingsPage() {
       {dialogOpen && update && <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />}
       {changelogOpen && <ChangelogDialog entries={CHANGELOG} onClose={() => setChangelogOpen(false)} />}
       {tutorialOpen && <TutorialDialog onClose={() => setTutorialOpen(false)} />}
+      {rotateOpen && (
+        <RotateKeyDialog
+          keyTail={gateway?.keyTail}
+          busy={rotating}
+          onCancel={() => setRotateOpen(false)}
+          onConfirm={() => void handleRotateKey()}
+        />
+      )}
     </PageShell>
   )
 }

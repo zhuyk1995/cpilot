@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { shell } from 'electron'
 import type { LocalAppState } from '../../shared/local'
 import { errorText, type ErrorCode } from '../../shared/errors.ts'
-import { findTarget } from './targets'
+import { findTarget } from './targets.ts'
 
 export interface OpenOutcome {
   ok: boolean

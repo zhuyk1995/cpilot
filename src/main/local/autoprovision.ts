@@ -22,6 +22,11 @@ export interface AutoProvisionResult {
   failed: Array<{ label: string; code: ErrorCode; message: string }>
   /** 给界面的一句话；不需要提示时为空串 */
   message: string
+  /**
+   * 配置已写入、但应用正在运行、需要重启才生效的应用。
+   * 密钥轮换后必须告诉用户「哪些要重启」，笼统说「部分应用」等于没说。
+   */
+  needsRestart?: string[]
   /** 跳过原因，仅用于日志 */
   skipped?: 'no-base-url' | 'no-key' | 'nothing-to-do'
 }
@@ -65,6 +70,7 @@ export async function autoProvisionInstalled(
 
   const applied: string[] = []
   const failed: Array<{ label: string; code: ErrorCode; message: string }> = []
+  const needsRestart: string[] = []
 
   for (const target of targets) {
     try {
@@ -77,8 +83,11 @@ export async function autoProvisionInstalled(
         },
         { userDataDir }
       )
-      if (result.ok) applied.push(target.label)
-      else {
+      if (result.ok) {
+        applied.push(target.label)
+        // 配置改了但进程在跑：新配置要重启才读到
+        if (target.running) needsRestart.push(target.label)
+      } else {
         const code = result.code ?? 'write_failed'
         failed.push({ label: target.label, code, message: errorText(code) })
       }
@@ -94,5 +103,12 @@ export async function autoProvisionInstalled(
           .map((item) => item.label)
           .join('、')} 暂时没配置成功，请稍后重试`
 
-  return { total: targets.length, okCount: applied.length, applied, failed, message }
+  return {
+    total: targets.length,
+    okCount: applied.length,
+    applied,
+    failed,
+    message,
+    ...(needsRestart.length > 0 ? { needsRestart } : {})
+  }
 }

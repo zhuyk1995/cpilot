@@ -151,6 +151,23 @@ const api = {
       message?: string
     }> =>
       ipcRenderer.invoke('auth:provision-key', options),
+    /**
+     * 轮换主 Key：旧 Key 立即失效，并重写所有已安装应用的配置。
+     * 危险操作，界面必须先二次确认；平台限流 10 次/分钟。
+     */
+    rotateKey: (): Promise<{
+      ok: boolean
+      code?: string
+      message?: string
+      hint?: string
+      previousHint?: string
+      source?: 'rotate' | 'reveal'
+      applied?: string[]
+      failed?: Array<{ label: string; message: string }>
+      needsRestart?: string[]
+      /** 密钥已轮换但本地没存下新 Key：旧 Key 已失效，必须重新登录 */
+      keyLost?: boolean
+    }> => ipcRenderer.invoke('auth:rotate-key'),
     start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('auth:start'),
     cancel: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:cancel'),

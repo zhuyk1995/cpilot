@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { GatewaySettings } from '../../shared/local'
 import { writeFileAtomic } from './atomic.ts'
-import { vaultStatus } from './vault'
+import { vaultStatus } from './vault.ts'
 import type { SecretCipher } from '../auth/store'
 
 /** 全局接入默认值：网关地址与默认模型落盘，密钥单独走 vault（系统加密） */
