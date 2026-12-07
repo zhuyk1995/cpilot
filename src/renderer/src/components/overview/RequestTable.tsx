@@ -8,12 +8,14 @@ interface RequestTableProps {
   requests: RequestRecord[]
   /** 当前筛选的展示名：应用名可能来自接口，这里不自带字典 */
   filterLabel: string
+  /** 点「查看全部」：由页面决定跳到明细页并带上当前筛选 */
+  onViewAll?: () => void
 }
 
 const HEAD_CELL = 'py-2.5 text-[11px] font-normal text-muted-2'
 
 /** 最近请求明细：概览页底部通栏表格 */
-export function RequestTable({ requests, filterLabel }: RequestTableProps) {
+export function RequestTable({ requests, filterLabel, onViewAll }: RequestTableProps) {
   return (
     <Card className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -22,7 +24,7 @@ export function RequestTable({ requests, filterLabel }: RequestTableProps) {
           <span className="text-[12px] text-muted">
             最新 {requests.length} 条（{filterLabel}）
           </span>
-          <Button variant="ghost" size="sm" onClick={() => console.log('[renderer] view all requests')}>
+          <Button variant="ghost" size="sm" onClick={onViewAll}>
             查看全部
           </Button>
         </div>

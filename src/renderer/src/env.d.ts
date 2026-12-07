@@ -19,6 +19,7 @@ import type {
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
+import type { RequestLogPage, RequestLogQuery } from '@shared/requests'
 import type { AppearanceSnapshot, ThemePreference } from '@shared/appearance'
 import type { ProfileResult } from '@shared/profile'
 import type {
@@ -111,10 +112,25 @@ export interface CpilotUninstallResult {
   launched?: boolean
 }
 
+export interface CpilotDiagnosticsResult {
+  ok: boolean
+  /** 用户在保存对话框里取消：不算失败，界面安静退出 */
+  cancelled?: boolean
+  code?: string
+  path?: string
+  fileName?: string
+  /** 包内包含的文件清单 */
+  included?: string[]
+  /** 脱敏自检的提示（正常为空） */
+  warnings?: string[]
+  bytes?: number
+}
+
 export interface CpilotAppApi {
   settings: () => Promise<AppSettings>
   setAutoStart: (enabled: boolean) => Promise<boolean>
   openLogs: () => Promise<{ ok: boolean; message?: string }>
+  exportDiagnostics: (payload?: { note?: string }) => Promise<CpilotDiagnosticsResult>
   openUrl: (url: string) => Promise<{ ok: boolean; message?: string }>
   uninstallPlan: () => Promise<CpilotUninstallPlan>
   uninstall: () => Promise<CpilotUninstallResult>
@@ -152,6 +168,7 @@ export interface CpilotAppearanceApi {
 export interface CpilotApiGroup {
   models: () => Promise<ModelCatalogResult>
   dashboard: (payload?: { sourceApp?: string }) => Promise<DashboardResult>
+  logs: (query?: RequestLogQuery) => Promise<RequestLogPage>
 }
 
 export interface CpilotAuthApi {

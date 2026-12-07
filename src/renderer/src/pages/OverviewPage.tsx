@@ -14,6 +14,7 @@ import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Segmented } from '../components/ui/Segmented'
 import { dashboardApps, getMockOverview } from '../data/mock'
+import { appLabel, FALLBACK_FILTER_IDS } from '../lib/app-label'
 import { CREDIT_UNIT, formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
@@ -22,22 +23,8 @@ import { applyToInstalledAgents, ensureProvisionedKey, pendingTargets } from '..
 import { useProfile } from '../lib/useProfile'
 import type { LocalTargetId } from '@shared/local'
 
-/** 已知应用的展示名；接口返回的 sourceApp 若不在其中，就用接口给的 label */
-const APP_LABEL: Record<string, string> = {
-  claude: 'Claude',
-  chatgpt: 'ChatGPT',
-  'claude-code': 'Claude Code',
-  deepseek: 'DeepSeek',
-  loop: 'Loop',
-  'aigc-studio': 'AIGC Studio'
-}
-
 /** 接口不支持 groupBy=app 时的兜底：保持最早支持的那三个 */
-const FALLBACK_FILTERS = [
-  { value: 'claude', label: 'Claude' },
-  { value: 'chatgpt', label: 'ChatGPT' },
-  { value: 'claude-code', label: 'Claude Code' }
-]
+const FALLBACK_FILTERS = FALLBACK_FILTER_IDS.map((id) => ({ value: id, label: appLabel(id) }))
 
 /** 加载骨架：保持与真实内容一致的版式，避免数据回来时整页跳动 */
 function LoadingSkeleton() {
@@ -137,13 +124,13 @@ export function OverviewPage() {
     const fromApi = data?.sources ?? []
     const items =
       fromApi.length > 0
-        ? fromApi.map((item) => ({ value: item.value, label: APP_LABEL[item.value] ?? item.label }))
+        ? fromApi.map((item) => ({ value: item.value, label: appLabel(item.value) || item.label }))
         : FALLBACK_FILTERS
 
     const withAll = [{ value: 'all', label: '全部' }, ...items]
     // 当前选中的应用如果不在新列表里（数据刷新后消失），补一条，避免控件显示为未选中
     if (filter === 'all' || withAll.some((item) => item.value === filter)) return withAll
-    return [...withAll, { value: filter, label: APP_LABEL[filter] ?? filter }]
+    return [...withAll, { value: filter, label: appLabel(filter) }]
   })()
 
   const filterLabel =
@@ -291,7 +278,13 @@ export function OverviewPage() {
               <ModelDistribution models={data.models} />
             </div>
 
-            <RequestTable requests={data.requests} filterLabel={filterLabel} />
+            <RequestTable
+              requests={data.requests}
+              filterLabel={filterLabel}
+              onViewAll={() =>
+                navigate(filter === 'all' ? '/requests' : `/requests?app=${encodeURIComponent(filter)}`)
+              }
+            />
           </>
         )}
       </PageBody>

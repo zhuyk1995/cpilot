@@ -146,6 +146,10 @@ export function SettingsPage() {
   const [probe, setProbe] = useState<ProbeResult | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
   const [uninstallMessage, setUninstallMessage] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [diagnosticsNote, setDiagnosticsNote] = useState('')
+  /** 最近一次导出：从 app.settings 读，导出成功后本地也更新一次，不必重进页面 */
+  const [lastExport, setLastExport] = useState<{ at: string; path: string } | null>(null)
 
   // 真实数据：版本、设备编号、日志目录、自启状态；浏览器预览时退回 mock
   useEffect(() => {
@@ -161,6 +165,7 @@ export function SettingsPage() {
           deviceId: settings.device.id,
           logDir: settings.logDir
         })
+        if (settings.lastDiagnostics) setLastExport(settings.lastDiagnostics)
       })
       .catch((error: unknown) => console.warn('[renderer] read settings failed', error))
   }, [])
@@ -267,6 +272,37 @@ export function SettingsPage() {
       return
     }
     void api.openLogs().catch((error: unknown) => console.warn('[renderer] open logs failed', error))
+  }
+
+  /**
+   * 导出诊断包：主进程组装 + 脱敏 + 弹保存框。
+   * 成功就把路径显示出来——用户要拿它去发给客服，看不见存哪等于没导出。
+   */
+  const handleExportDiagnostics = (): void => {
+    const api = window.cpilot?.app
+    if (!api) {
+      setDiagnosticsNote('浏览器预览不支持导出诊断包')
+      return
+    }
+    setExporting(true)
+    setDiagnosticsNote('')
+    void api
+      .exportDiagnostics()
+      .then((result) => {
+        if (result.cancelled) return
+        if (!result.ok) {
+          setDiagnosticsNote(failureText({ ok: false, code: result.code }))
+          return
+        }
+        const savedAt = result.path ?? result.fileName ?? ''
+        setDiagnosticsNote(`已保存到 ${savedAt}`)
+        setLastExport({ at: new Date().toISOString(), path: savedAt })
+      })
+      .catch((error: unknown) => {
+        console.warn('[renderer] export diagnostics failed', error)
+        setDiagnosticsNote(failureText({ ok: false }))
+      })
+      .finally(() => setExporting(false))
   }
 
   const handleQuit = (): void => {
@@ -737,6 +773,32 @@ export function SettingsPage() {
         <section className="mt-8">
           <SectionTitle>帮助</SectionTitle>
           <Card className="mt-3 divide-y divide-line-soft px-5">
+            <Row
+              title="导出诊断包"
+              desc="遇到装不上、配置不生效这类问题，导出后发给管理员即可。包含日志与检测结果，不含密钥明文与配置文件内容。"
+            >
+              <Button variant="outline" size="sm" onClick={handleExportDiagnostics} disabled={exporting}>
+                {exporting ? '正在打包…' : '导出诊断包'}
+              </Button>
+            </Row>
+            {diagnosticsNote && (
+              <p className="break-all py-3 text-[12px] leading-[1.7] text-muted">{diagnosticsNote}</p>
+            )}
+            {lastExport && (
+              <Row
+                title="最近一次导出"
+                value={
+                  <span className="text-[12px] text-muted-2">
+                    {new Date(lastExport.at).toLocaleString('zh-CN', {
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </span>
+                }
+              />
+            )}
             <Row title="日志" desc="遇到问题时，把日志文件夹发给管理员即可，里面有排查所需的全部信息。">
               <Button variant="outline" size="sm" onClick={handleOpenLogs}>
                 打开日志文件夹

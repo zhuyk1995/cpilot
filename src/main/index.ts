@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
@@ -13,6 +14,7 @@ import {
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -51,6 +53,9 @@ import { buildAuthorizeUrl, createPkcePair, exchangeCode, isExpiringSoon, parseC
 import { fetchBalance, fetchEntitlements } from './api/billing'
 import { fetchUsage, fetchUsageLogs } from './api/usage'
 import { buildDashboard } from './dashboard'
+import { buildLogPage, failedLogPage, normalizeQuery } from './request-log'
+import type { RequestLogPage, RequestLogQuery } from '../shared/requests'
+import { buildDiagnosticsBundle } from './diagnostics/bundle'
 import { clearAuth, readAuth, writeAuth, type SecretCipher } from './auth/store'
 import { resolveProfile } from './auth/profile'
 import { createModelCatalogClient } from './api/models'
@@ -75,6 +80,7 @@ import {
   readPrefs,
   setAlertsEnabled,
   setChecklistDone,
+  setDiagnosticsExport,
   setDisabled,
   setLastSeenVersion,
   setOption,
@@ -583,12 +589,15 @@ function setAutoStart(enabled: boolean): void {
 
 async function buildSettings(): Promise<AppSettings> {
   const device = await getOrCreateDeviceId(userDataDir)
+  const prefs = await readPrefs(userDataDir)
+  const last = prefs.diagnostics
   return {
     version: app.getVersion(),
     platform: process.platform,
     autoStart: autoStartEnabled(),
     logDir: getLogDirectory(),
-    device: { id: device.id, short: device.short, createdAt: device.createdAt }
+    device: { id: device.id, short: device.short, createdAt: device.createdAt },
+    ...(last ? { lastDiagnostics: { at: last.lastAt, path: last.lastPath } } : {})
   }
 }
 
@@ -906,6 +915,99 @@ async function registerIpc(): Promise<void> {
     return error ? { ok: false, code: 'open_failed' } : { ok: true }
   })
 
+  /**
+   * 导出诊断包：主进程组装 → 让用户选保存位置 → 落盘。
+   *
+   * 为什么保存位置要弹系统对话框：诊断包会被用户主动发给客服，
+   * 存到「桌面」这类固定位置反而不好找，也让用户少一次选择权。
+   * 取消保存不算失败，返回 cancelled 让界面安静退出。
+   */
+  handle(
+    'app:export-diagnostics',
+    async (
+      _event,
+      payload: { note?: string } = {}
+    ): Promise<{
+      ok: boolean
+      cancelled?: boolean
+      code?: string
+      path?: string
+      fileName?: string
+      included?: string[]
+      warnings?: string[]
+      bytes?: number
+    }> => {
+      try {
+        const device = await getOrCreateDeviceId(userDataDir)
+        const [report, gateway, backups] = await Promise.all([
+          detectLocalFast(userDataDir).catch(() => null),
+          gatewaySettings(userDataDir, secretCipher).catch(() => null),
+          (async (): Promise<BackupSummary[]> => {
+            const layout = layoutFor(userDataDir)
+            const entries = await readManifest(layout.manifestPath).catch(() => [])
+            return entries.map((entry) => ({
+              backupId: entry.backupId,
+              targetId: entry.targetId as LocalTargetId,
+              createdAt: entry.createdAt,
+              sourcePath: entry.sourcePath,
+              created: entry.created
+            }))
+          })()
+        ])
+
+        const bundle = await buildDiagnosticsBundle({
+          appVersion: app.getVersion(),
+          platform: process.platform,
+          arch: process.arch,
+          deviceId: device.id,
+          userDataDir,
+          logDir: getLogDirectory(),
+          report,
+          gateway,
+          backups,
+          note: payload.note
+        })
+
+        const target = await dialog.showSaveDialog({
+          title: '保存诊断包',
+          defaultPath: join(app.getPath('downloads'), bundle.fileName),
+          filters: [{ name: 'Zip 压缩包', extensions: ['zip'] }]
+        })
+        if (target.canceled || !target.filePath) {
+          log('ipc', 'app:export-diagnostics', 'cancelled')
+          return { ok: false, cancelled: true }
+        }
+
+        await writeFile(target.filePath, bundle.file)
+        await setDiagnosticsExport(userDataDir, new Date().toISOString(), target.filePath)
+        log(
+          'ipc',
+          'app:export-diagnostics',
+          'ok',
+          `${bundle.bytes}B`,
+          `${bundle.included.length} files`,
+          bundle.warnings.length ? `warnings=${bundle.warnings.join(';')}` : 'clean'
+        )
+        return {
+          ok: true,
+          path: target.filePath,
+          fileName: bundle.fileName,
+          included: bundle.included,
+          warnings: bundle.warnings,
+          bytes: bundle.bytes
+        }
+      } catch (error) {
+        log(
+          'ipc',
+          'app:export-diagnostics',
+          'failed',
+          error instanceof Error ? error.message : String(error)
+        )
+        return { ok: false, code: 'write_failed' }
+      }
+    }
+  )
+
   /** 卸载 CPilot 前先给渲染层看要还原哪些目标 */
   handle('app:uninstall:plan', async () => planUninstall(userDataDir))
 
@@ -945,6 +1047,47 @@ async function registerIpc(): Promise<void> {
 
   handle('api:dashboard', async (_event, payload: { sourceApp?: string } = {}) =>
     loadDashboard(payload)
+  )
+
+  /**
+   * 请求明细分页：概览「查看全部」用。
+   *
+   * 与 api:dashboard 共用同一套登录态与错误收敛，避免两处口径分叉；
+   * 时间窗口由 days 参数决定，不复用概览的 30 天固定窗。
+   */
+  handle(
+    'api:logs',
+    async (_event, payload: RequestLogQuery = {}): Promise<RequestLogPage> => {
+      const access = await currentAccessToken()
+      if (!access.ok) return failedLogPage(access.code)
+
+      const query = normalizeQuery(payload)
+      const to = new Date()
+      const from = new Date(to.getTime() - (query.days - 1) * 86_400_000)
+      const client = { baseUrl: API_BASE, logger: httpLog }
+      try {
+        const page = await fetchUsageLogs(client, access.token, {
+          from: from.toISOString(),
+          to: to.toISOString(),
+          limit: query.limit,
+          offset: query.offset,
+          ...(query.sourceApp ? { sourceApp: query.sourceApp } : {}),
+          ...(query.model ? { model: query.model } : {}),
+          ...(query.status ? { status: query.status } : {})
+        })
+        log('ipc', 'api:logs', 'ok', `${page.items.length}/${page.total}`)
+        return buildLogPage(page, { offset: query.offset, limit: query.limit })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          await clearAuth(userDataDir)
+          log('ipc', 'api:logs', 'failed', error.code)
+          return failedLogPage('session_expired')
+        }
+        const apiError = error instanceof ApiError ? error : undefined
+        log('ipc', 'api:logs', 'failed', apiError?.code ?? String(error))
+        return failedLogPage(apiError?.code ?? 'unknown')
+      }
+    }
   )
 
   /** 提醒只关心三个数，不必把整页明细带进通知逻辑 */

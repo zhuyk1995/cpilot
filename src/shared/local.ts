@@ -105,6 +105,8 @@ export interface AppSettings {
   /** 日志目录绝对路径，用于「打开日志文件夹」 */
   logDir: string
   device: DeviceInfo
+  /** 最近一次导出诊断包；从未导出过则缺省 */
+  lastDiagnostics?: { at: string; path: string }
 }
 
 /** 备份摘要：详情页据此判断「恢复」是否可用 */

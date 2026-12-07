@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
+import type { RequestLogPage, RequestLogQuery } from '../shared/requests'
 import type { AppearanceSnapshot, ThemePreference } from '../shared/appearance'
 import type { ProfileResult } from '../shared/profile'
 import type {
@@ -127,7 +128,10 @@ const api = {
     models: (): Promise<ModelCatalogResult> => ipcRenderer.invoke('api:models'),
     /** 概览数据：余额 / 用量 / 趋势 / 模型分布 / 最近请求 */
     dashboard: (payload?: { sourceApp?: string }): Promise<DashboardResult> =>
-      ipcRenderer.invoke('api:dashboard', payload ?? {})
+      ipcRenderer.invoke('api:dashboard', payload ?? {}),
+    /** 请求明细分页：概览「查看全部」用 */
+    logs: (query?: RequestLogQuery): Promise<RequestLogPage> =>
+      ipcRenderer.invoke('api:logs', query ?? {})
   },
   auth: {
     status: (): Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }> =>
@@ -207,6 +211,20 @@ const api = {
     setAutoStart: (enabled: boolean): Promise<boolean> =>
       ipcRenderer.invoke('app:autostart:set', enabled),
     openLogs: (): Promise<{ ok: boolean; message?: string }> => ipcRenderer.invoke('app:open-logs'),
+    /**
+     * 导出诊断包：主进程组装并脱敏后弹保存对话框。
+     * cancelled 表示用户在对话框里取消了，不是错误。
+     */
+    exportDiagnostics: (payload?: { note?: string }): Promise<{
+      ok: boolean
+      cancelled?: boolean
+      code?: string
+      path?: string
+      fileName?: string
+      included?: string[]
+      warnings?: string[]
+      bytes?: number
+    }> => ipcRenderer.invoke('app:export-diagnostics', payload ?? {}),
     /** 打开外部链接（仅 http/https） */
     openUrl: (url: string): Promise<{ ok: boolean; message?: string }> =>
       ipcRenderer.invoke('app:open-url', url),

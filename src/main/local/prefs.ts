@@ -18,6 +18,11 @@ export interface Prefs {
   alerts?: { enabled: boolean; log: AlertLog }
   /** 首次设置清单走完后记下时间：以后不再显示 */
   checklistDoneAt?: string
+  /**
+   * 最近一次导出诊断包：时间 + 保存路径。
+   * 只记「导出」，不记「上传」——本工具不上传任何诊断信息（见设置页隐私文案）。
+   */
+  diagnostics?: { lastAt: string; lastPath: string }
 }
 
 const FILE_NAME = 'prefs.json'
@@ -59,6 +64,17 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       typeof parsed.lastSeenVersion === 'string' && parsed.lastSeenVersion.trim()
         ? parsed.lastSeenVersion
         : undefined
+    const diagnostics =
+      parsed.diagnostics &&
+      typeof parsed.diagnostics === 'object' &&
+      typeof parsed.diagnostics.lastAt === 'string' &&
+      parsed.diagnostics.lastAt.trim()
+        ? {
+            lastAt: parsed.diagnostics.lastAt,
+            lastPath:
+              typeof parsed.diagnostics.lastPath === 'string' ? parsed.diagnostics.lastPath : ''
+          }
+        : undefined
     return {
       version: 1,
       // 老版本没有这个字段（或值被手改坏）：退回跟随系统
@@ -67,6 +83,7 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       ...(lastSeenVersion ? { lastSeenVersion } : {}),
       ...(alerts ? { alerts } : {}),
       ...(checklistDoneAt ? { checklistDoneAt } : {}),
+      ...(diagnostics ? { diagnostics } : {}),
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -142,4 +159,14 @@ export async function writeAlertLog(userDataDir: string, log: AlertLog): Promise
 export async function setChecklistDone(userDataDir: string, at: string): Promise<Prefs> {
   const prefs = await readPrefs(userDataDir)
   return writePrefs(userDataDir, { ...prefs, checklistDoneAt: at })
+}
+
+/** 记录最近一次导出诊断包：设置页「最近一次导出」读它 */
+export async function setDiagnosticsExport(
+  userDataDir: string,
+  at: string,
+  path: string
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, diagnostics: { lastAt: at, lastPath: path } })
 }
