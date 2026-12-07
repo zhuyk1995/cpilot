@@ -52,7 +52,7 @@ function Row({
           <span className="shrink-0 text-[13px] font-medium text-ink">{title}</span>
           {value}
         </div>
-        {desc && <p className="mt-1 text-[12px] leading-[1.65] text-muted">{desc}</p>}
+        {desc && <p className="mt-1.5 text-[12px] leading-[1.65] text-muted">{desc}</p>}
       </div>
       {children && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">{children}</div>
@@ -71,8 +71,16 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
+/**
+ * 分区标签：设置页的九个分区是「分组名」，不是内容标题。
+ * 12px 中灰压到行标题之下，卡片里的「邮箱 / 主题 / 版本」才是主角——之前它和行标题
+ * 同为 14px 重黑，九个分区排下来像一串等重的黑标题，整页看不出从属关系。
+ * 颜色用 ink-2 而不是 muted-2：12px 属于正文级字号，在米白底上要守住 4.5:1。
+ */
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-[14px] font-semibold text-ink">{children}</h2>
+  return (
+    <h2 className="text-[12px] font-medium tracking-[0.02em] text-ink-2">{children}</h2>
+  )
 }
 
 export function SettingsPage() {
