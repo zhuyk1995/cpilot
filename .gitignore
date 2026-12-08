@@ -23,3 +23,8 @@ build/icon-preview/
 
 # 本地临时产物（图标提取中间文件等）
 .tmp/
+
+# 本地密钥（Gitee API 令牌等），严禁提交
+.gitee-token
+.env
+.env.*

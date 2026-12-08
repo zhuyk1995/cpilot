@@ -1,10 +1,34 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { shell } from 'electron'
 import type { LocalAppState } from '../../shared/local'
 import { errorText, type ErrorCode } from '../../shared/errors.ts'
 import { findTarget } from './targets.ts'
+
+/** Electron shell 的最小结构；不直接 import electron 类型，保持本模块可被纯 Node 加载 */
+interface ShellLike {
+  openPath(path: string): Promise<string>
+}
+
+/**
+ * shell 只在 Electron 进程里存在。静态 import 会让整条探测链
+ * （autoprovision → detect → process → launch）在纯 Node 下加载即失败，
+ * 集成测试与 probe 脚本都跑不了——改为运行时动态获取：
+ * Electron 内拿到真实 shell；纯 Node 下 electron 包导出的是二进制路径字符串，取不到 shell，优雅降级。
+ */
+async function openWithShell(path: string): Promise<string | undefined> {
+  try {
+    const mod = (await import('electron')) as unknown as {
+      shell?: ShellLike
+      default?: { shell?: ShellLike }
+    }
+    const shell = mod.shell ?? mod.default?.shell
+    if (!shell?.openPath) return 'electron shell 不可用（非 Electron 环境）'
+    return await shell.openPath(path)
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error)
+  }
+}
 
 export interface OpenOutcome {
   ok: boolean
@@ -51,7 +75,7 @@ export async function openApp(state: LocalAppState): Promise<OpenOutcome> {
     return { ok: false, code: 'launch_failed', message: errorText('launch_failed'), detail: 'launch path missing' }
   }
 
-  const error = await shell.openPath(path)
+  const error = await openWithShell(path)
   return error
     ? { ok: false, code: 'launch_failed', message: errorText('launch_failed'), detail: error }
     : { ok: true, message: `已启动 ${state.label}` }
