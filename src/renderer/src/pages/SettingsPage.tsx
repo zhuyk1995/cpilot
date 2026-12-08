@@ -8,6 +8,10 @@ import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { ChangelogDialog } from '../components/settings/ReleaseNotes'
 import { TutorialDialog } from '../components/settings/TutorialDialog'
+import {
+  DiagnosticsPreviewDialog,
+  type DiagnosticsPreview
+} from '../components/settings/DiagnosticsPreviewDialog'
 import { RotateKeyDialog } from '../components/settings/RotateKeyDialog'
 import { UpdateDialog } from '../components/settings/UpdateDialog'
 import { Button, TextButton } from '../components/ui/Button'
@@ -150,6 +154,8 @@ export function SettingsPage() {
   const [uninstallMessage, setUninstallMessage] = useState('')
   const [exporting, setExporting] = useState(false)
   const [diagnosticsNote, setDiagnosticsNote] = useState('')
+  /** 导出前的清单预览：确认后才会弹保存框 */
+  const [diagnosticsPreview, setDiagnosticsPreview] = useState<DiagnosticsPreview | null>(null)
   /** 模型与密钥的高级项（地址/密钥/模型/保存/重新获取）默认收起 */
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(false)
@@ -290,20 +296,52 @@ export function SettingsPage() {
   }
 
   /**
-   * 导出诊断包：主进程组装 + 脱敏 + 弹保存框。
-   * 成功就把路径显示出来——用户要拿它去发给客服，看不见存哪等于没导出。
+   * 导出诊断包第一步：组装并预览清单，不落盘。
+   *
+   * 必须先让用户看到包里有什么再导出——诊断包会离开本机，
+   * 只在保存成功后说「已保存」等于事后通知。
    */
-  const handleExportDiagnostics = (): void => {
+  const handlePreviewDiagnostics = (): void => {
     const api = window.cpilot?.app
-    if (!api) {
+    if (!api?.previewDiagnostics) {
       setDiagnosticsNote('浏览器预览不支持导出诊断包')
       return
     }
     setExporting(true)
     setDiagnosticsNote('')
     void api
+      .previewDiagnostics()
+      .then((result) => {
+        if (!result.ok) {
+          setDiagnosticsNote(failureText({ ok: false, code: result.code }))
+          return
+        }
+        setDiagnosticsPreview({
+          fileName: result.fileName ?? '',
+          included: result.included ?? [],
+          warnings: result.warnings ?? [],
+          bytes: result.bytes ?? 0
+        })
+      })
+      .catch((error: unknown) => {
+        console.warn('[renderer] preview diagnostics failed', error)
+        setDiagnosticsNote(failureText({ ok: false }))
+      })
+      .finally(() => setExporting(false))
+  }
+
+  /**
+   * 第二步：用户确认清单后，弹保存框并落盘。
+   * 主进程复用预览时组装好的包，不会因日志继续增长而变成另一个包。
+   */
+  const handleSaveDiagnostics = (): void => {
+    const api = window.cpilot?.app
+    if (!api) return
+    setExporting(true)
+    void api
       .exportDiagnostics()
       .then((result) => {
+        setDiagnosticsPreview(null)
         if (result.cancelled) return
         if (!result.ok) {
           setDiagnosticsNote(failureText({ ok: false, code: result.code }))
@@ -916,10 +954,15 @@ export function SettingsPage() {
             </Row>
             <Row
               title="导出诊断包"
-              desc="遇到装不上、配置不生效这类问题，导出后发给管理员即可。包含日志与检测结果，不含密钥明文与配置文件内容。"
+              desc="遇到装不上、配置不生效这类问题，导出后发给管理员即可。导出前会先列出包内文件，确认后再保存。"
             >
-              <Button variant="outline" size="sm" onClick={handleExportDiagnostics} disabled={exporting}>
-                {exporting ? '正在打包…' : '导出诊断包'}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePreviewDiagnostics}
+                disabled={exporting}
+              >
+                {exporting ? '正在整理…' : '导出诊断包'}
               </Button>
             </Row>
             {diagnosticsNote && (
@@ -1031,6 +1074,14 @@ export function SettingsPage() {
       {dialogOpen && update && <UpdateDialog result={update} onClose={() => setDialogOpen(false)} />}
       {changelogOpen && <ChangelogDialog entries={CHANGELOG} onClose={() => setChangelogOpen(false)} />}
       {tutorialOpen && <TutorialDialog onClose={() => setTutorialOpen(false)} />}
+      {diagnosticsPreview && (
+        <DiagnosticsPreviewDialog
+          preview={diagnosticsPreview}
+          busy={exporting}
+          onCancel={() => setDiagnosticsPreview(null)}
+          onConfirm={handleSaveDiagnostics}
+        />
+      )}
       {rotateOpen && (
         <RotateKeyDialog
           keyTail={gateway?.keyTail}

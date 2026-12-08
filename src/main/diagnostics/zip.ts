@@ -14,7 +14,7 @@
  *     并替换掉斜杠（解出 `logsX`）。目录由解压工具按文件路径自动创建。
  */
 
-import { crc32, deflateRawSync } from 'node:zlib'
+import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 
 export interface ZipEntry {
   /** 包内路径，用 / 分隔；末尾带 / 表示目录 */
@@ -117,4 +117,44 @@ export function createZip(entries: ZipEntry[], now: Date = new Date()): Buffer {
   eocd.writeUInt16LE(0, 20) // comment length
 
   return Buffer.concat([...locals, centralBuf, eocd])
+}
+
+/**
+ * 读回 zip 内容：解析中央目录逐条解压。
+ *
+ * 只服务于自检与测试——导出的包必须能被自己读回来，才能断言
+ * 「解包后搜不到明文」。真遇到第三方 zip 的复杂变体（ZIP64、加密）会直接抛错，
+ * 这里不做兼容：本函数读的永远是自己 createZip 写的包。
+ */
+export function readZipEntries(buffer: Buffer): Array<{ path: string; text: string }> {
+  if (buffer.length < 22) throw new Error('zip 长度不足，缺少 EOCD')
+  const eocd = buffer.length - 22
+  if (buffer.readUInt32LE(eocd) !== EOCD_SIG) throw new Error('EOCD 签名不匹配')
+
+  const count = buffer.readUInt16LE(eocd + 10)
+  let offset = buffer.readUInt32LE(eocd + 16)
+  const items: Array<{ path: string; text: string }> = []
+
+  for (let index = 0; index < count; index += 1) {
+    if (buffer.readUInt32LE(offset) !== CENTRAL_SIG) throw new Error('中央目录签名不匹配')
+    const method = buffer.readUInt16LE(offset + 10)
+    const compSize = buffer.readUInt32LE(offset + 20)
+    const nameLen = buffer.readUInt16LE(offset + 28)
+    const extraLen = buffer.readUInt16LE(offset + 30)
+    const commentLen = buffer.readUInt16LE(offset + 32)
+    const localOffset = buffer.readUInt32LE(offset + 42)
+    const path = buffer.toString('utf8', offset + 46, offset + 46 + nameLen)
+
+    // 本地头的文件名与 extra 长度可能与中央目录不同，必须按本地头取数据起点
+    const localNameLen = buffer.readUInt16LE(localOffset + 26)
+    const localExtraLen = buffer.readUInt16LE(localOffset + 28)
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen
+    const raw = buffer.subarray(dataStart, dataStart + compSize)
+    const body = method === METHOD_DEFLATE ? inflateRawSync(raw) : Buffer.from(raw)
+
+    items.push({ path, text: body.toString('utf8') })
+    offset += 46 + nameLen + extraLen + commentLen
+  }
+
+  return items
 }

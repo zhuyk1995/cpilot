@@ -933,22 +933,25 @@ async function registerIpc(): Promise<void> {
   })
 
   /**
-   * 导出诊断包：主进程组装 → 让用户选保存位置 → 落盘。
+   * 导出诊断包 —— 第一步：组装并预览，不落盘。
    *
-   * 为什么保存位置要弹系统对话框：诊断包会被用户主动发给客服，
-   * 存到「桌面」这类固定位置反而不好找，也让用户少一次选择权。
-   * 取消保存不算失败，返回 cancelled 让界面安静退出。
+   * 为什么拆成两步：用户有权在文件离开本机之前知道「包里有什么」。
+   * 预览把包内清单与字节数摆到界面上，确认后才弹保存框。
+   *
+   * 组装结果缓存在内存里供第二步复用：重新组装会重读日志目录，
+   * 期间日志继续增长，预览看到的和实际保存的就不是同一个包了。
    */
+  let pendingBundle: { bundle: Awaited<ReturnType<typeof buildDiagnosticsBundle>>; at: number } | null =
+    null
+
   handle(
-    'app:export-diagnostics',
+    'app:diagnostics:preview',
     async (
       _event,
       payload: { note?: string } = {}
     ): Promise<{
       ok: boolean
-      cancelled?: boolean
       code?: string
-      path?: string
       fileName?: string
       included?: string[]
       warnings?: string[]
@@ -984,6 +987,92 @@ async function registerIpc(): Promise<void> {
           backups,
           note: payload.note
         })
+        pendingBundle = { bundle, at: Date.now() }
+
+        log(
+          'ipc',
+          'app:diagnostics:preview',
+          `${bundle.bytes}B`,
+          `${bundle.included.length} files`,
+          bundle.warnings.length ? `warnings=${bundle.warnings.join(';')}` : 'clean'
+        )
+        return {
+          ok: true,
+          fileName: bundle.fileName,
+          included: bundle.included,
+          warnings: bundle.warnings,
+          bytes: bundle.bytes
+        }
+      } catch (error) {
+        log(
+          'ipc',
+          'app:diagnostics:preview',
+          'failed',
+          error instanceof Error ? error.message : String(error)
+        )
+        return { ok: false, code: 'write_failed' }
+      }
+    }
+  )
+
+  /**
+   * 导出诊断包 —— 第二步：用户确认后弹保存框并落盘。
+   *
+   * 复用预览时组装好的包；没有预览就直接保存（例如旧界面或预览超时），
+   * 此时现场组装一份，行为与旧版一致。取消保存不算失败。
+   */
+  handle(
+    'app:export-diagnostics',
+    async (
+      _event,
+      payload: { note?: string } = {}
+    ): Promise<{
+      ok: boolean
+      cancelled?: boolean
+      code?: string
+      path?: string
+      fileName?: string
+      included?: string[]
+      warnings?: string[]
+      bytes?: number
+    }> => {
+      try {
+        // 超过 5 分钟的预览视为过期：用户可能改了配置或日志已滚动，重新组装更准
+        const cached =
+          pendingBundle && Date.now() - pendingBundle.at < 5 * 60_000 ? pendingBundle.bundle : null
+
+        let bundle = cached
+        if (!bundle) {
+          const device = await getOrCreateDeviceId(userDataDir)
+          const [report, gateway, backups] = await Promise.all([
+            detectLocalFast(userDataDir).catch(() => null),
+            gatewaySettings(userDataDir, secretCipher).catch(() => null),
+            (async (): Promise<BackupSummary[]> => {
+              const layout = layoutFor(userDataDir)
+              const entries = await readManifest(layout.manifestPath).catch(() => [])
+              return entries.map((entry) => ({
+                backupId: entry.backupId,
+                targetId: entry.targetId as LocalTargetId,
+                createdAt: entry.createdAt,
+                sourcePath: entry.sourcePath,
+                created: entry.created
+              }))
+            })()
+          ])
+          bundle = await buildDiagnosticsBundle({
+            appVersion: app.getVersion(),
+            platform: process.platform,
+            arch: process.arch,
+            deviceId: device.id,
+            userDataDir,
+            logDir: getLogDirectory(),
+            report,
+            gateway,
+            backups,
+            note: payload.note
+          })
+        }
+        pendingBundle = null
 
         const target = await dialog.showSaveDialog({
           title: '保存诊断包',

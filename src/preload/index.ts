@@ -229,6 +229,18 @@ const api = {
       ipcRenderer.invoke('app:autostart:set', enabled),
     openLogs: (): Promise<{ ok: boolean; message?: string }> => ipcRenderer.invoke('app:open-logs'),
     /**
+     * 导出诊断包第一步：组装并返回包内清单，不落盘。
+     * 界面据此展示「这次会导出什么」，用户确认后才调用 exportDiagnostics 保存。
+     */
+    previewDiagnostics: (payload?: { note?: string }): Promise<{
+      ok: boolean
+      code?: string
+      fileName?: string
+      included?: string[]
+      warnings?: string[]
+      bytes?: number
+    }> => ipcRenderer.invoke('app:diagnostics:preview', payload ?? {}),
+    /**
      * 导出诊断包：主进程组装并脱敏后弹保存对话框。
      * cancelled 表示用户在对话框里取消了，不是错误。
      */

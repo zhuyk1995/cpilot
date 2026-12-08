@@ -126,10 +126,23 @@ export interface CpilotDiagnosticsResult {
   bytes?: number
 }
 
+export interface CpilotDiagnosticsPreview {
+  ok: boolean
+  code?: string
+  fileName?: string
+  /** 包内包含的文件清单（预览里逐条展示） */
+  included?: string[]
+  /** 脱敏自检的提示（正常为空） */
+  warnings?: string[]
+  bytes?: number
+}
+
 export interface CpilotAppApi {
   settings: () => Promise<AppSettings>
   setAutoStart: (enabled: boolean) => Promise<boolean>
   openLogs: () => Promise<{ ok: boolean; message?: string }>
+  /** 导出前预览包内清单（不落盘） */
+  previewDiagnostics: (payload?: { note?: string }) => Promise<CpilotDiagnosticsPreview>
   exportDiagnostics: (payload?: { note?: string }) => Promise<CpilotDiagnosticsResult>
   openUrl: (url: string) => Promise<{ ok: boolean; message?: string }>
   uninstallPlan: () => Promise<CpilotUninstallPlan>
