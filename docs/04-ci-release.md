@@ -290,10 +290,25 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 最省事的一条（推荐，输出 `release-pkg-<version>/` 并自动生成清单）：
 
 ```bash
-npm run release:win
+npm run release:win                 # 快照版（0.1.6-dev.<时间>.<哈希>，仅内部验证）
+npm run release:win -- --release    # 正式版：沿用 package.json 当前版本
+npm run release:win -- --set 0.1.7  # 正式版：先把版本改成 0.1.7 再出包
 ```
 
-手动等价命令：
+> 2026-12-08 更新：`release:win` 收敛为一条命令的完整流水线，替代过去 5 步手工操作
+> （commit → ci:version → build → electron-builder → manifest——顺序颠倒会产出
+> 版本号与文件名不一致的包，第八轮踩过）。现在脚本内部按死顺序执行并内置防呆：
+>
+> 1. 校验工作区干净（快照版本的哈希/时间戳必须对应已提交代码）；
+> 2. 先定版本再构建（`--release` / `--set <版本>` 透传给 ci-version）；
+> 3. `npm run build`（类型检查 + 产物）；
+> 4. 打包前先清空输出目录（防上一版 exe 混入本次清单）；
+> 5. `make-update-manifest` 对着当次产物目录生成 latest.json（内部带回读校验）；
+> 6. 终检：package.json 版本 ↔ exe 文件名 ↔ latest.json 三方一致，
+>    size/sha256 从磁盘现算比对，任一不符整次出包判失败；
+>    结束打印上传清单（exe + latest.json 两个文件缺一不可）。
+>
+> 手动等价命令仅剩应急用途，正常出包不要绕过流水线：
 
 ```bash
 npm run ci:version && npm run build
