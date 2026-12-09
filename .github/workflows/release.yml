@@ -129,7 +129,7 @@ jobs:
 
       # 清单里的下载地址必须指向本次 Release 的资产目录，
       # 否则客户端会拿着清单去别的域名找文件
-      - name: 生成 latest.json
+      - name: 生成 latest.json 与 Release 正文
         shell: bash
         run: |
           base="https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}"
@@ -139,6 +139,7 @@ jobs:
             --tag "${{ steps.version.outputs.tag }}" \
             --page-url "https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}" \
             --out artifacts/latest.json \
+            --notes-out artifacts/release-notes.md \
             $(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) -not -name '*.blockmap' -printf '--file %p ')
 
       - name: 列出将发布的制品
@@ -153,6 +154,8 @@ jobs:
           name: CPilot ${{ steps.version.outputs.value }}
           generate_release_notes: false
           fail_on_unmatched_files: true
+          # 正文用完整更新日志（latest.json 里那份是给更新弹窗的 3 条摘要）
+          body_path: artifacts/release-notes.md
           files: |
             artifacts/**/*.exe
             artifacts/**/*.dmg

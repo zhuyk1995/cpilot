@@ -77,6 +77,9 @@ function parseArgs(argv) {
       case '--notes-file':
         args.notesFile = next()
         break
+      case '--notes-out':
+        args.notesOut = next()
+        break
       case '--page-url':
         args.pageUrl = next()
         break
@@ -200,10 +203,14 @@ function readNotesFile(path) {
   return readFileSync(file, 'utf8').trim()
 }
 
-/** --notes 文本 / @文件 / --notes-file 文件 / CHANGELOG.md，按优先级取 */
+/**
+ * --notes 文本 / @文件 / --notes-file 文件 / CHANGELOG.md，按优先级取。
+ * 返回两版：condensed 给应用内更新弹窗（最多 3 条、单条 90 字），
+ * full 给 GitHub Release 正文（用户点进来看的是完整说明，不该被截断）。
+ */
 async function resolveNotes(options, version) {
-  const notes = await pickNotes(options, version)
-  return notes ? condense(notes) : notes
+  const raw = (await pickNotes(options, version)) ?? ''
+  return { full: raw.trim(), condensed: raw ? condense(raw) : raw }
 }
 
 async function pickNotes(options, version) {
@@ -239,9 +246,17 @@ if (version !== pkg.version) {
   console.log('  装到用户机器上后 app.getVersion() 仍是 package.json 的值，可能反复提示更新。')
 }
 const baseUrl = (args.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, '')
-const notes = await resolveNotes(args, version)
+const { full: fullNotes, condensed: notes } = await resolveNotes(args, version)
 if (notes.split('\n').filter((line) => line.trim()).length < 2) {
   console.warn('⚠ 发布说明只有一行：更新弹窗里用户仍然看不出改了什么，建议至少列 2-3 条')
+}
+
+// GitHub Release 正文用完整说明；不传 --notes-out 就跳过（旧调用方式不受影响）
+if (args.notesOut) {
+  const target = resolve(args.notesOut)
+  mkdirSync(dirname(target), { recursive: true })
+  writeFileSync(target, `${fullNotes || `CPilot ${version}`}\n`)
+  console.log(`→ Release 正文：${target}（${fullNotes.split('\n').length} 行，未截断）`)
 }
 
 const assets = files.map((file) => {
