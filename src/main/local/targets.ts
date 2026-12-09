@@ -11,32 +11,55 @@ export const DEEPSEEK_OFFICIAL_URL = 'https://www.deepseek.com/harness/'
 /** Loop 官方分发目录（同一目录既列出安装包，也用于检查最新版本） */
 export const LOOP_DOWNLOAD_DIR = 'https://share.callfansai.com/loop/'
 
-/** 官方分发域名白名单：第三方打包站、网盘镜像一律不认，杜绝中间下载器 */
-const OFFICIAL_DOWNLOAD_HOSTS = ['deepseek.com', 'github.com', 'objects.githubusercontent.com']
+/**
+ * 官方分发域名白名单：第三方打包站、网盘镜像一律不认，杜绝中间下载器。
+ *
+ * 按应用分开而不是一张全局表：Claude 桌面端与 Claude Code 的官方安装包按地区分发，
+ * 国内不可达，也没有可稳定直链的托管路径，所以这两个目标**没有**任何允许的下载域名——
+ * 清单里就算写了直链也会被丢掉，界面据此显示「去官网安装」。
+ */
+const OFFICIAL_DOWNLOAD_HOSTS: Partial<Record<LocalTargetId, string[]>> = {
+  deepseek: ['deepseek.com', 'github.com'],
+  chatgpt: ['oaistatic.com'],
+  loop: ['share.callfansai.com'],
+  'aigc-studio': ['github.com', 'objects.githubusercontent.com']
+}
+
+/** GitHub 上的直链只认官方组织：DeepSeek 的发行版与自家 AIGC Studio 的 Release */
+const OFFICIAL_GITHUB_ORGS: Partial<Record<LocalTargetId, RegExp>> = {
+  deepseek: /^\/deepseek-ai\//i,
+  'aigc-studio': /^\/lei-q\//i
+}
 
 /**
- * 安装包直链是否来自官方渠道。
- * 官网 harness 页目前只提供 npx 与 GitHub 源码，没有 exe 直链；
- * 网上那些「Windows 客户端下载」是社区/第三方打包，不能进 CPilot 的下载链路。
+ * 这个目标的安装包直链是否来自官方渠道。
+ * 未登记的目标一律返回 false：新增目标必须先在这里明确登记分发域名。
  */
-export function isOfficialDownloadUrl(raw: string | undefined): boolean {
+export function isOfficialDownloadFor(targetId: LocalTargetId, raw: string | undefined): boolean {
   if (!raw) return false
+  const hosts = OFFICIAL_DOWNLOAD_HOSTS[targetId]
+  if (!hosts?.length) return false
   try {
     const url = new URL(raw)
     if (url.protocol !== 'https:') return false
     const host = url.hostname.toLowerCase()
-    const allowed = OFFICIAL_DOWNLOAD_HOSTS.some(
-      (item) => host === item || host.endsWith(`.${item}`)
-    )
-    if (!allowed) return false
-    // GitHub 只接受 DeepSeek 官方组织下的 Release
-    if (host === 'github.com' || host.endsWith('.github.com')) {
-      return /^\/deepseek-ai\//i.test(url.pathname)
+    if (!hosts.some((item) => host === item || host.endsWith(`.${item}`))) return false
+    const org = OFFICIAL_GITHUB_ORGS[targetId]
+    if (org && (host === 'github.com' || host.endsWith('.github.com'))) {
+      return org.test(url.pathname)
     }
     return true
   } catch {
     return false
   }
+}
+
+/**
+ * DeepSeek 专用入口（保留旧签名）：官网 harness 页只提供 npx 与 GitHub 源码，
+ * 网上那些「Windows 客户端下载」是社区/第三方打包，不能进 CPilot 的下载链路。
+ */
+export function isOfficialDownloadUrl(raw: string | undefined): boolean {
+  return isOfficialDownloadFor('deepseek', raw)
 }
 
 const home = homedir()
@@ -160,7 +183,8 @@ export const TARGETS: LocalTarget[] = [
     startAppPattern: /^Claude$/i,
     processNames: ['claude'],
     macProcessNames: ['Claude'],
-    downloadPageUrl: 'https://claude.ai/download'
+    // 官方 exe 按地区分发（downloads.claude.ai 国内不可达），claude.com/download 可打开并给出商店/安装包入口
+    downloadPageUrl: 'https://claude.com/download'
   },
   {
     id: 'chatgpt',
@@ -206,7 +230,7 @@ export const TARGETS: LocalTarget[] = [
     configFiles: [join(home, '.claude', 'settings.json'), join(home, '.claude', 'settings.local.json')],
     configFormat: 'json',
     managedKeys: ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN'],
-    downloadPageUrl: 'https://docs.claude.com/en/docs/claude-code/setup',
+    downloadPageUrl: 'https://code.claude.com/docs/en/setup',
     cliCommand: 'claude'
   },
   {

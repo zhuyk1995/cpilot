@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { LocalAppState, LocalReport } from '../../shared/local'
 import { isNewerVersion } from '../../shared/update.ts'
-import { loadInstallers, type InstallerEntry } from '../install/manifest.ts'
+import { loadInstallers, peekInstallers, type InstallerEntry } from '../install/manifest.ts'
+import { currentEnv } from '../install/platform.ts'
 import { readAccess } from './access.ts'
 import { resolveFromRegistry } from './install-locate.ts'
 import { readRunningState } from './process.ts'
@@ -239,7 +240,13 @@ async function buildReport(
   stale = false
 ): Promise<LocalReport> {
   const blocking = phase === 'full'
-  const installers = await loadInstallers().catch(() => [])
+  // 版本检查要联网（Loop 目录 / GitHub API 各 6s 超时），不能拖住本机探测：
+  // 有上次的实时结果就用；没有就先用清单文件里的版本
+  const live = peekInstallers()
+  const installers = live ?? (await loadInstallers(false, currentEnv(), { live: false }))
+  // 只在完整探测时后台预热一次，且必须确认还没有实时缓存——
+  // fast 探测会被窗口聚焦反复触发，在那里预热等于每次聚焦都发一轮请求
+  if (blocking && !live) void loadInstallers().catch(() => undefined)
 
   const detected = await Promise.all(
     TARGETS.map(async (target) => {

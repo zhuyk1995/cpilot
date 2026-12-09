@@ -7,6 +7,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { readIdTokenNonce } from '../auth/claims.ts'
 
 export interface PkcePair {
   verifier: string
@@ -160,6 +161,16 @@ export async function refreshTokenSet(input: {
 /** 提前 60 秒判定过期，避免临界点上打到 401 */
 export function isExpiringSoon(tokens: TokenSet, now = Date.now(), skewMs = 60_000): boolean {
   return tokens.expiresAt - skewMs <= now
+}
+
+/**
+ * 校验 idToken 的 nonce 是否就是本次授权请求发出的那个。
+ *
+ * 授权码流程里 nonce 是唯一能证明「这份 id_token 是回应我这次请求」的凭据：
+ * 缺 id_token、缺声明、值不一致都算失败，不能只校验其中一种。
+ */
+export function nonceMatches(idToken: string | undefined, expected: string): boolean {
+  return readIdTokenNonce(idToken) === expected
 }
 
 /** 从回调 URL 里取 code / state / error */

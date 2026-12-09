@@ -225,12 +225,13 @@ test('运行中的应用进 needsRestart；DeepSeek / Loop 永不代写', async 
     await writeGateway(userDataDir, { baseUrl: 'https://gw.example' })
     await writeApiKey(userDataDir, cipher, KEY)
 
-    // deepseek 装了也不该出现在 total 里（SELF_MANAGED_TARGETS 过滤）
+    // deepseek / aigc-studio 装了也不该出现在 total 里（SELF_MANAGED_TARGETS 过滤）
     const result = await autoProvisionInstalled(userDataDir, cipher, {
-      report: fakeReport(['claude-code', 'deepseek'], ['claude-code'])
+      report: fakeReport(['claude-code', 'deepseek', 'aigc-studio'], ['claude-code'])
     })
 
     assert.equal(result.total, 1)
+    assert.deepEqual(result.applied, ['claude-code'])
     assert.deepEqual(result.needsRestart, ['claude-code'])
   })
 })

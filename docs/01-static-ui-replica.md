@@ -12,7 +12,7 @@
 
 | 层 | 选择 |
 | --- | --- |
-| 壳 | Electron 45（`frame:false`；macOS 使用 `titleBarStyle:hiddenInset` + 红绿灯） |
+| 壳 | Electron 43（`frame:false`；macOS 使用 `titleBarStyle:hiddenInset` + 红绿灯）。43 是最后支持 Windows ia32 的大版本，出 32 位包必须停在它上面 |
 | 构建 | electron-vite 6（main / preload / renderer 三段） |
 | UI | React 19 + TypeScript（strict） |
 | 样式 | Tailwind CSS v4 + `@theme` 设计令牌 |
@@ -64,7 +64,7 @@ src/renderer/src/
 
 ## 6. mock 数据结构
 
-`UsageSnapshot`（余额、今日/本月费用与请求、Token、累计）、`AppInfo`、`ModelCost`、`CostPoint`、`OverviewData`。`getMockOverview(scope, updatedAt)` 返回 `device` / `account` 两套数据。
+`AppInfo`、`ModelCost`、`CostPoint`、`RequestRecord`。`getMockOverview(filter)` 返回与真实看板同形的 `DashboardData`。
 
 二期接入时保持返回结构不变，把同步函数改为异步 API client 即可。
 

@@ -4,7 +4,7 @@
 
 目标用户不是开发者：不需要改配置文件、不需要填密钥、不需要知道「网关地址」是什么。
 
-当前版本 **0.1.4**。Windows 为主力交付平台，macOS 已做平台分流与检测，但还没有真机验收（见 [docs/14](docs/14-macos-support.md)）。
+当前版本 **0.1.6**。Windows 为主力交付平台，macOS 已做平台分流与检测，但还没有真机验收（见 [docs/14](docs/14-macos-support.md)）。
 
 ---
 
@@ -31,7 +31,7 @@
 | 自动更新 | 启动即查 + 每 3 分钟一次；同一版本只提示一次 |
 | 托盘常驻 | 关窗口不退出；余额告警、更新提醒在托盘完成 |
 
-支持的应用：Claude 桌面端、ChatGPT 桌面端、Claude Code（CLI）、DeepSeek（仅跳网页版）、Loop、AIGC Studio。
+支持的应用：Claude 桌面端、ChatGPT 桌面端、Claude Code（CLI）、DeepSeek 桌面端、Loop、AIGC Studio。
 
 ---
 
@@ -40,26 +40,24 @@
 ```bash
 npm install          # Node 22+，Windows 需能访问 npm
 npm run dev          # 开发模式（electron-vite）
-npm test             # 279 个用例，纯 node --test，不依赖 Electron
+npm test             # 385 个用例，纯 node --test，不依赖 Electron
 npm run typecheck    # 主进程与渲染层两套 tsconfig
 npm run build        # typecheck + 打包到 out/
 ```
 
-出 Windows 安装包：
+出安装包（本机只能出 Windows 包，macOS 包必须由 CI 的 macOS runner 出）：
 
 ```bash
-npm run ci:version -- --set 0.1.5     # 正式版本号
-npm run build
-NODE_OPTIONS="" npx electron-builder --win --publish never \
-  -c.directories.output=release-out
-cp release-out/CPilot-Setup-*.exe release/
-node scripts/make-update-manifest.mjs --file release/CPilot-Setup-0.1.5-x64.exe --out release/latest.json
+npm run release:win                  # 三个架构全出（x64 / ia32 / arm64），并生成 latest.json
+npm run release:win -- --arch x64    # 只出本机架构，验证时省两次打包
+npm run release:win -- --release     # 用 package.json 当前版本出正式版
 ```
 
-> 打包只用仓库里的 `electron-builder.yml`（extraResources、electronDist、nsis 卸载钩子都在里面）。
-> 输出目录必须用 `-c.directories.output=...` 临时指定：`release/win-unpacked` 被占用时，
-> electron-builder 会在 `unlink app.asar` 上报 EBUSY，换个空目录最省事。
-> 一条命令即可：`npm run release:win`（输出到 `release-pkg-<version>/`，并生成 latest.json）。
+> 打 tag 即出全套制品：`.github/workflows/release.yml` 在 `v*` tag 推送时
+> 用 windows-latest 出 x64 / ia32 / arm64 三个 exe、macos-latest 出 x64 / arm64 两个 dmg，
+> 汇总生成 `latest.json` 并建 GitHub Release。
+> 只出单个架构时不要再传 `-c.electronDist=node_modules/electron/dist`：那个目录只含宿主架构运行时。
+> 本机快速出 x64 包用 `npm run dist:win:x64`。
 
 ---
 
@@ -72,7 +70,7 @@ node scripts/make-update-manifest.mjs --file release/CPilot-Setup-0.1.5-x64.exe 
 └───────────────────────┬──────────────────────────────┘
                         │ contextBridge 白名单（window.cpilot）
 ┌───────────────────────┴──────────────────────────────┐
-│  主进程 Electron 45                                   │
+│  主进程 Electron 43（最后支持 ia32 的大版本）           │
 │  local/   检测、配置读写、备份回滚、自动配置、图标      │
 │  install/ 清单解析、平台分流、下载安装                  │
 │  update/  清单拉取、下载校验、拉起安装器                │
@@ -138,7 +136,7 @@ CPilot 只写这几个地方，其余一概不碰：
 上传后自检：
 
 ```bash
-curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.5-x64.exe
+curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.6-x64.exe
 # 期望 200，且 Content-Length 与 latest.json 的 size 一致
 ```
 
@@ -148,7 +146,7 @@ curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.5-x64.exe
 
 | 场景 | 命令 / 位置 |
 | --- | --- |
-| 单元测试 | `npm test`（279 用例） |
+| 单元测试 | `npm test`（385 用例） |
 | 类型检查 | `npm run typecheck` |
 | 本机探测（不启图形界面） | `npm run probe:detect`，可加 `-- --restart loop` |
 | 主进程日志 | 设置页「打开日志文件夹」，按天一个文件 |
@@ -177,11 +175,13 @@ curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.5-x64.exe
 ## 已知限制
 
 - **安装包未签名、未公证**：首次运行会有 SmartScreen 提示；macOS 需右键「打开」或 `xattr -cr`。
-- **一键下载目前只覆盖 Loop 与 AIGC Studio**：其余应用的直链还没托管到平台域名，向导里显示「需手动装」。
+- **一键下载覆盖 DeepSeek / ChatGPT / Loop / AIGC Studio**：Claude 桌面端与 Claude Code 的官方安装包按地区分发（国内域名不可达），保持「去官网安装」并如实说明原因。
+- **DeepSeek 直链没有 SHA256**：官网只提供 `latest` 路径，内容随版本变化；下载后按响应长度校验，不做摘要核对。
+- **ChatGPT 走微软商店分发的 MSIX（约 700MB）**：版本与摘要每次启动从商店目录核对；`Add-AppxPackage` 依赖系统已具备框架包。
 - **macOS 卸载不做配置还原**：卸载钩子是 NSIS 专属，mac 需另做实现。
 - **AIGC Studio 的界面图标还是占位图**：本机未安装、GitHub 直链国内不可达，无法从 exe 提取官方图标。
 - **用量看板依赖平台接口**：接口未返回的字段（累计 Token / 请求数）直接不显示，不做占位。
-- **DeepSeek 只跳官方网页版**：不做本地安装与配置注入，避免变成第三方配置工具。
+- **DeepSeek 桌面端只做安装与检测**：模型与密钥在应用内自己填，CPilot 不代写配置（`SELF_MANAGED_TARGETS`）。
 
 ---
 
@@ -189,5 +189,5 @@ curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.5-x64.exe
 
 - 提交信息用中文，`feat|fix|chore(scope): 一句话`，正文写「为什么」而不是「改了什么」。
 - 界面文案面向非技术用户：不出现「网关」「provider 配置」「探测」这类词。
-- 新增配置写入必须走 `local/apply.ts`（备份 + 原子写 + 回读），不要在别处直接写文件。
+- 新增配置写入必须走 `local/access.ts`（备份 + 原子写 + 回读校验 + 失败回滚），不要在别处直接写文件。
 - 品牌名统一从 `src/renderer/src/brand.ts` 取，不在组件里硬编码。

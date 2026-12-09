@@ -36,6 +36,9 @@ export interface ReuseResult {
  * - 文件不存在：返回 false，不改动任何东西；
  * - 摘要一致：返回 true + 文件大小；
  * - 摘要不一致 / 没有摘要：删掉这个文件再返回 false，避免下一次 Range 请求撞 416。
+ *
+ * 官网「latest」直链不公布摘要（DeepSeek），那类条目本来就没有 sha256，
+ * 于是每次点击都会重新下载；换来的是绝不把半截包交给安装器。
  */
 export async function reuseDownloadedFile(input: ReuseInput): Promise<ReuseResult> {
   if (!existsSync(input.path)) return { reused: false, size: 0 }

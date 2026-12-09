@@ -59,6 +59,24 @@ test('架构判定与 Rosetta 方向：arm64 可跑 x64，反之不行', () => {
   assert.equal(archAcceptable('arm64', 'x64'), false, 'Intel 机器跑不了 ARM 包')
 })
 
+test('ia32：32 位包能认出来，且只有 32 位系统必须拿它', () => {
+  // 安装包命名（electron-builder 的 ${arch}）
+  assert.equal(assetArch('CPilot-Setup-0.1.6-ia32.exe'), 'ia32')
+  // x86 与 x86_64 只差一个下划线，顺序判断错了就会把 32 位当 64 位
+  assert.equal(assetArch('tool-x86.exe'), 'ia32')
+  assert.equal(assetArch('tool-x86_64.exe'), 'x64')
+  assert.equal(assetArch('tool-win32-ia32.zip'), 'ia32')
+
+  const WIN_IA32: TargetEnv = { platform: 'win32', arch: 'ia32' }
+  // 32 位系统只能跑 32 位包：给它 x64 包会直接起不来
+  assert.equal(assetMatches('CPilot-Setup-0.1.6-ia32.exe', WIN_IA32), true)
+  assert.equal(assetMatches('CPilot-Setup-0.1.6-x64.exe', WIN_IA32), false)
+  // 64 位系统能跑 32 位包（WOW64）
+  assert.equal(archAcceptable('ia32', 'x64'), true)
+  // mac 上没有 ia32
+  assert.equal(archAcceptable('ia32', 'arm64'), false)
+})
+
 test('关键闸门：Windows 安装包在 macOS 上一律不匹配', () => {
   const winExe = 'AIGC-Studio-0.4.42-win-x64.exe'
   assert.equal(assetMatches(winExe, WIN), true)

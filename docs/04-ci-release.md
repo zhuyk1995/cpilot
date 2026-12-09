@@ -285,6 +285,11 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 
 产物：`release-pkg-3/CPilot-Setup-<version>-x64.exe`（约 108MB，未签名）。
 
+> ⚠ `-c.electronDist=node_modules/electron/dist` **只能用于单架构出包**。
+> 那个目录只含宿主架构（本机 x64）的运行时；同时出 ia32 / arm64 时会被塞进一个跑不起来的
+> x64 运行时，包能装但双击打不开。多架构一律让 electron-builder 按 `${arch}` 自己下载，
+> 国内配 `ELECTRON_MIRROR`。`electron-builder.yml` 里已刻意不写该字段。
+
 ### 已确认可用的完整命令
 
 最省事的一条（推荐，输出 `release-pkg-<version>/` 并自动生成清单）：
@@ -294,6 +299,25 @@ npm run release:win                 # 快照版（0.1.6-dev.<时间>.<哈希>，
 npm run release:win -- --release    # 正式版：沿用 package.json 当前版本
 npm run release:win -- --set 0.1.7  # 正式版：先把版本改成 0.1.7 再出包
 ```
+
+### 多架构：Windows 三个包 + macOS 两个包
+
+```bash
+npm run release:win                      # x64 + ia32 + arm64（默认）
+npm run release:win -- --arch x64        # 只出本机架构
+npm run release:win -- --arch x64,ia32   # 指定组合
+```
+
+`release:win` 的终检按「本次要出的架构」逐个核对：每个架构都要有对应的
+`CPilot-Setup-<版本>-<arch>.exe`，且 latest.json 里每条 size/sha256 与磁盘现算一致。
+
+**ia32 是硬约束**：Electron 44 起移除了 32 位 Windows 运行时，所以 `electron` 停在
+`43.9.2`（最后一个支持 ia32 的大版本，仍在官方支持窗口内）。升级 Electron 前先确认
+是否还要 32 位包——不要这一档就把 `electron-builder.yml` 的 `win.target.arch` 里的
+`ia32` 一并删掉，否则每次出包都会因为找不到 32 位运行时失败。
+
+**macOS 包本机出不了**：electron-builder 拒绝在 Windows 上打 dmg。mac 包必须由
+GitHub Actions 的 `macos-latest` 出，见 §9。
 
 > 2026-12-08 更新：`release:win` 收敛为一条命令的完整流水线，替代过去 5 步手工操作
 > （commit → ci:version → build → electron-builder → manifest——顺序颠倒会产出
@@ -327,7 +351,7 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 
 ## 8. 安装包体积（2026-12-02 实测）
 
-**结论：`< 80MB` 在 Electron 45 上做不到。** 不是配置问题，是运行时体积地板：
+**结论：`< 80MB` 在 Electron 45 上做不到。** 不是配置问题，是运行时体积地板（降到 43 只为支持 ia32，体积同量级）：
 `CPilot.exe` 本身 238.4MB，用与 NSIS 相同的 LZMA 实测压缩后仍有 **71.1MB**，
 再加上 Chromium 必需资源（`resources.pak` 12.8MB 且**完全不可压缩**、`icudtl.dat` 3.2MB），
 任何功能完整的包都在 100MB 上下。
@@ -375,3 +399,28 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 
 要落地需要把现在的整包下载换成「拉 blockmap → 按 Range 取缺失块 → 拼装 → 校验 sha256」，
 属于独立的更新改造，建议作为下一步（收益远大于继续抠安装包体积）。
+
+## 9. tag 触发的 GitHub Actions 出包（2026-12-09）
+
+`.github/workflows/release.yml`：推 `v*` tag 即出全套制品。
+
+| 任务 | 运行器 | 产物 |
+| --- | --- | --- |
+| `win` | windows-latest | `CPilot-Setup-<版本>-x64.exe` / `-ia32.exe` / `-arm64.exe` |
+| `mac` | macos-latest | `CPilot-<版本>-x64.dmg` / `-arm64.dmg` |
+| `publish` | ubuntu-latest | 汇总 `latest.json` + 建 GitHub Release |
+
+```bash
+npm run ci:version -- --set 0.1.7   # 先把版本写进 package.json 并提交
+git tag v0.1.7 && git push github v0.1.7
+```
+
+要点：
+
+- 版本号在 CI 里由 tag 反推（`ci-version --set "${tag#v}"`），所以 tag 与 package.json 必须同步，
+  否则装好的应用 `app.getVersion()` 与清单版本不一致，会反复提示更新；
+- 清单里的下载地址是 `https://github.com/<owner>/<repo>/releases/download/v<版本>/`，
+  与 Release 资产目录严格对应，客户端拿到清单就能直接拼出文件 URL；
+- mac 包未签名/未公证（`identity: null`、`notarize: false`），首次打开要右键 →「打开」；
+- 国内用户直连 GitHub 慢，`build/update-feed.txt` 仍指向静态源；GitHub Release 负责**出包与归档**，
+  需要走 CDN 时把同一批文件再传一份到静态源即可（清单是同一份，不用重新出包）。

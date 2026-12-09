@@ -6,6 +6,7 @@ import {
   createPkcePair,
   exchangeCode,
   isExpiringSoon,
+  nonceMatches,
   parseCallback,
   refreshTokenSet
 } from './auth.ts'
@@ -128,4 +129,18 @@ test('解析回调 URL 的 code / state / error', () => {
   )
   assert.equal(failed.error, 'access_denied')
   assert.equal(failed.errorDescription, 'user cancelled')
+})
+
+function idToken(payload: Record<string, unknown>): string {
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  return `header.${body}.signature`
+}
+
+test('nonce 校验：只认本次请求发出的那个值', () => {
+  assert.equal(nonceMatches(idToken({ nonce: 'no-1' }), 'no-1'), true)
+  // 值不同 = 这份 id_token 不是回应本次请求
+  assert.equal(nonceMatches(idToken({ nonce: 'no-2' }), 'no-1'), false)
+  // 没有 id_token、没有 nonce 声明都不能算通过
+  assert.equal(nonceMatches(undefined, 'no-1'), false)
+  assert.equal(nonceMatches(idToken({ email: 'a@b.test' }), 'no-1'), false)
 })

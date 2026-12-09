@@ -8,6 +8,7 @@ import {
   normalizeManifest,
   pickAsset
 } from './feed.ts'
+import type { UpdateAsset } from '../../shared/update.ts'
 import { UPDATE_FEED_URL, alignAssetUrl, isLegacySource, migrateFeedUrl } from './source.ts'
 
 const giteeBody = {
@@ -73,6 +74,31 @@ test('按平台+架构挑安装包', () => {
   // 只有 arm64 产物时，Intel Mac 不能拿它——装上打不开，宁可报「暂无可用更新」
   assert.equal(pickAsset(release.assets, 'darwin', 'x64'), undefined)
   assert.equal(pickAsset(release.assets, 'linux', 'x64'), undefined)
+})
+
+test('三架构并存时各拿各的包：32 位系统不会下到 x64', () => {
+  const make = (name: string): UpdateAsset => ({
+    name,
+    url: `https://example.test/${name}`,
+    size: 1,
+    platform: 'win32'
+  })
+  const assets = [
+    make('CPilot-Setup-0.1.6-x64.exe'),
+    make('CPilot-Setup-0.1.6-ia32.exe'),
+    make('CPilot-Setup-0.1.6-arm64.exe')
+  ]
+
+  assert.equal(pickAsset(assets, 'win32', 'x64')?.name, 'CPilot-Setup-0.1.6-x64.exe')
+  assert.equal(pickAsset(assets, 'win32', 'ia32')?.name, 'CPilot-Setup-0.1.6-ia32.exe')
+  assert.equal(pickAsset(assets, 'win32', 'arm64')?.name, 'CPilot-Setup-0.1.6-arm64.exe')
+  // 32 位系统拿到 x64 包会直接起不来，宁可报「暂无可用更新」
+  assert.equal(pickAsset([make('CPilot-Setup-0.1.6-x64.exe')], 'win32', 'ia32'), undefined)
+  // 64 位 Windows 能跑 32 位包（WOW64），只有 ia32 时降级可用
+  assert.equal(
+    pickAsset([make('CPilot-Setup-0.1.6-ia32.exe')], 'win32', 'x64')?.name,
+    'CPilot-Setup-0.1.6-ia32.exe'
+  )
 })
 
 test('扩展名判定', () => {

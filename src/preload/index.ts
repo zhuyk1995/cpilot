@@ -14,7 +14,6 @@ import type {
   ModelListResult,
   AccessWriteOutcome,
   AppInstallProgress,
-  ApplyOutcome,
   AppSettings,
   BackupSummary,
   DeviceInfo,
@@ -39,12 +38,6 @@ const api = {
     device: (): Promise<DeviceInfo> => ipcRenderer.invoke('local:device'),
     /** 备份列表，用于判断「恢复」是否可用 */
     backups: (): Promise<BackupSummary[]> => ipcRenderer.invoke('local:backups'),
-    /** 接入：备份 → 写盘 → 回读校验，失败自动回滚 */
-    apply: (payload: {
-      targetIds: LocalTargetId[]
-      baseUrl: string
-      token: string
-    }): Promise<ApplyOutcome> => ipcRenderer.invoke('local:apply', payload),
     /** 按备份撤销 */
     revert: (backupId: string): Promise<RevertOutcome> =>
       ipcRenderer.invoke('local:revert', backupId),

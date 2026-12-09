@@ -6,7 +6,6 @@ import {
   applyManagedEnv,
   readJsonString,
   readManagedEnv,
-  sameOutsideObject
 } from './json.ts'
 
 const VALUES = {
@@ -63,7 +62,6 @@ test('env 缺少受管键时插入，保留已有非受管键', () => {
   assert.equal(parsed.theme, 'dark')
   // 非受管键仍在受管键之前（顺序不变）
   assert.ok(out.indexOf('OTHER_KEY') < out.indexOf('ANTHROPIC_BASE_URL'))
-  assert.equal(sameOutsideObject(before, out), true)
 })
 
 test('受管键已存在时只替换值，缩进与其余内容不变', () => {
@@ -82,7 +80,6 @@ test('受管键已存在时只替换值，缩进与其余内容不变', () => {
   assert.equal(out.includes('"    "env"'), false)
   assert.ok(out.includes('        "ANTHROPIC_BASE_URL": "https://api.example.test"'))
   assert.ok(out.includes('        "ANTHROPIC_AUTH_TOKEN": "sk-test-token"'))
-  assert.equal(sameOutsideObject(before, out), true)
 })
 
 test('重复写入是幂等的', () => {

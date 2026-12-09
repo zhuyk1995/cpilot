@@ -12,7 +12,7 @@
  */
 
 export type AppPlatform = 'win32' | 'darwin' | 'linux'
-export type AppArch = 'x64' | 'arm64'
+export type AppArch = 'x64' | 'arm64' | 'ia32'
 
 export interface TargetEnv {
   platform: AppPlatform
@@ -46,12 +46,19 @@ export interface PlatformAwareEntry {
 
 const PLATFORMS: AppPlatform[] = ['win32', 'darwin', 'linux']
 
-/** 当前进程所在平台与架构；未知平台按 linux 处理（不冒充 Windows） */
+/**
+ * 当前进程所在平台与架构；未知平台按 linux 处理（不冒充 Windows）。
+ *
+ * ia32 必须认出来：Windows 32 位包（`CPilot-Setup-<版本>-ia32.exe`）装在 32 位系统上时
+ * `process.arch` 是 `ia32`，以前一律当成 x64，结果会去下 x64 的安装包 —— 装了也跑不起来。
+ */
 export function currentEnv(): TargetEnv {
   const platform: AppPlatform = PLATFORMS.includes(process.platform as AppPlatform)
     ? (process.platform as AppPlatform)
     : 'linux'
-  return { platform, arch: process.arch === 'arm64' ? 'arm64' : 'x64' }
+  const arch: AppArch =
+    process.arch === 'arm64' ? 'arm64' : process.arch === 'ia32' ? 'ia32' : 'x64'
+  return { platform, arch }
 }
 
 export const platformKey = (env: TargetEnv): string => `${env.platform}-${env.arch}`
@@ -94,6 +101,8 @@ export function assetPlatform(fileName: string): AppPlatform | 'any' {
 export function assetArch(fileName: string): AppArch | 'any' {
   const name = fileName.toLowerCase()
   if (/arm64|aarch64/.test(name)) return 'arm64'
+  // ia32 要先于 x64 判断：`x86` 与 `x86_64` 只差一个下划线，顺序错了 32 位包会被当成 64 位
+  if (/ia32|x86(?!_64)|i[3-6]86/.test(name)) return 'ia32'
   if (/x64|amd64|x86[_-]64/.test(name)) return 'x64'
   // Tauri 的 mac 产物常用 aarch64/x86_64，已在上面覆盖；universal 视为通用
   return 'any'
@@ -104,10 +113,14 @@ export function assetArch(fileName: string): AppArch | 'any' {
  *
  * Apple Silicon 能通过 Rosetta 跑 x64 包，所以 arm64 机器接受 arm64 与 x64；
  * Intel 机器不能跑 arm64 包，所以 x64 机器只接受 x64。方向不能反。
+ * 32 位 Windows 只能跑 ia32 包：x64 的 exe 在 32 位系统上根本起不来。
  */
 export function archAcceptable(asset: AppArch | 'any', host: AppArch): boolean {
   if (asset === 'any' || asset === host) return true
-  return host === 'arm64' && asset === 'x64'
+  if (host === 'arm64') return asset === 'x64'
+  // 64 位 Windows 能跑 32 位包（WOW64），反向不行
+  if (host === 'x64') return asset === 'ia32'
+  return false
 }
 
 /** 这个文件名是否是当前平台能用的安装包 */

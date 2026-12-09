@@ -3,7 +3,6 @@ import type {
   ModelListResult,
   AccessWriteOutcome,
   AppInstallProgress,
-  ApplyOutcome,
   AppSettings,
   BackupSummary,
   DeviceInfo,
@@ -44,11 +43,6 @@ export interface CpilotLocalApi {
   onDetectUpdate: (callback: (report: LocalReport) => void) => () => void
   device: () => Promise<DeviceInfo>
   backups: () => Promise<BackupSummary[]>
-  apply: (payload: {
-    targetIds: LocalTargetId[]
-    baseUrl: string
-    token: string
-  }) => Promise<ApplyOutcome>
   revert: (backupId: string) => Promise<RevertOutcome>
   open: (id: LocalTargetId) => Promise<{ ok: boolean; code?: string; message?: string }>
   restart: (id: LocalTargetId) => Promise<{ ok: boolean; code?: string; message?: string }>

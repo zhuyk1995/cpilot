@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeIdTokenClaims } from './claims.ts'
+import { decodeIdTokenClaims, readIdTokenNonce } from './claims.ts'
 
 function token(payload: unknown): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
@@ -34,4 +34,11 @@ test('无 idToken / 损坏 token 返回空对象，不抛异常', () => {
   assert.deepEqual(decodeIdTokenClaims(), {})
   assert.deepEqual(decodeIdTokenClaims('garbage'), {})
   assert.deepEqual(decodeIdTokenClaims('a.@@@.c'), {})
+})
+
+test('nonce 声明按原文读出，缺失时 undefined', () => {
+  assert.equal(readIdTokenNonce(token({ nonce: 'no-1', email: 'a@b.test' })), 'no-1')
+  assert.equal(readIdTokenNonce(token({ email: 'a@b.test' })), undefined)
+  assert.equal(readIdTokenNonce(token({ nonce: '   ' })), undefined)
+  assert.equal(readIdTokenNonce('garbage'), undefined)
 })

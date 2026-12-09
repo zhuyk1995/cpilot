@@ -114,20 +114,24 @@ function outputDirFromConfig() {
   return undefined
 }
 
-/** 扫描打包输出目录里的安装程序，排除 blockmap 等附属文件 */
-function scanInstaller(dir) {
+/**
+ * 扫描打包输出目录里的安装程序，排除 blockmap 等附属文件。
+ *
+ * 一个目录里可能有多个包：Windows 现在同时出 x64 / ia32 / arm64 三个 exe，
+ * macOS 出 x64 / arm64 两个 dmg。所以这里返回全部候选，而不是「多于一个就报错」——
+ * 那份限制是单架构时代的产物，留着会让多架构出包永远生成不了清单。
+ */
+function scanInstallers(dir) {
   if (!existsSync(dir)) fail(`输出目录不存在：${dir}`)
   const candidates = readdirSync(dir)
     .filter((name) => /\.(exe|msi|dmg|pkg|AppImage|deb)$/i.test(name))
     .filter((name) => !/blockmap/i.test(name))
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile())
+    .sort()
 
   if (candidates.length === 0) fail(`在 ${dir} 里没有找到安装包，请先出包或改用 --file 指定`)
-  if (candidates.length > 1) {
-    fail(`在 ${dir} 里找到多个安装包，请只保留一个或用 --file 明确指定：\n  ${candidates.join('\n  ')}`)
-  }
-  return candidates[0]
+  return candidates
 }
 
 /**
@@ -222,7 +226,7 @@ const fromDir = args.fromDir ? resolve(args.fromDir) : outputDirFromConfig()
 let files = args.files.map((file) => resolve(file))
 if (files.length === 0) {
   if (!fromDir) fail('缺少 --from-dir 或 --file（也没能从 electron-builder*.yml 读到输出目录）')
-  files = [scanInstaller(fromDir)]
+  files = scanInstallers(fromDir)
 }
 for (const file of files) {
   if (!existsSync(file)) fail(`安装包不存在：${file}`)

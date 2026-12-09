@@ -98,8 +98,6 @@
 | 通道 | 方向 | 入参 | 返回 |
 | --- | --- | --- | --- |
 | `local:detect` | invoke | — | `LocalReport` |
-| `local:diff` | invoke | `{ targetId, baseUrl }` | `FileDiff[]`（不写盘，供用户预览） |
-| `local:apply` | invoke | `{ targetIds, baseUrl }` | `{ ok, backupId, diff } \| { ok:false, error }` |
 | `local:revert` | invoke | `{ backupId }` | `{ ok, restored }` |
 | `vault:set` | invoke | `{ key }` | `{ ok, fingerprint }` |
 | `vault:status` | invoke | — | `{ configured, fingerprint }` |

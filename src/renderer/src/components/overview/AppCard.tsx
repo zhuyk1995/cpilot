@@ -22,7 +22,7 @@ export function AppCard({
 
   /**
    * 概览只做状态展示，安装动作统一交给应用详情页。
-   * 详情页会按平台清单判断有没有官方直链：没有就显示「准备中」。
+   * 详情页按清单判断：有直链就「下载安装」，没有就按原因给「去官网安装」或「安装方法」。
    */
   const handleInstall = (): void => {
     navigate(`/apps/${app.id}`)

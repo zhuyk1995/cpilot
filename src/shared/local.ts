@@ -119,17 +119,6 @@ export interface BackupSummary {
   created?: boolean
 }
 
-/** 接入结果（跨进程传输用的精简结构，不回传完整 diff 文本） */
-export interface ApplyOutcome {
-  ok: boolean
-  backupId?: string
-  /** 统一错误码；文案由界面按映射表渲染 */
-  code?: ErrorCode
-  /** 失败时的用户可读原因 */
-  message?: string
-  changes: Array<{ targetId: LocalTargetId; path: string; changedLines: number }>
-}
-
 /** 撤销结果 */
 export interface RevertOutcome {
   ok: boolean

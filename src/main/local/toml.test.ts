@@ -5,7 +5,6 @@ import {
   applyTomlTopLevel,
   readManagedToml,
   readTomlTopLevel,
-  sameOutsideSection
 } from './toml.ts'
 
 const SECTION = 'shell_environment_policy.set'
@@ -46,7 +45,6 @@ test('段存在但缺键时插入段末，注释与空行保留', () => {
   assert.ok(after.includes('ANTHROPIC_AUTH_TOKEN = "sk-test-token"'))
   // 新键插在目标段内，不在 [other] 之后
   assert.ok(after.indexOf('ANTHROPIC_AUTH_TOKEN') < after.indexOf('[other]'))
-  assert.equal(sameOutsideSection(before, after, SECTION), true)
 })
 
 test('键已存在时只替换值，保留行内注释与缩进', () => {
@@ -62,7 +60,6 @@ test('键已存在时只替换值，保留行内注释与缩进', () => {
   assert.ok(after.includes('  ANTHROPIC_BASE_URL = "https://api.example.test"   # 旧地址'))
   assert.ok(after.includes('\tANTHROPIC_AUTH_TOKEN = "sk-test-token" # 旧密钥'))
   assert.equal(after.includes('old.test'), false)
-  assert.equal(sameOutsideSection(before, after, SECTION), true)
 })
 
 test('重复写入是幂等的', () => {

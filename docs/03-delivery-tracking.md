@@ -156,7 +156,7 @@
 | D13 | `apps.json` 的 `downloadUrl` / `latestVersion` 由谁维护 | 决定更新提示是否可信 | 由平台发版流程产出远端清单（CI 生成 + HFS 托管），客户端只读 |
 | D14 | ChatGPT 写 `env_key=OPENAI_API_KEY`，但配置里 `requires_openai_auth=true` 仍走 `auth.json` | 密钥可能写而不生效 | 干净环境实测一次：临时移除 auth.json 看是否用 env 里的 key |**已落地（2026-11-27）**
 
-- 「通过 CPilot 写入的 agent 配置」统一入账：改过的文件走备份（含哈希校验），接入时**新建的文件**登记 `created`；`applyTargets` 与新的 `writeAccess` 两条写入路径都已覆盖。
+- 「通过 CPilot 写入的 agent 配置」统一入账：改过的文件走备份（含哈希校验），接入时**新建的文件**登记 `created`；`writeAccess` 是唯一的写入路径。
 - 卸载流程：还原清单（每目标取**最早一次**）→ 逐项还原 → 任一失败中止 → `clearAgentState` 清 `vault.bin` / `auth.bin` / `gateway.json` / `apps/`（DeepSeek 档案）→ 拉起卸载器 → 自身退出。
 - 单应用「恢复」同步改口径：取该目标最早一次记录；若为 `created` 则整份删除，按钮提示「接入时新建，恢复将删除该文件」。
 
@@ -227,3 +227,5 @@
 | 2026-11-27 | UI 收口 + 模型目录：关于区块定为「信息表」（产品/提供方/版权/相关，官网走 `app:open-url` 仅允许 http(s)）；概览加 1040 版心居中；侧边栏按应用显示真实版本号；新增「获取模型列表」（`gateway:models` → `GET /v1/models`，解析 `data`/`models` 两种结构、去重排序，选中回填、可继续手输），设置页与详情页表单共用 `ui/ModelPicker`；新增 4 个解析/错误分类用例，单测 144 → 148 |
 | 2026-11-27 | 设置页按参考产品复刻版式：区块顺序改为 账号 → 产品（版本/自启）→ 模型与密钥 → 帮助 → 隐私 → 卸载 → 关于；账号只留邮箱行（平台归属并入关于段落）；帮助/卸载/关于去掉卡片，改为「段落 + 按钮」；关于由信息表回归段落 + 两个描边按钮；区块间距统一 36px |
 | 2026-11-27 | 设置页新增「应用生效」：先 `gateway:save` 落盘（密钥进 vault），再 `detect(true)` 取已安装应用，逐个 `writeAccess` 写入（与详情页同一路径，带备份/created 登记，卸载可还原）；写入前二次确认并说明 Claude 会被覆盖；结果按成功/失败汇总。新增 2 个集成用例（批量接入后还原新建文件/回写原内容），单测 148 → 150 |
+| 2026-12-09 | **安装直链补课**：`build/apps.json` 补 DeepSeek（官网 `dsh-latest-*`，win x64 / mac arm64 / mac x64）与 ChatGPT（微软商店目录实时取版本 + SHA256 → `persistent.oaistatic.com` 的 MSIX/dmg）的 `downloads` 矩阵；白名单从「只校验 DeepSeek」改为 `isOfficialDownloadFor(targetId, url)` 按应用登记域名、矩阵每一格都过校验，Claude 与 Claude Code 因此没有直链（官方包按地区分发，`downloads.claude.ai` 国内超时、`claude.ai/api/desktop/*` region 403），详情页改为「去官网安装」/「安装方法」；下载器抽到 `install/download.ts` 并补长度校验（截断即 `installer_incomplete` 且删半截包）。新增 `chatgpt-feed.test.ts`（4 例）与 `download.test.ts`（3 例，本地 HTTP 服务测完整/截断/续传），单测 373 → 383 |
+| 2026-12-09 | **制品与出包通道**：`electron-builder.yml` 的 win 目标补齐 x64 / ia32 / arm64，mac 保持 x64 / arm64；刻意删掉 `electronDist`（它只含宿主架构运行时，多架构时会把 x64 运行时塞进 ia32/arm64 包），各架构运行时由 builder 按 `${arch}` 下载。Electron 由 45 降到 `43.9.2`——43 是最后一个提供 win32-ia32 运行时的大版本（实测 44.0.0 / 45.4.1 的 `electron-v*-win32-ia32.zip` 均 404，43.9.2 为 200）。`make-update-manifest` 的 `--from-dir` 从「多于一个安装包就报错」改为扫描全部安装包（多架构清单），`release:win` 终检按本次要出的架构逐个核对版本号与 size/sha256，并新增 `--arch x64,ia32` 选择；新增 `.github/workflows/release.yml`：推 `v*` tag 用 windows-latest 出三个 exe、macos-latest 出两个 dmg，汇总生成 `latest.json` 并建 GitHub Release。单测 383 → 385（三架构选包 + 32 位系统不降级到 x64） |

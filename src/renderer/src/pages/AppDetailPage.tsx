@@ -405,13 +405,25 @@ export function AppDetailPage() {
         })}`
     : '暂无备份'
 
-  const canDownload = installer?.hasDirectDownload
+  const canDownload = Boolean(installer?.hasDirectDownload)
   /**
    * 清单里明确没有当前系统的包（例如 Loop 目前只有 Windows 安装包）。
-   * 这跟「安装包准备中」不一样：前者点多少次都不会有，后者等一会儿就有。
+   * 这跟「没有直链」不一样：前者等下去也不会有，后者是我们暂时没给。
    */
   const platformBlocked = Boolean(installer?.unsupportedPlatform)
   const platformHint = installer?.platformNote ?? '当前系统暂时没有对应的安装包'
+  /**
+   * 没有直链时的真实原因，决定按钮说什么：
+   * - 平台不支持 → 「暂无本平台安装包」
+   * - CLI（Claude Code）→ 给安装命令，本来就没有安装包
+   * - 其余（Claude 桌面端按地区分发，国内直链不可达）→ 「去官网安装」
+   */
+  const manualInstall = !canDownload && !platformBlocked
+  const installAction = platformBlocked ? '暂无本平台安装包' : isCli ? '查看安装方法' : '去官网安装'
+  const handleOpenDownloadPage = (): void => {
+    const url = installer?.pageUrl
+    if (url) void window.cpilot?.app?.openUrl(url)
+  }
 
   return (
     <PageShell>
@@ -475,14 +487,28 @@ export function AppDetailPage() {
           className="mt-4"
           tone="warn"
           action={
-            <Button size="sm" onClick={() => void handleInstall()} disabled={installing || !canDownload}>
-              {platformBlocked ? '暂无本平台安装包' : canDownload ? '下载安装' : '安装包准备中'}
+            <Button
+              size="sm"
+              onClick={() => void (canDownload ? handleInstall() : handleOpenDownloadPage())}
+              disabled={installing || platformBlocked}
+            >
+              {canDownload ? '下载安装' : installAction}
             </Button>
           }
         >
           未检测到 {targetName}
-          {platformBlocked ? `。${platformHint}。` : installer?.sizeHint ? `（安装包${installer.sizeHint}）` : ''}
-          {platformBlocked ? '你可以先到官网下载安装，装好之后这里会自动更新状态。' : '安装好之后，这里会自动更新状态。'}
+          {platformBlocked
+            ? `。${platformHint}。`
+            : installer?.sizeHint
+              ? `（安装包${installer.sizeHint}）`
+              : ''}
+          {isCli
+            ? '。这是命令行工具，用 npm 或官方安装脚本装好，这里会自动识别。'
+            : manualInstall
+              ? '。官方安装包按地区分发，请到官网下载安装，装好后这里会自动更新状态。'
+              : platformBlocked
+                ? '。你可以先到官网下载安装，装好之后这里会自动更新状态。'
+                : '。安装好之后，这里会自动更新状态。'}
         </Banner>
       )}
 
@@ -508,14 +534,19 @@ export function AppDetailPage() {
         <Banner
           className="mt-4"
           action={
-            <Button size="sm" variant="outline" onClick={() => void handleInstall()} disabled={installing}>
-              立即更新
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void (canDownload ? handleInstall() : handleOpenDownloadPage())}
+              disabled={installing}
+            >
+              {canDownload ? '立即更新' : isCli ? '安装方法' : '去官网更新'}
             </Button>
           }
         >
           发现新版本 {state.latestVersion}（当前 {version ?? '未知'}）
           {installer?.notes ? `：${installer.notes}` : '。'}
-          覆盖安装不会改动接入配置。
+          {canDownload ? '覆盖安装不会改动接入配置。' : '请在官网完成更新，装好后这里会自动识别。'}
         </Banner>
       )}
 
@@ -567,7 +598,11 @@ export function AppDetailPage() {
               ? '已安装在本机，点右上角「打开」即可使用'
               : platformBlocked
                 ? '当前系统没有对应的安装包，暂时不能在这里下载'
-                : '本机还没有检测到这个应用，可在下方「管理」里下载安装'
+                : canDownload
+                  ? '本机还没有检测到这个应用，可在下方「管理」里下载安装'
+                  : isCli
+                    ? '本机还没有检测到这个命令，在终端用 npm 或官方安装脚本安装'
+                    : '本机还没有检测到这个应用，请到官网下载安装'
           }
         />
 
@@ -598,9 +633,11 @@ export function AppDetailPage() {
       <p className="mt-3 max-w-[620px] text-[12px] leading-[1.7] text-muted-2">
         {installed
           ? '需要升级时在下方「管理」里更新，已有配置会保持不变。'
-          : platformBlocked
-            ? '装好之后，这里会自动识别。'
-            : '还没安装。安装包准备好后可直接在这里下载安装。'}
+          : canDownload
+            ? '还没安装。点「下载安装」会自动下载并拉起安装程序。'
+            : isCli
+              ? '还没安装。这是命令行工具，在终端用 npm 或官方安装脚本安装。'
+              : '还没安装。官方安装包按地区分发，请到官网下载安装。'}
       </p>
 
       <h2 className="mt-8 text-[14px] font-semibold text-ink">管理</h2>
@@ -629,26 +666,30 @@ export function AppDetailPage() {
           desc={
             state?.updateAvailable
               ? '覆盖安装最新版本，完成后自动检测，配置保持不变。'
-              : platformBlocked
-                ? `${platformHint}，暂不能在这个入口安装。`
-                : canDownload
-                  ? '下载并启动安装程序，配置保持不变。'
-                  : '官方安装包正在准备中，稍后再试。'
+              : canDownload
+                ? '下载并启动安装程序，配置保持不变。'
+                : platformBlocked
+                  ? `${platformHint}，暂不能在这个入口安装。`
+                  : isCli
+                    ? '命令行工具没有安装包，在终端执行安装命令后再回来检测。'
+                    : '官方安装包按地区分发，国内直链不可达，请到官网下载安装。'
           }
           action={
             state?.updateAvailable
               ? '立即更新'
-              : platformBlocked
-                ? '不可用'
-                : canDownload
-                  ? installed
-                    ? '重新安装'
-                    : '下载安装'
-                  : '准备中'
+              : canDownload
+                ? installed
+                  ? '重新安装'
+                  : '下载安装'
+                : platformBlocked
+                  ? '不可用'
+                  : isCli
+                    ? '安装方法'
+                    : '去官网'
           }
           hint={installing ? '进行中' : undefined}
-          disabled={installing || !canDownload}
-          onAction={() => void handleInstall()}
+          disabled={installing || (!canDownload && platformBlocked)}
+          onAction={() => void (canDownload ? handleInstall() : handleOpenDownloadPage())}
         />
         <ActionRow
           title={`卸载 ${targetName}`}

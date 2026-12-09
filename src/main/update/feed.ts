@@ -225,6 +225,9 @@ export async function fetchLatestRelease(config: FeedConfig): Promise<FeedResult
 /**
  * 挑当前平台可用的安装包。
  * 优先「平台 + 架构」都匹配的，其次只匹配平台；架构信息缺失时视为通用。
+ *
+ * ia32 单独一档：`x86` 是 32 位、`x86_64` 是 64 位，用同一个正则既会漏也会错，
+ * 所以按架构给每个候选打标签再挑，而不是几条「包含 x64」的正则碰运气。
  */
 export function pickAsset(
   assets: UpdateAsset[],
@@ -234,21 +237,33 @@ export function pickAsset(
   const wanted = assets.filter((asset) => asset.platform === platform || asset.platform === undefined)
   if (wanted.length === 0) return undefined
 
-  const ARCH_ANY = /arm64|aarch64|x64|x86_64|amd64|ia32/i
-  const exactHint = arch === 'arm64' ? /arm64|aarch64/i : /x64|x86_64|amd64/i
+  /** 包名里的架构；认不出返回 'any'（单架构产物） */
+  const archOf = (name: string): 'ia32' | 'x64' | 'arm64' | 'any' => {
+    const lower = name.toLowerCase()
+    if (/arm64|aarch64/.test(lower)) return 'arm64'
+    if (/ia32|x86(?!_64)|i[3-6]86/.test(lower)) return 'ia32'
+    if (/x64|x86[_-]64|amd64/.test(lower)) return 'x64'
+    return 'any'
+  }
 
-  const exact = wanted.find((asset) => exactHint.test(asset.name))
+  const host = arch === 'arm64' ? 'arm64' : arch === 'ia32' ? 'ia32' : 'x64'
+  const exact = wanted.find((asset) => archOf(asset.name) === host)
   if (exact) return exact
 
   // Apple Silicon 能通过 Rosetta 跑 Intel 构建，所以 arm64 机器允许降级到 x64；
   // 反过来不行——Intel Mac 打不开 arm64 的包，装上就是坏的。
-  if (arch === 'arm64') {
-    const rosetta = wanted.find((asset) => /x64|x86_64|amd64/i.test(asset.name))
+  if (host === 'arm64') {
+    const rosetta = wanted.find((asset) => archOf(asset.name) === 'x64')
     if (rosetta) return rosetta
+  }
+  // 64 位 Windows 能跑 32 位包（WOW64）；32 位系统拿到 x64 包会直接起不来
+  if (host === 'x64' && platform === 'win32') {
+    const wow64 = wanted.find((asset) => archOf(asset.name) === 'ia32')
+    if (wow64) return wow64
   }
 
   // 名字里完全没有架构信息：单架构产物，按平台唯一产物处理
-  const archless = wanted.find((asset) => !ARCH_ANY.test(asset.name))
+  const archless = wanted.find((asset) => archOf(asset.name) === 'any')
   if (archless) return archless
 
   // 只剩「架构不匹配」的包时宁可返回 undefined（界面提示暂无可用更新），

@@ -19,7 +19,6 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
-  ApplyOutcome,
   AppSettings,
   BackupSummary,
   LocalAppState,
@@ -49,7 +48,15 @@ import { ApiError } from './api/client'
 import { createIpcRegistrar } from './ipc'
 import { errorText, normalizeErrorCode, withErrorCopy } from '../shared/errors.ts'
 import { revealApiKey } from './api/api-key'
-import { buildAuthorizeUrl, createPkcePair, exchangeCode, isExpiringSoon, parseCallback, refreshTokenSet } from './api/auth'
+import {
+  buildAuthorizeUrl,
+  createPkcePair,
+  exchangeCode,
+  isExpiringSoon,
+  nonceMatches,
+  parseCallback,
+  refreshTokenSet
+} from './api/auth'
 import { fetchBalance, fetchEntitlements } from './api/billing'
 import { fetchUsage, fetchUsageLogs } from './api/usage'
 import { buildDashboard } from './dashboard'
@@ -59,13 +66,12 @@ import { buildDiagnosticsBundle } from './diagnostics/bundle'
 import { clearAuth, readAuth, writeAuth, type SecretCipher } from './auth/store'
 import { resolveProfile } from './auth/profile'
 import { createModelCatalogClient } from './api/models'
-import { applyTargets } from './local/apply'
 import { readAccess, writeAccess } from './local/access'
 import { autoProvisionInstalled, type AutoProvisionResult } from './local/autoprovision'
 import { rotatePrimaryKey, type RotateOutcome } from './local/rotate'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal, detectLocalFast } from './local/detect'
-import { setInventoryCacheDir } from './local/inspect'
+import { invalidateInventoryCache, setInventoryCacheDir } from './local/inspect'
 import { gatewaySettings, writeGateway } from './local/gateway'
 import { installApp, installerInfo, uninstallApp } from './install/apps'
 import { appendInstallLog } from './install/install-log'
@@ -802,7 +808,11 @@ async function registerIpc(): Promise<void> {
       durationMs: Date.now() - startedAt
     })
     // 装完立刻配好，不用用户再回详情页点一次
-    if (result.ok) void runAutoProvision({ only: id })
+    if (result.ok) {
+      // 清单快照里还没有刚装好的应用，不作废会让自动配置判成「未安装」并静默跳过
+      invalidateInventoryCache()
+      void runAutoProvision({ only: id })
+    }
     return result
   })
 
@@ -1386,12 +1396,17 @@ async function registerIpc(): Promise<void> {
         logger: httpLog
       })
         .then(async (tokens) => {
+          // nonce 对不上说明这份 id_token 不是回应本次授权请求，不能落盘当登录态
+          if (!nonceMatches(tokens.idToken, nonce)) {
+            response.end('<h3>登录校验失败，请回到 CPilot 重新登录。</h3>')
+            finish({ ok: false, code: 'state_mismatch', message: 'id_token 的 nonce 与请求不一致' })
+            return
+          }
           await writeAuth(userDataDir, secretCipher, {
             ...tokens,
             issuer: SSO_ISSUER,
             clientId: SSO_CLIENT_ID
           })
-          // 登录即签发主 Key：拿不到不阻断登录，后续仍可在设置里手动配置
           const provisioned = (await provisionApiKey(tokens.accessToken)).ok
           response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
           finish({ ok: true })
@@ -1542,38 +1557,6 @@ async function registerIpc(): Promise<void> {
       created: entry.created
     }))
   })
-
-  handle(
-    'local:apply',
-    async (
-      _event,
-      payload: { targetIds: LocalTargetId[]; baseUrl: string; token: string }
-    ): Promise<ApplyOutcome> => {
-      const result = await applyTargets({
-        userDataDir,
-        targetIds: payload.targetIds,
-        values: { baseUrl: payload.baseUrl, token: payload.token }
-      })
-      log('ipc', 'local:apply', result.ok ? 'ok' : (result.failure?.code ?? 'failed'))
-      if (result.failure) {
-        // 具体是哪份文件、哪个校验点没过，只留日志
-        log('ipc', 'local:apply', 'detail', result.failure.targetId ?? '-', result.failure.message)
-      }
-
-      return {
-        ok: result.ok,
-        backupId: result.backupId,
-        code: result.failure ? normalizeErrorCode(result.failure.code) : undefined,
-        changes: result.diffs
-          .filter((diff) => diff.changed)
-          .map((diff) => ({
-            targetId: diff.targetId,
-            path: diff.path,
-            changedLines: diff.lines.length
-          }))
-      }
-    }
-  )
 
   handle('prefs:read', async (): Promise<PrefsSnapshot> => {
     const prefs = await readPrefs(userDataDir)

@@ -3,25 +3,60 @@
   "apps": [
     {
       "targetId": "claude",
-      "pageUrl": "https://claude.ai/download",
-      "sizeHint": "约 120MB",
-      "latestVersion": "4.23118.1"
+      "pageUrl": "https://claude.com/download",
+      "sizeHint": "约 308MB",
+      "notes": "官方安装包按地区分发，国内直链不可达；在应用商店或官网安装，装好后这里自动识别"
     },
     {
       "targetId": "chatgpt",
       "pageUrl": "https://chatgpt.com/download",
-      "sizeHint": "约 90MB",
-      "latestVersion": "26.1120.5083"
+      "latestVersion": "26.1201.5006.0",
+      "downloads": {
+        "win32-x64": {
+          "url": "https://persistent.oaistatic.com/codex-app-prod/releases/26.1201.5006.0/ChatGPT-x64.msix",
+          "sha256": "e0c287fb14ba150802b63814d632e6cd5288b362dddbd5b85c9d4317ebe22bff",
+          "sizeHint": "约 694MB"
+        },
+        "win32-arm64": {
+          "url": "https://persistent.oaistatic.com/codex-app-prod/releases/26.1201.5006.0/ChatGPT-arm64.msix",
+          "sha256": "7a901ed55306f4f65cf4be896fb22a5dc6f5969138a15d4499e4ed4c1e6da9aa",
+          "sizeHint": "约 717MB"
+        },
+        "darwin-arm64": {
+          "url": "https://persistent.oaistatic.com/sidekick/public/ChatGPT.dmg",
+          "sizeHint": "约 75MB"
+        },
+        "darwin-x64": {
+          "url": "https://persistent.oaistatic.com/sidekick/public/ChatGPT.dmg",
+          "sizeHint": "约 75MB"
+        }
+      },
+      "notes": "Windows 为微软商店分发的 MSIX（OpenAI 自己上架）；版本与 SHA256 每次启动从商店目录自动核对，清单里这一格只是离线兜底。macOS 的 dmg 没有版本源，不做更新比对"
     },
     {
       "targetId": "claude-code",
-      "pageUrl": "https://docs.claude.com/en/docs/claude-code/setup",
-      "latestVersion": "2.1.328"
+      "pageUrl": "https://code.claude.com/docs/en/setup",
+      "latestVersion": "2.1.337",
+      "notes": "CLI 工具，通过 npm 或官方安装脚本安装；CPilot 只做检测与接入配置，不代下载"
     },
     {
       "targetId": "deepseek",
       "pageUrl": "https://www.deepseek.com/harness/",
-      "notes": "官方 DeepSeek Harness 桌面客户端；官方安装包直链就绪后在此填入 downloadUrl 与 sha256"
+      "downloads": {
+        "win32-x64": {
+          "url": "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe",
+          "sizeHint": "约 286MB"
+        },
+        "darwin-arm64": {
+          "url": "https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg",
+          "sizeHint": "约 263MB"
+        },
+        "darwin-x64": {
+          "url": "https://download.deepseek.com/desktop/dsh-latest-macos-x64.dmg",
+          "sizeHint": "约 276MB"
+        }
+      },
+      "notes": "直链来自官网 harness 页的「latest」路径，官方不公布版本号与 SHA256；同一路径内容随版本变化，所以按大小校验、不做更新比对"
     },
     {
       "targetId": "loop",

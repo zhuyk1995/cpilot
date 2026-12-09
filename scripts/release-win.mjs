@@ -16,6 +16,7 @@
  *   npm run release:win                    # 快照版本 0.1.6-dev.<时间>.<哈希>（内部验证用）
  *   npm run release:win -- --release       # 正式版：沿用 package.json 当前版本
  *   npm run release:win -- --set 0.1.7     # 正式版：先把版本号改成 0.1.7 再出包
+ *   npm run release:win -- --arch x64      # 只出指定架构（默认 x64,ia32,arm64）
  *   CPILOT_OUT_DIR=dist/win npm run release:win   # CI 里指定工作区内的输出目录
  *   CPILOT_DRY_RUN=1 npm run release:win   # 只打印将执行的命令，不动任何文件
  *
@@ -42,12 +43,22 @@ function fail(message) {
 
 /** 只放行认识过的参数：--releas 这类手滑必须当场报错，不能静默落回快照模式 */
 const ciArgs = []
+/**
+ * 出哪些架构。默认三个都出（x64 / ia32 / arm64），
+ * `--arch x64` 可以只出一个（本机快速验证时省掉两次 100MB 级打包）。
+ */
+const ARCHES = ['x64', 'ia32', 'arm64']
+let arches = ARCHES
 {
   const raw = process.argv.slice(2)
   for (let i = 0; i < raw.length; i += 1) {
     const arg = raw[i]
     if (arg.startsWith('--set=')) {
       ciArgs.push('--set', arg.slice('--set='.length))
+      continue
+    }
+    if (arg.startsWith('--arch=')) {
+      arches = parseArches(arg.slice('--arch='.length))
       continue
     }
     if (arg === '--release') {
@@ -61,8 +72,26 @@ const ciArgs = []
       i += 1
       continue
     }
-    fail(`未知参数 ${arg}；只支持 --release 与 --set <版本>`)
+    if (arg === '--arch') {
+      const value = raw[i + 1]
+      if (!value || value.startsWith('--')) fail('--arch 需要跟架构，例如 --arch x64 或 --arch x64,ia32')
+      arches = parseArches(value)
+      i += 1
+      continue
+    }
+    fail(`未知参数 ${arg}；只支持 --release、--set <版本> 与 --arch <x64|ia32|arm64>`)
   }
+}
+
+function parseArches(value) {
+  const list = value
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+  const unknown = list.filter((item) => !ARCHES.includes(item))
+  if (unknown.length > 0) fail(`未知架构 ${unknown.join(',')}；只支持 ${ARCHES.join(' / ')}`)
+  if (list.length === 0) fail('--arch 不能为空')
+  return [...new Set(list)]
 }
 
 /**
@@ -150,13 +179,20 @@ if (dryRun) {
   console.log(`[4/6 打包] 清空旧产物 ${outDirName}`)
   rmSync(outPath, { recursive: true, force: true })
 }
-run('4/6 打包', process.execPath, [
-  join(root, 'node_modules', 'electron-builder', 'cli.js'),
-  '--win',
-  '--publish',
-  'never',
-  `-c.directories.output=${outPath}`
-])
+// 每个架构单独跑一次 electron-builder：一次传多个 `nsis:<arch>` 时，
+// builder 会额外产出一个「合并所有架构」的安装包（`CPilot-Setup-<版本>.exe`，
+// 两个运行时都塞进去，187MB），终检会发现多了一个包。
+// 单架构一次调用只会产出该架构的包，产物名稳定带 `-<arch>`。
+for (const arch of arches) {
+  run(`4/6 打包 ${arch}`, process.execPath, [
+    join(root, 'node_modules', 'electron-builder', 'cli.js'),
+    '--win',
+    `nsis:${arch}`,
+    '--publish',
+    'never',
+    `-c.directories.output=${outPath}`
+  ])
+}
 
 // ── 5/6 清单：对着刚产出的目录生成（内部已带回读校验），避免描述上一版安装包 ──
 run('5/6 清单', process.execPath, [
@@ -169,26 +205,28 @@ run('5/6 清单', process.execPath, [
 if (dryRun) {
   console.log('\n[6/6 终检] （dry-run 跳过）')
 } else {
-  const installers = readdirSync(outPath).filter(
-    (name) => /\.(exe|msi)$/i.test(name) && !/blockmap/i.test(name)
-  )
-  if (installers.length !== 1) {
-    fail(
-      `终检失败：${outDirName} 里应有且只有一个安装包，实际：\n  ${installers.join('\n  ') || '（空）'}`
-    )
-  }
-  const exeName = installers[0]
-  const versionEscaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  if (!new RegExp(`-${versionEscaped}-x64\\.exe$`, 'i').test(exeName)) {
-    fail(
-      `终检失败（第八轮的坑）：安装包文件名 ${exeName} 不含本次版本 ${version}，` +
-        '版本号与文件名不一致，禁止上传。检查是否在打包之后才升的版本。'
-    )
-  }
+  const installers = readdirSync(outPath)
+    .filter((name) => /\.(exe|msi)$/i.test(name) && !/blockmap/i.test(name))
+    .sort()
+  if (installers.length === 0) fail(`终检失败：${outDirName} 里没有安装包`)
 
-  const exePath = join(outPath, exeName)
-  const exeSize = statSync(exePath).size
-  const exeSha = sha256Of(exePath)
+  const versionEscaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // 每个架构都要有、且版本号与文件名一致（第八轮的坑：先出包后升版本）
+  for (const arch of arches) {
+    const expected = new RegExp(`-${versionEscaped}-${arch}\\.exe$`, 'i')
+    if (!installers.some((name) => expected.test(name))) {
+      fail(
+        `终检失败：${outDirName} 里没有 ${arch} 的安装包（版本 ${version}）。` +
+          `实际：\n  ${installers.join('\n  ')}`
+      )
+    }
+  }
+  if (installers.length !== arches.length) {
+    fail(
+      `终检失败：应产出 ${arches.length} 个安装包（${arches.join(' / ')}），实际 ${installers.length} 个：\n` +
+        `  ${installers.join('\n  ')}`
+    )
+  }
 
   const latestPath = join(outPath, 'latest.json')
   if (!existsSync(latestPath)) fail('终检失败：latest.json 不存在')
@@ -201,25 +239,39 @@ if (dryRun) {
   if (manifest.version !== version) {
     fail(`终检失败：latest.json 版本是 ${manifest.version}，本次是 ${version}`)
   }
-  const asset = (manifest.assets ?? []).find((item) => item.name === exeName)
-  if (!asset) fail(`终检失败：latest.json 没有描述 ${exeName}（清单与包不是同一批产物）`)
-  if (asset.size !== exeSize) {
-    fail(`终检失败：latest.json 的 size=${asset.size}，磁盘实际 ${exeSize}`)
-  }
-  if (asset.sha256 !== exeSha) {
-    fail('终检失败：latest.json 的 sha256 与磁盘现算不一致——清单描述的不是这个 exe')
+
+  // 三方一致：清单里每一条的 size/sha256 都必须与磁盘上那个文件现算的一致
+  const rows = []
+  let uploadBase = ''
+  for (const exeName of installers) {
+    const exePath = join(outPath, exeName)
+    const exeSize = statSync(exePath).size
+    const exeSha = sha256Of(exePath)
+    const asset = (manifest.assets ?? []).find((item) => item.name === exeName)
+    if (!asset) fail(`终检失败：latest.json 没有描述 ${exeName}（清单与包不是同一批产物）`)
+    if (asset.size !== exeSize) {
+      fail(`终检失败：${exeName} 的 size=${asset.size}，磁盘实际 ${exeSize}`)
+    }
+    if (asset.sha256 !== exeSha) {
+      fail(`终检失败：${exeName} 的 sha256 与磁盘现算不一致——清单描述的不是这个包`)
+    }
+    uploadBase = asset.url.replace(/\/[^/]*$/, '/')
+    rows.push({ name: exeName, size: exeSize, sha: exeSha })
   }
 
-  console.log('[6/6 终检] 版本 ↔ 文件名 ↔ 清单 三方一致 ✓')
-  console.log(`  ${exeName}  size=${exeSize}  sha256=${exeSha}`)
+  console.log(`[6/6 终检] 版本 ↔ 文件名 ↔ 清单 三方一致 ✓（${rows.length} 个包）`)
+  for (const row of rows) {
+    console.log(`  ${row.name}  size=${row.size}  sha256=${row.sha}`)
+  }
 
-  const uploadBase = asset.url.replace(/\/[^/]*$/, '/')
   console.log(
-    `\n📦 上传清单（两个文件缺一不可，放进同一目录）：\n` +
-      `  1. ${outDirName}/${exeName}    ${(exeSize / 1024 / 1024).toFixed(1)} MB\n` +
-      `  2. ${outDirName}/latest.json\n` +
+    `\n📦 上传清单（安装包与 latest.json 缺一不可，放进同一目录）：\n` +
+      rows
+        .map((row) => `  ${outDirName}/${row.name}    ${(row.size / 1024 / 1024).toFixed(1)} MB`)
+        .join('\n') +
+      `\n  ${outDirName}/latest.json\n` +
       `→ 上传到 ${uploadBase}\n` +
-      `→ 上传后自检：curl -I ${asset.url} 应返回 200，Content-Length 与 size=${exeSize} 一致\n` +
+      `→ 上传后自检：curl -I ${uploadBase}<文件名> 应返回 200，Content-Length 与清单里的 size 一致\n` +
       `\n提醒：package.json 的版本号改动记得随发版提交（chore(release): ${version.split('-')[0]}）。`
   )
 }

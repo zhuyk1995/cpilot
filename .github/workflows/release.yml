@@ -1,0 +1,159 @@
+name: release
+
+# 每次打 tag（v0.1.6 / v0.2.0-rc.1）就出全套制品并建 Release。
+# 不用 main 分支触发：正式包必须对应一个可追溯的版本号，tag 就是那个锚点。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要出包的 tag（已存在，例如 v0.1.6）'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ── Windows：x64 / ia32 / arm64 三个安装包 ──────────────────────────────
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 版本号取自 tag
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          node scripts/ci-version.mjs --set "${tag#v}"
+
+      - run: npm ci --no-audit --no-fund
+
+      # 出包前先过单测与类型检查：tag 一旦建 Release 就是对外的正式版本，
+      # 不能带着红灯出包（typecheck 已含在 build 里，单测单独跑）
+      - name: 单元测试
+        run: npm test
+
+      # 先出 out/ 产物：electron-builder 只打包 out/ 与 package.json，
+      # 少了这一步会打出「安装成功但白屏」的空包
+      - name: 构建（typecheck + electron-vite build）
+        run: npm run build
+
+      # 每个架构单独一次调用：一次传多个 `nsis:<arch>` 会额外产出一个
+      # 合并架构的 `CPilot-Setup-<版本>.exe`（187MB，两个运行时都塞进去）
+      - name: 打包（x64）
+        run: npx electron-builder --win nsis:x64 --publish never
+      - name: 打包（ia32）
+        run: npx electron-builder --win nsis:ia32 --publish never
+      - name: 打包（arm64）
+        run: npx electron-builder --win nsis:arm64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win
+          path: |
+            release/*.exe
+            release/*.blockmap
+          if-no-files-found: error
+
+  # ── macOS：Intel 与 Apple Silicon 两个 dmg ──────────────────────────────
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 版本号取自 tag
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          node scripts/ci-version.mjs --set "${tag#v}"
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: 构建（typecheck + electron-vite build）
+        run: npm run build
+
+      # 未签名/未公证：identity: null 已在 electron-builder.yml 里写死，
+      # 这里不需要证书，也不会因为缺证书失败。
+      # 与 Windows 同理，一个架构一次调用，避免额外的「合并架构」产物。
+      - name: 打包（x64）
+        run: npx electron-builder --mac dmg:x64 --publish never
+      - name: 打包（arm64）
+        run: npx electron-builder --mac dmg:arm64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: release/*.dmg
+          if-no-files-found: error
+
+  # ── 汇总：生成 latest.json 并建 Release ────────────────────────────────
+  publish:
+    needs: [win, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # 不需要 npm ci：清单脚本只用 Node 内置模块 + 原生 TS 类型剥离
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: 版本号
+        id: version
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "value=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # 清单里的下载地址必须指向本次 Release 的资产目录，
+      # 否则客户端会拿着清单去别的域名找文件
+      - name: 生成 latest.json
+        shell: bash
+        run: |
+          base="https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}"
+          node scripts/make-update-manifest.mjs \
+            --base-url "$base" \
+            --version "${{ steps.version.outputs.value }}" \
+            --tag "${{ steps.version.outputs.tag }}" \
+            --page-url "https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.tag }}" \
+            --out artifacts/latest.json \
+            $(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) -not -name '*.blockmap' -printf '--file %p ')
+
+      - name: 列出将发布的制品
+        shell: bash
+        run: |
+          find artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.json' \) -not -name '*.blockmap' -printf '%f  %s bytes\n'
+
+      - name: 建 Release 并上传
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: CPilot ${{ steps.version.outputs.value }}
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/**/*.exe
+            artifacts/**/*.dmg
+            artifacts/latest.json

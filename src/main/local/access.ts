@@ -10,6 +10,7 @@ import type {
 } from '../../shared/local'
 import { writeFileAtomic } from './atomic.ts'
 import { errorText } from '../../shared/errors.ts'
+import { SELF_MANAGED_TARGETS } from '../../shared/provision.ts'
 import { createBackup, recordCreatedFile } from './backup.ts'
 import {
   applyJsonString,
@@ -209,6 +210,9 @@ interface WritePlan {
   method: string
 }
 
+// 只校验受管键：applyManagedEnv 是定点字符串替换，其余字节本就不会被重写。
+// 「受管容器外逐字节未变」的比对按单容器假设写成，ChatGPT 有两个受管段、
+// Claude Code 还有根级 model，泛化成本高于收益，故不在此处做。
 function planClaudeCode(input: AccessWriteInput, before: string): WritePlan {
   const path = claudeSettingsPath()
   let after = applyManagedEnv(before, {
@@ -232,6 +236,7 @@ function planClaudeCode(input: AccessWriteInput, before: string): WritePlan {
   }
 }
 
+// 同上：两个受管段（model_providers.* 与 shell_environment_policy.set）都走定点替换。
 function planChatGpt(input: AccessWriteInput, before: string): WritePlan {
   const path = codexConfigPath()
   const provider = before ? (readTomlTopLevel(before, 'model_provider') ?? 'OpenAI') : 'OpenAI'
@@ -301,8 +306,8 @@ export async function writeAccess(
     return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
   }
 
-  // DeepSeek / Loop 的模型设置在应用内完成，CPilot 不改写它的配置文件
-  if (input.targetId === 'deepseek' || input.targetId === 'loop') {
+  // 自管理应用（DeepSeek / Loop / AIGC Studio）的模型与密钥在应用内填写，CPilot 不改写它的配置文件
+  if (SELF_MANAGED_TARGETS.includes(input.targetId)) {
     return { ok: false, code: 'not_configurable', message: errorText('not_configurable') }
   }
 
@@ -316,8 +321,11 @@ export async function writeAccess(
     } else if (input.targetId === 'chatgpt') {
       const path = codexConfigPath()
       plan = planChatGpt(input, existsSync(path) ? await readFile(path, 'utf8') : '')
-    } else {
+    } else if (input.targetId === 'claude') {
       plan = await planClaudeDesktop(input)
+    } else {
+      // 新增目标必须先在这里显式登记；绝不默认落到 Claude 桌面端的写入器
+      return { ok: false, code: 'not_configurable', message: errorText('not_configurable') }
     }
   } catch (error) {
     return {

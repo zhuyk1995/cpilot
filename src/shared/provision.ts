@@ -1,7 +1,7 @@
 import type { LocalAppState, LocalTargetId } from './local'
 
-/** DeepSeek / Loop 的模型与密钥在应用内填写，CPilot 不代写 */
-export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['deepseek', 'loop']
+/** DeepSeek / Loop / AIGC Studio 的模型与密钥在应用内填写，CPilot 不代写 */
+export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['deepseek', 'loop', 'aigc-studio']
 
 export interface ProvisionScope {
   /** 只处理这一个应用（安装完成后用） */

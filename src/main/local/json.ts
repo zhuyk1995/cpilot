@@ -280,33 +280,6 @@ export function readManagedEnv(
 }
 
 /**
- * 校验「受管对象之外逐字节未变」。
- * 做法：把两侧的受管对象整段挖掉再比较，能精确排除本次改动区间。
- */export function sameOutsideObject(
-  before: string,
-  after: string,
-  objectKey = 'env'
-): boolean {
-  const strip = (text: string): string | undefined => {
-    const trimmed = text.trim()
-    if (!trimmed) return text
-    try {
-      const root = rootSpan(text)
-      const span = findObjectValue(text, root, objectKey)
-      if (!span) return text
-      return text.slice(0, span.start) + '<env>' + text.slice(span.end)
-    } catch {
-      return undefined
-    }
-  }
-
-  const left = strip(before)
-  const right = strip(after)
-  if (left === undefined || right === undefined) return false
-  return left === right
-}
-
-/**
  * 写根层级的字符串键（如 Claude Code 的 `model`）。
  * 同样只做定点替换/插入，保留原有缩进、键序与空行。
  */

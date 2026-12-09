@@ -9,15 +9,17 @@ files:
 asar: true
 
 # 主进程只需要中英文，带上全部 locale 会白多十几 MB；
-# compression 拉到 maximum 也是为了尽量贴近 Gitee 单附件 100MB 的上限。
+# compression 拉到 maximum 也是为了尽量贴近单附件体积上限。
 electronLanguages:
   - zh-CN
   - en-US
 compression: maximum
 
-# 直接用本地 electron 运行时，不去缓存里翻、也不重新下载；
-# 缓存里那份解压产物带只读的 default_app.asar，打包时会卡在 unlink 上报 EBUSY。
-electronDist: node_modules/electron/dist
+# 注意：这里**不要**写 electronDist。
+# 它指向解压好的运行时目录，只含宿主架构（本机是 x64），
+# 一旦同时出 ia32 / arm64 包，就会被塞进一个跑不起来的 x64 运行时。
+# 各架构的运行时由 electron-builder 按 ${arch} 自己下载（国内走 ELECTRON_MIRROR）。
+# 只想给本机架构快速出包时用 npm run dist:win:local（显式传 electronDist）。
 
 # 托盘图标在运行时从 resourcesPath 读取，build/ 默认不进包
 extraResources:
@@ -35,6 +37,8 @@ win:
     - target: nsis
       arch:
         - x64
+        - ia32
+        - arm64
   icon: build/icon.png
   artifactName: ${productName}-Setup-${version}-${arch}.${ext}
 

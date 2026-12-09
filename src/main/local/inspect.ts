@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { InstallSource } from '../../shared/local'
 import { cleanRegistryPath } from './install-locate.ts'
@@ -90,6 +90,18 @@ export function setInventoryCacheDir(dir: string | undefined): void {
 /** 清掉内存里的快照（测试与「完全重新检测」用；磁盘缓存不动） */
 export function resetInventoryCache(): void {
   cache = undefined
+}
+
+/** 清掉内存与落盘快照：装完/卸载后立刻重探，必须两层一起作废 */
+export function invalidateInventoryCache(): void {
+  cache = undefined
+  const path = cachePath()
+  if (!path) return
+  try {
+    rmSync(path, { force: true })
+  } catch {
+    // 删不掉只影响下次探测的速度，不影响结果
+  }
 }
 
 const cachePath = (): string | undefined => (cacheDir ? join(cacheDir, CACHE_FILE) : undefined)

@@ -1,24 +1,21 @@
 import { spawn } from 'node:child_process'
-import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, stat, statfs, unlink } from 'node:fs/promises'
-import * as http from 'node:http'
-import * as https from 'node:https'
-import { basename, dirname, join } from 'node:path'
-import { Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { existsSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { app, shell } from 'electron'
 import type {
-  AppInstallProgress,
   InstallerInfo,
   InstallOutcome,
   LocalTargetId,
   UninstallOutcome
 } from '../../shared/local'
-import { findTarget, isOfficialDownloadUrl } from '../local/targets'
+import { findTarget, isOfficialDownloadFor } from '../local/targets'
 import { errorText } from '../../shared/errors.ts'
 import { evaluateDisk, formatGB } from '../../shared/disk.ts'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
+import { availableBytes } from './disk-space.ts'
 import { currentEnv, installerKind } from './platform.ts'
+import { downloadFile, emit, type ProgressHandler } from './download.ts'
 import { reuseDownloadedFile, sha256Of } from './reuse.ts'
 
 /**
@@ -38,156 +35,19 @@ import { reuseDownloadedFile, sha256Of } from './reuse.ts'
 export type { InstallerEntry } from './manifest.ts'
 export { installerInfo, loadInstallers } from './manifest.ts'
 
-type ProgressHandler = (progress: AppInstallProgress) => void
-
 const inflight = new Map<LocalTargetId, Promise<InstallOutcome>>()
-
-function emit(
-  onProgress: ProgressHandler | undefined,
-  targetId: LocalTargetId,
-  patch: Partial<AppInstallProgress> & { phase: AppInstallProgress['phase'] }
-): void {
-  if (!onProgress) return
-  onProgress({
-    targetId,
-    received: 0,
-    total: 0,
-    percent: 0,
-    bytesPerSecond: 0,
-    ...patch
-  })
-}
-
-interface DownloadResult {
-  path: string
-  received: number
-}
-
-/** 单次重定向跟随；调用方负责递归 */
-function requestOnce(
-  url: string,
-  headers: Record<string, string>
-): Promise<{ status: number; stream: http.IncomingMessage; location?: string }> {
-  const client = url.startsWith('https:') ? https : http
-  return new Promise((resolve, reject) => {
-    const request = client.get(url, { headers }, (response) => {
-      const status = response.statusCode ?? 0
-      if (status >= 300 && status < 400 && response.headers.location) {
-        response.resume()
-        resolve({ status, stream: response, location: response.headers.location })
-        return
-      }
-      if (status >= 400 && status !== 416) {
-        response.resume()
-        reject(new Error('下载失败，请检查网络后重试'))
-        return
-      }
-      resolve({ status, stream: response })
-    })
-    request.on('error', reject)
-    request.setTimeout(30_000, () => request.destroy(new Error('下载超时')))
-  })
-}
-
-async function downloadFile(
-  url: string,
-  targetPath: string,
-  onProgress: ProgressHandler | undefined,
-  targetId: LocalTargetId,
-  totalHint = 0,
-  redirects = 0
-): Promise<DownloadResult> {
-  if (redirects > 5) throw new Error('重定向次数过多')
-
-  const existing = existsSync(targetPath) ? (await stat(targetPath)).size : 0
-  const headers: Record<string, string> = { 'user-agent': 'CPilot-Installer' }
-  if (existing > 0) headers['range'] = `bytes=${existing}-`
-
-  const { status, stream, location } = await requestOnce(url, headers)
-  if (location) return downloadFile(new URL(location, url).toString(), targetPath, onProgress, targetId, totalHint, redirects + 1)
-
-  // 416：本地文件已经不短于远端（上次其实下完了）。继续当失败会让用户永远装不上，
-  // 直接交给 sha256 校验判断是否可用；不匹配时由调用方删掉重下。
-  if (status === 416 && existing > 0) {
-    stream.resume()
-    emit(onProgress, targetId, {
-      phase: 'download',
-      received: existing,
-      total: existing,
-      percent: 100,
-      bytesPerSecond: 0
-    })
-    return { path: targetPath, received: existing }
-  }
-
-  const resumed = status === 206 && existing > 0
-  const length = Number(stream.headers['content-length'] ?? 0)
-  const total = totalHint || (resumed ? existing + length : length)
-
-  await mkdir(dirname(targetPath), { recursive: true })
-
-  const sink = createWriteStream(targetPath, { flags: resumed ? 'a' : 'w' })
-
-  let received = resumed ? existing : 0
-  let lastTick = Date.now()
-  let lastBytes = received
-
-  /** 只做计量与进度，不碰流控——流控交给 pipeline */
-  const metered = new Transform({
-    transform(chunk, _encoding, callback) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
-      received += buffer.length
-      const now = Date.now()
-      if (now - lastTick >= 200) {
-        const speed = ((received - lastBytes) * 1000) / (now - lastTick)
-        lastTick = now
-        lastBytes = received
-        emit(onProgress, targetId, {
-          phase: 'download',
-          received,
-          total,
-          percent: total ? Math.min(99, Math.floor((received / total) * 100)) : 0,
-          bytesPerSecond: speed,
-          message: total ? undefined : '安装包大小未知，正在接收'
-        })
-      }
-      callback(null, buffer)
-    }
-  })
-
-  try {
-    // 以前手写 'data' + write/drain：写流出错时没有 error 监听，
-    // 会以「Cannot call write after a stream was destroyed」冒到主进程弹框；
-    // 而且每次 write 返回 false 都挂一个 drain 监听，长下载里会累积。
-    await pipeline(stream, metered, sink)
-  } catch (error) {
-    // 半截包留着会让下次「复用」拿到坏文件，直接删掉重来
-    await unlink(targetPath).catch(() => undefined)
-    throw error
-  }
-
-  emit(onProgress, targetId, { phase: 'download', received, total: total || received, percent: 100, bytesPerSecond: 0 })
-  return { path: targetPath, received }
-}
 
 /**
  * 安装前磁盘预检。
  *
  * 只看下载目录所在的卷：安装包先落这里，解压也在同一卷。
- * statfs 失败（老旧文件系统、权限受限）时放行——预检是优化，不能自己变成闸门。
+ * 拿不到数字（老旧文件系统、权限受限）时放行——预检是优化，不能自己变成闸门。
  */
 async function checkDiskSpace(
   dir: string,
   sizeHint: string | undefined
 ): Promise<{ ok: boolean; required: number; available?: number; estimated: boolean }> {
-  let available: number | undefined
-  try {
-    const info = await statfs(dir)
-    available = info.bavail * info.bsize
-  } catch {
-    available = undefined
-  }
-  return evaluateDisk(available, sizeHint)
+  return evaluateDisk(await availableBytes(dir), sizeHint)
 }
 
 async function runInstaller(path: string, args: string[]): Promise<InstallOutcome> {
@@ -300,8 +160,8 @@ export async function installApp(
     const entry = entries.find((item) => item.targetId === targetId)
     if (!entry) return { ok: false, code: 'installer_missing', message: errorText('installer_missing') }
 
-    // 二次校验：即使清单一时被绕过，也不允许第三方下载站经手 DeepSeek 安装包
-    if (targetId === 'deepseek' && entry.downloadUrl && !isOfficialDownloadUrl(entry.downloadUrl)) {
+    // 二次校验：即使清单一时被绕过，也不允许第三方下载站经手任何一个应用的安装包
+    if (entry.downloadUrl && !isOfficialDownloadFor(targetId, entry.downloadUrl)) {
       return {
         ok: false,
         code: 'installer_untrusted',
@@ -396,7 +256,12 @@ export async function installApp(
       return result
     } catch (error) {
       const raw = (error ?? {}) as { code?: unknown; message?: unknown }
-      const code = raw.code === 'installer_verify_failed' ? 'installer_verify_failed' : 'install_failed'
+      const code =
+        raw.code === 'installer_verify_failed'
+          ? 'installer_verify_failed'
+          : raw.code === 'installer_incomplete'
+            ? 'installer_incomplete'
+            : 'install_failed'
       const detail = error instanceof Error ? error.message : String(error)
       const message = errorText(code)
       emit(options.onProgress, targetId, {

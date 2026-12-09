@@ -29,9 +29,11 @@ test('已接入的默认不动，只有 force 才重写', () => {
   assert.equal(needsProvision(connected, { force: true }), true)
 })
 
-test('DeepSeek / Loop 在应用内自配，CPilot 不代写', () => {
+test('DeepSeek / Loop / AIGC Studio 在应用内自配，CPilot 不代写', () => {
   assert.equal(needsProvision(state('deepseek')), false)
   assert.equal(needsProvision(state('loop'), { force: true }), false)
+  assert.equal(needsProvision(state('aigc-studio')), false)
+  assert.equal(needsProvision(state('aigc-studio'), { force: true }), false)
 })
 
 test('only 只命中指定应用', () => {

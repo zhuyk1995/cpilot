@@ -3,6 +3,7 @@ import test from 'node:test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setChatgptFeedEnabled } from './chatgpt-feed.ts'
 import { setGithubFeedEnabled } from './github-feed.ts'
 import { setLoopFeedEnabled } from './loop-feed.ts'
 import { installerInfo, loadInstallers, resetInstallerCache } from './manifest.ts'
@@ -11,10 +12,11 @@ import type { TargetEnv } from './platform.ts'
 /**
  * macOS 上真正会跑到的分支，本机没法真机验证（手上没有 mac），
  * 所以把平台注入进来，在 Windows 上把「该下哪个包」整条链路预演一遍。
- * 关掉两个 feed，避免测试依赖外网，只验证 apps.json 里的平台矩阵解析。
+ * 关掉三个 feed，避免测试依赖外网，只验证 apps.json 里的平台矩阵解析。
  */
 setLoopFeedEnabled(false)
 setGithubFeedEnabled(false)
+setChatgptFeedEnabled(false)
 delete process.env['CPILOT_APPS_MANIFEST']
 process.env['CPILOT_APP_PATH'] = process.cwd()
 
@@ -110,12 +112,30 @@ test('外部清单只给 Windows 直链时，macOS 不会误用', async () => {
   }
 })
 
-test('没有直链的应用（Claude/ChatGPT）保持原样，不误标平台不支持', async () => {
+test('Claude / Claude Code 没有直链：不误标平台不支持，也不给任何平台的包', async () => {
   resetInstallerCache()
   const entries = await loadInstallers(true, MAC_ARM)
-  for (const id of ['claude', 'chatgpt', 'deepseek'] as const) {
+  for (const id of ['claude', 'claude-code'] as const) {
     const entry = find(entries, id)
     assert.equal(entry?.downloadUrl, undefined)
     assert.notEqual(entry?.unsupportedPlatform, true, `${id} 没有直链不等于平台不支持`)
   }
+})
+
+test('DeepSeek 与 ChatGPT 各平台都有包：mac 拿 dmg，win 拿 exe / msix', async () => {
+  resetInstallerCache()
+  const mac = await loadInstallers(true, MAC_ARM)
+  assert.ok(find(mac, 'deepseek')?.downloadUrl?.endsWith('dsh-latest-macos-arm64.dmg'))
+  assert.ok(find(mac, 'chatgpt')?.downloadUrl?.endsWith('ChatGPT.dmg'))
+
+  resetInstallerCache()
+  const intel = await loadInstallers(true, MAC_INTEL)
+  assert.ok(find(intel, 'deepseek')?.downloadUrl?.endsWith('dsh-latest-macos-x64.dmg'))
+
+  resetInstallerCache()
+  const win = await loadInstallers(true, WIN)
+  assert.ok(find(win, 'deepseek')?.downloadUrl?.endsWith('dsh-latest-windows-x64.exe'))
+  assert.ok(find(win, 'chatgpt')?.downloadUrl?.endsWith('.msix'))
+  // 关键：Windows 绝不能拿到 mac 的 dmg
+  assert.equal(find(win, 'chatgpt')?.downloadUrl?.includes('.dmg'), false)
 })

@@ -1,6 +1,6 @@
 /**
- * 只解码 idToken 的 payload 用于展示，不验签。
- * token 来自 HTTPS token 端点且加密落盘；这里不做任何授权判断。
+ * 只解码 idToken 的 payload：展示用 claims，外加 nonce 供调用方校验。
+ * token 来自 HTTPS token 端点且加密落盘；这里不做任何授权判断，nonce 比对在调用侧。
  */
 export interface IdTokenClaims {
   email?: string
@@ -25,11 +25,15 @@ function decodePayload(part: string): Record<string, unknown> | undefined {
   }
 }
 
-export function decodeIdTokenClaims(idToken?: string): IdTokenClaims {
-  if (!idToken) return {}
+function payloadOf(idToken?: string): Record<string, unknown> | undefined {
+  if (!idToken) return undefined
   const parts = idToken.split('.')
-  if (parts.length < 2) return {}
-  const payload = decodePayload(parts[1])
+  if (parts.length < 2) return undefined
+  return decodePayload(parts[1])
+}
+
+export function decodeIdTokenClaims(idToken?: string): IdTokenClaims {
+  const payload = payloadOf(idToken)
   if (!payload) return {}
 
   return {
@@ -37,4 +41,9 @@ export function decodeIdTokenClaims(idToken?: string): IdTokenClaims {
     phone: text(payload.phone_number) ?? text(payload.phone),
     name: text(payload.name) ?? text(payload.nickname) ?? text(payload.preferred_username)
   }
+}
+
+/** idToken 里的 nonce 声明；没有 idToken / 没有该声明都返回 undefined */
+export function readIdTokenNonce(idToken?: string): string | undefined {
+  return text(payloadOf(idToken)?.['nonce'])
 }
