@@ -33,11 +33,30 @@ const release = argv.includes('--release') || Boolean(explicit)
 const git = (args) =>
   execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
 
+const lockPath = join(root, 'package-lock.json')
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
 
 function writeVersion(version) {
   pkg.version = version
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`)
+
+  // package-lock 里也记着根包版本（顶层 version 与 packages[""]），
+  // 不同步会留下「两个文件各说一个版本」的漂移，出包后很难判断哪个是真的
+  try {
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'))
+    let changed = false
+    if (lock.version !== version) {
+      lock.version = version
+      changed = true
+    }
+    if (lock.packages?.[''] && lock.packages[''].version !== version) {
+      lock.packages[''].version = version
+      changed = true
+    }
+    if (changed) writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`)
+  } catch {
+    // 没有 lockfile（例如只带了源码包）时跳过，不影响出包
+  }
 
   // 供流水线归档，出包后一眼能看出这批安装包对应哪个版本
   const releaseDir = join(root, 'release')
