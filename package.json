@@ -12,6 +12,7 @@
     "test": "node --test src/main/local/*.test.ts src/main/api/*.test.ts src/main/auth/*.test.ts src/main/update/*.test.ts src/main/install/*.test.ts src/main/diagnostics/*.test.ts src/main/dashboard.test.ts src/main/request-log.test.ts src/shared/*.test.ts src/main/local/autoprovision.test.ts",
     "gen:icon": "node scripts/gen-icon.mjs",
     "dist:win": "npm run build && electron-builder --win",
+    "dist:win:x64": "npm run build && electron-builder --win nsis:x64 --publish never",
     "dist:mac": "npm run build && electron-builder --mac",
     "ci:version": "node scripts/ci-version.mjs",
     "dist:win:ci": "electron-builder --win --publish never",
