@@ -4,7 +4,7 @@
 
 目标用户不是开发者：不需要改配置文件、不需要填密钥、不需要知道「网关地址」是什么。
 
-当前版本 **0.1.6**。Windows 为主力交付平台，macOS 已做平台分流与检测，但还没有真机验收（见 [docs/14](docs/14-macos-support.md)）。
+当前版本 **0.1.7**。Windows 为主力交付平台（x64 / ia32 / arm64），macOS 出 x64 与 arm64 两个包但还没有真机验收（见 [docs/14](docs/14-macos-support.md)）。
 
 ---
 
@@ -136,7 +136,7 @@ CPilot 只写这几个地方，其余一概不碰：
 上传后自检：
 
 ```bash
-curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.6-x64.exe
+curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.7-x64.exe
 # 期望 200，且 Content-Length 与 latest.json 的 size 一致
 ```
 
