@@ -104,21 +104,21 @@ test('平台矩阵：mac 上选到 mac 的包与对应的 sha，不会串到 Win
 })
 
 test('矩阵里没有该平台：明确报不支持，绝不回落那条 Windows 直链', () => {
-  // Loop 的分发目录目前只有 Windows 包，矩阵里就只有 win32-x64
-  const loop = {
+  // 假设某应用只发布了 Windows 包（矩阵里只有 win32-x64）
+  const winOnly = {
     downloads: {
       'win32-x64': {
-        url: 'https://share.callfansai.com/loop/Loop_0.1.22_windows_x64-setup.exe',
-        sha256: '9deba48c5c61b352'
+        url: 'https://github.com/lei-q/loop-releases/releases/download/v0.1.38/Loop_0.1.38_windows_x64-setup.exe',
+        sha256: 'ef4623f83cb89d9844aafc26db212d15043cde97d603a369fdb888a265f28747'
       }
     }
   }
 
-  const mac = pickDownload(loop, MAC_ARM)
+  const mac = pickDownload(winOnly, MAC_ARM)
   assert.equal(mac.status, 'unsupported-platform')
   assert.deepEqual(mac.status === 'unsupported-platform' && mac.available, ['win32-x64'])
 
-  const win = pickDownload(loop, WIN)
+  const win = pickDownload(winOnly, WIN)
   assert.ok(win.status === 'ok' && win.download.url.includes('windows_x64'))
 })
 

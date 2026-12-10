@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import type { LocalAppState, LocalReport } from '../../shared/local'
 import { isNewerVersion } from '../../shared/update.ts'
 import { loadInstallers, peekInstallers, type InstallerEntry } from '../install/manifest.ts'
+import { matchesInstalledChannel } from '../install/claude-feed.ts'
 import { currentEnv } from '../install/platform.ts'
 import { readAccess } from './access.ts'
 import { resolveFromRegistry } from './install-locate.ts'
@@ -103,6 +104,14 @@ async function detectTarget(
   const pkg = inventory.packages.find((item) => target.appxNames?.includes(item.name))
   if (pkg) {
     const launchId = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))?.appId
+    // Claude 有两条安装渠道（直装 MSIX / 微软商店），版本号体系不同（4.x 与 18.x 并存）。
+    // 版本源声明了族名就必须与本机一致，否则这个「最新版本」是另一条渠道的，不能拿来比。
+    const comparableLatest = matchesInstalledChannel(
+      installer?.latestPackageFamily,
+      pkg.familyName
+    )
+      ? latestVersion
+      : undefined
     return {
       id: target.id,
       label: target.label,
@@ -119,40 +128,20 @@ async function detectTarget(
       model: access.model,
       accessPath: access.configPath,
       accessMethod: access.method,
-      latestVersion,
+      latestVersion: comparableLatest,
       error: access.note ?? (launchId ? undefined : '未找到开始菜单入口，可能无法直接启动')
     }
   }
 
-  // 2) DeepSeek 桌面客户端是 NSIS 安装：不在 AppX 包里，但会在开始菜单注册入口。
-  //    已知路径没命中时，用开始菜单 AUMID 兜底，避免装在自定义目录就被判成「未安装」。
-  if (target.id === 'deepseek') {
-    const startApp = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))
-    if (startApp) {
-      return {
-        id: target.id,
-        label: target.label,
-        installed: true,
-        installSource: 'pwa',
-        launchId: startApp.appId,
-        configPath: access.configPath,
-        configExists: Boolean(access.configPath && existsSync(access.configPath)),
-        connected: access.configured,
-        keyFingerprint: access.tokenTail,
-        baseUrl: access.baseUrl,
-        model: access.model,
-        accessPath: access.configPath,
-        accessMethod: access.method,
-        latestVersion,
-        error: access.note
-      }
-    }
-  }
 
   // 3) 卸载注册表：装在默认目录、主程序名和产品名不一致时（Loop 的 echo-hand.exe）靠它兜底
   const fromRegistry = resolveFromRegistry(inventory.uninstalls, target)
   if (fromRegistry) {
-    const version = fromRegistry.version ?? (await readDesktopVersion(fromRegistry.binaryPath))
+    // DeepSeek 的注册表 DisplayVersion 是安装器版本（实测 1.0），不是程序版本；
+    // 版本源读的是 exe 的 ProductVersion，两边必须同源才不会误报，所以优先读 exe。
+    const fromExe =
+      target.id === 'deepseek' ? await readDesktopVersion(fromRegistry.binaryPath) : undefined
+    const version = fromExe ?? fromRegistry.version ?? (await readDesktopVersion(fromRegistry.binaryPath))
     return {
       id: target.id,
       label: target.label,
@@ -177,6 +166,35 @@ async function detectTarget(
   // 4) 已知路径 / PATH
   const binaryPath = resolveByPaths(target.executables, target.binaries)
   if (!binaryPath) {
+    // DeepSeek 兜底：桌面版没命中时，再看开始菜单。
+    //
+    // 必须排在这里而不是更早：Chrome 会把网页应用也注册进开始菜单
+    // （AUMID 形如 `Chrome._crx_…`）。如果先判它，装了真正桌面版的机器会被
+    // 一律标成「网页应用」，既读不到版本号，也永远没法提示更新。
+    // 走到这里说明注册表与已知路径都没找到桌面版，此时开始菜单里的就是网页应用。
+    if (target.id === 'deepseek') {
+      const startApp = inventory.startApps.find((app) => target.startAppPattern?.test(app.name))
+      if (startApp) {
+        return {
+          id: target.id,
+          label: target.label,
+          installed: true,
+          installSource: 'pwa',
+          launchId: startApp.appId,
+          configPath: access.configPath,
+          configExists: Boolean(access.configPath && existsSync(access.configPath)),
+          connected: access.configured,
+          keyFingerprint: access.tokenTail,
+          baseUrl: access.baseUrl,
+          model: access.model,
+          accessPath: access.configPath,
+          accessMethod: access.method,
+          latestVersion,
+          error: access.note
+        }
+      }
+    }
+
     return {
       id: target.id,
       label: target.label,
@@ -194,6 +212,7 @@ async function detectTarget(
       error: access.note
     }
   }
+
 
   let version: string | undefined
   let error: string | undefined

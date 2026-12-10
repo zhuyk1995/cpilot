@@ -665,3 +665,29 @@ typecheck 通过；单测 **182/182**（新增 4 + 6 条）；build 通过（ren
 
 > 上一轮 pkg17（`...202612010204.d2a8fa3`）未上传也未作废，服务端仍是 pkg16 的清单；
 > 这次只上传 pkg18 的 exe + latest.json 即可，版本号更高，能覆盖中间那一版。
+
+---
+
+## 20. 2026-12-10：Loop 迁到 GitHub Releases，按系统区分下载
+
+第九轮用 HFS 目录（`share.callfansai.com/loop/?get=basic`）解析 Loop 版本，
+那个目录只有 Windows 一个包、没有摘要、也没有 mac 包。官方发布现已迁到
+`https://github.com/lei-q/loop-releases`，一次 release 同时挂 Windows 与 macOS 的包，
+还带 `digest`（sha256）。
+
+改动：
+
+- 删除 `src/main/install/loop-feed.ts`（HFS 目录解析）与它的 4 条单测；
+- Loop 与 AIGC Studio 合并成一条 GitHub 链路（`applyGithubLiveReleases`），
+  只是 owner/repo 不同，不再各写一套；
+- `github-feed.ts` 读取资产的 `digest` 与 `size`，实时下载也能带 sha256 与体积提示
+  （此前实时路径只能按长度校验）；
+- 白名单：Loop 的允许域名从 `share.callfansai.com` 改为 `github.com`，
+  并限定 `lei-q/` 组织；`pageUrl` 改为 releases/latest；
+- `build/apps.json` 的 Loop 矩阵补齐 win32-x64 / win32-arm64 / darwin-arm64 / darwin-x64。
+
+实测（`loadInstallers` 注入平台）：Windows x64 拿 `Loop_0.1.38_windows_x64-setup.exe`、
+Windows arm64 拿 `_windows_arm64-setup.exe`、macOS arm64 拿 `_macos_arm64.dmg`、
+macOS x64 拿 `_macos_x64.dmg`；ia32 上 Loop 与 AIGC 都没有包（官方未出 32 位），
+界面显示「暂无本平台安装包」而不是下错包。线上实时链路（真打 GitHub API）
+版本、文件名、sha256 与发布资产逐位一致。

@@ -56,20 +56,35 @@
           "sizeHint": "约 276MB"
         }
       },
-      "notes": "直链来自官网 harness 页的「latest」路径，官方不公布版本号与 SHA256；同一路径内容随版本变化，所以按大小校验、不做更新比对"
+      "notes": "直链来自官网 harness 页的「latest」路径，官方不公布版本号与 SHA256；Windows 版从安装包 PE 头读取版本号用于「可更新」提示（只取约 100KB，不下载整个包），macOS 的 dmg 是压缩镜像读不到版本，故不比对"
     },
     {
       "targetId": "loop",
-      "pageUrl": "https://share.callfansai.com/loop/",
-      "latestVersion": "0.1.22",
+      "pageUrl": "https://github.com/lei-q/loop-releases/releases/latest",
+      "latestVersion": "0.1.38",
       "downloads": {
         "win32-x64": {
-          "url": "https://share.callfansai.com/loop/Loop_0.1.22_windows_x64-setup.exe",
-          "sha256": "9deba48c5c61b35297e9df4db71466d2bb5c957879356545d4a125b37fcbc874",
-          "sizeHint": "约 46MB"
+          "url": "https://github.com/lei-q/loop-releases/releases/download/v0.1.38/Loop_0.1.38_windows_x64-setup.exe",
+          "sha256": "ef4623f83cb89d9844aafc26db212d15043cde97d603a369fdb888a265f28747",
+          "sizeHint": "约 48MB"
+        },
+        "win32-arm64": {
+          "url": "https://github.com/lei-q/loop-releases/releases/download/v0.1.38/Loop_0.1.38_windows_arm64-setup.exe",
+          "sha256": "c734b7bdad65994015c8120925b4fd61f919eb4387f901766c7715d7d80bffa8",
+          "sizeHint": "约 41MB"
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/lei-q/loop-releases/releases/download/v0.1.38/Loop_0.1.38_macos_arm64.dmg",
+          "sha256": "adeac50a38a336241a444ecee8308d3d45528f60d6a4dd07b54849b7abcbfb71",
+          "sizeHint": "约 49MB"
+        },
+        "darwin-x64": {
+          "url": "https://github.com/lei-q/loop-releases/releases/download/v0.1.38/Loop_0.1.38_macos_x64.dmg",
+          "sha256": "265060e0485bbf7cf14d2a61e099693cc21468bc8622e4e2df3d51c16fc72bff",
+          "sizeHint": "约 53MB"
         }
       },
-      "notes": "安装包来自平台分发目录；运行时按目录列表自动检查更新。分发目录目前只有 Windows 包，macOS 上会有则自动出现"
+      "notes": "版本与直链来自 GitHub Releases，各系统取对应安装包（Windows exe、macOS dmg），摘要为发布资产的 sha256"
     },
     {
       "targetId": "aigc-studio",
