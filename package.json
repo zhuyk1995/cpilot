@@ -1,6 +1,6 @@
 {
   "name": "cpilot",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "CPilot 桌面客户端：装好、登录一次，本机 AI 应用自动完成接入配置",
   "author": "CPilot Team",
   "main": "./out/main/index.js",

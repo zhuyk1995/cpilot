@@ -13,6 +13,13 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.1.8 · 2026-12-10 · 六个应用都能报「可更新」
+
+- 六个应用都能报「可更新」：Claude 桌面端补上版本源（winget 清单，且要求安装渠道族名与本机一致——直装版 4.x/18.x 与商店版 18.57950.x 号段不同，跨渠道比会误报）
+- Claude Code 改读 npm registry；DeepSeek 官方不公布版本号，但 Windows 安装包是标准 PE 文件，从资源段读 `ProductVersion`（两段 Range 只取约 100KB，不下载 286MB），macOS 的 dmg 是压缩镜像读不到版本故 mac 上不比对
+- 修 DeepSeek 的网页应用分支抢跑：Chrome 的 PWA 也注册进开始菜单，原先排在注册表/路径之前，装了桌面版也会被判成网页应用、永远读不到版本
+- Loop 发布迁到 GitHub Releases（`github.com/lei-q/loop-releases`），与 AIGC Studio 合并成一条 GitHub 链路；补齐 Windows arm64 与 macOS Intel / Apple Silicon 安装包，实时下载也带 sha256 与体积提示
+
 ## 0.1.7 · 2026-12-09 · 装得顺、配得上
 
 - 修 AIGC Studio 会被误写进 Claude 桌面端配置的问题：自管理应用（DeepSeek / Loop / AIGC Studio）一律不改写别人的配置文件，之前被写过的可在详情页「恢复」按接入前备份还原
@@ -22,7 +29,6 @@
 - 本机检测不再被联网版本检查拖住：概览先显示清单里的版本，后台查完实时版本再刷新
 - 新增 Windows 32 位（ia32）与 ARM64 安装包；macOS 提供 Intel 与 Apple Silicon 两个版本
 - 更新说明的完整内容同步到发布页，应用内弹窗仍只显示摘要
-- 六个应用都能报「可更新」：Claude 桌面端补上版本源（winget 清单，且要求安装渠道族名与本机一致——直装版 4.x/18.x 与商店版 18.57950.x 号段不同，跨渠道比会误报），Claude Code 改读 npm registry；DeepSeek 官方不公布版本号，但 Windows 安装包是标准 PE 文件，从资源段读 `ProductVersion`（两段 Range 只取约 100KB，不下载 286MB），macOS 的 dmg 是压缩镜像读不到版本故 mac 上不比对；同时修掉 DeepSeek 的网页应用分支抢跑问题——Chrome 的 PWA 也注册进开始菜单，原先排在注册表/路径之前，装了桌面版也会被判成网页应用、永远读不到版本
 
 ## 0.1.6 · 2026-12-07 · 承诺与能力对齐
 
