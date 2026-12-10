@@ -8,8 +8,8 @@ import type { LocalTargetId } from '../../shared/local'
  */
 export const DEEPSEEK_OFFICIAL_URL = 'https://www.deepseek.com/harness/'
 
-/** Loop 官方分发目录（同一目录既列出安装包，也用于检查最新版本） */
-export const LOOP_DOWNLOAD_DIR = 'https://share.callfansai.com/loop/'
+/** Loop 官方发布页：安装包与版本号都在 GitHub Releases（`lei-q/loop-releases`） */
+export const LOOP_RELEASES_URL = 'https://github.com/lei-q/loop-releases/releases/latest'
 
 /**
  * 官方分发域名白名单：第三方打包站、网盘镜像一律不认，杜绝中间下载器。
@@ -21,14 +21,15 @@ export const LOOP_DOWNLOAD_DIR = 'https://share.callfansai.com/loop/'
 const OFFICIAL_DOWNLOAD_HOSTS: Partial<Record<LocalTargetId, string[]>> = {
   deepseek: ['deepseek.com', 'github.com'],
   chatgpt: ['oaistatic.com'],
-  loop: ['share.callfansai.com'],
+  loop: ['github.com', 'objects.githubusercontent.com'],
   'aigc-studio': ['github.com', 'objects.githubusercontent.com']
 }
 
-/** GitHub 上的直链只认官方组织：DeepSeek 的发行版与自家 AIGC Studio 的 Release */
+/** GitHub 上的直链只认官方组织：DeepSeek 的发行版、自家 AIGC Studio 与 Loop 的 Release */
 const OFFICIAL_GITHUB_ORGS: Partial<Record<LocalTargetId, RegExp>> = {
   deepseek: /^\/deepseek-ai\//i,
-  'aigc-studio': /^\/lei-q\//i
+  'aigc-studio': /^\/lei-q\//i,
+  loop: /^\/lei-q\//i
 }
 
 /**
@@ -296,7 +297,7 @@ export const TARGETS: LocalTarget[] = [
     processNames: ['echo-hand', 'Loop'],
     // mac 上 Tauri 二进制同样叫 echo-hand；再兜一个小写的 loop（部分版本的主进程名）
     macProcessNames: ['echo-hand', 'Loop', 'loop'],
-    downloadPageUrl: LOOP_DOWNLOAD_DIR
+    downloadPageUrl: LOOP_RELEASES_URL
   },
   {
     id: 'aigc-studio',

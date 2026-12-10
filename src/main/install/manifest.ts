@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import type { InstallerInfo, LocalTargetId } from '../../shared/local'
 import { isOfficialDownloadFor, TARGETS } from '../local/targets.ts'
 import { fetchChatgptRelease } from './chatgpt-feed.ts'
+import { fetchLatestClaudeCodeVersion, fetchLatestClaudeVersion } from './claude-feed.ts'
 import { fetchGithubAsset, fetchLatestGithubRelease } from './github-feed.ts'
-import { fetchLatestLoopRelease } from './loop-feed.ts'
+import { fetchLatestDeepseekVersion } from './deepseek-feed.ts'
 import {
   currentEnv,
   pickDownload,
@@ -41,6 +42,12 @@ export interface InstallerEntry {
   sizeHint?: string
   /** 清单声明的最新版本：用于「可更新」提示，不填则不做版本比较 */
   latestVersion?: string
+  /**
+   * 该版本所属的安装渠道族名（Claude 桌面端）。
+   * 与本机 `Get-AppxPackage` 的 PackageFamilyName 不一致时不比较版本：
+   * 直装版与商店版是两条渠道，版本号体系不同，跨渠道比较只会误报「可更新」。
+   */
+  latestPackageFamily?: string
   /** 更新说明，展示在提示条里 */
   notes?: string
   /** 安装器静默参数；为空表示按安装器默认交互走 */
@@ -200,16 +207,61 @@ export async function loadInstallers(
 
   // 实时版本检查只在这里做一次：原实现循环内调一次 applyLiveReleases、循环外又对
   // 默认条目调一次，合并成单一出口后 static 与 live 两条路径只差这一行
-  const withLive = live ? await applyLiveReleases(merged, env) : merged
+  const withLive = live ? await applyLiveReleases(merged, env, force) : merged
   const resolved = withLive.map((entry) => resolveEntry(entry, env))
   cached.set(key, { at: Date.now(), entries: resolved })
   return resolved
 }
 
-async function applyLiveReleases(entries: InstallerEntry[], env: TargetEnv): Promise<InstallerEntry[]> {
-  const looped = await applyLoopLiveRelease(entries, env)
-  const aigc = await applyAigcLiveRelease(looped, env)
-  return applyChatgptLiveRelease(aigc, env)
+async function applyLiveReleases(
+  entries: InstallerEntry[],
+  env: TargetEnv,
+  force: boolean
+): Promise<InstallerEntry[]> {
+  const github = await applyGithubLiveReleases(entries, env)
+  const chatgpt = await applyChatgptLiveRelease(github, env)
+  return applyVersionOnlyReleases(chatgpt, env, force)
+}
+
+/**
+ * Claude 桌面端 / Claude Code / DeepSeek：只补「最新版本」，不给直链。
+ *
+ * Claude 的包在 downloads.claude.ai（国内不可达），Claude Code 的更新方式是
+ * npm 全局安装，两者都由用户自己去官网 / 终端完成；DeepSeek 已有官方直链，
+ * 但官方不公布版本号，版本是从安装包 PE 头里读出来的（见 deepseek-feed.ts）。
+ */
+async function applyVersionOnlyReleases(
+  entries: InstallerEntry[],
+  env: TargetEnv,
+  force: boolean
+): Promise<InstallerEntry[]> {
+  // winget 清单只有 Windows 的 MSIX；macOS 的 Claude 是 .app，版本号体系不同，不能拿来比
+  const wantsClaude = env.platform === 'win32' && entries.some((entry) => entry.targetId === 'claude')
+  const wantsClaudeCode = entries.some((entry) => entry.targetId === 'claude-code')
+  // DeepSeek 的版本要拿安装包地址去读，地址得先按当前平台从矩阵里解析出来
+  const deepseek = entries.find((entry) => entry.targetId === 'deepseek')
+  const deepseekUrl = deepseek ? pickDownload(deepseek, env) : undefined
+
+  const [claude, claudeCode, deepseekRelease] = await Promise.all([
+    wantsClaude ? fetchLatestClaudeVersion(fetch, force) : undefined,
+    wantsClaudeCode ? fetchLatestClaudeCodeVersion(fetch, force) : undefined,
+    deepseekUrl?.status === 'ok'
+      ? fetchLatestDeepseekVersion(env, deepseekUrl.download.url, fetch, force)
+      : undefined
+  ])
+
+  return entries.map((entry) => {
+    if (entry.targetId === 'claude' && claude) {
+      return { ...entry, latestVersion: claude.version, latestPackageFamily: claude.packageFamily }
+    }
+    if (entry.targetId === 'claude-code' && claudeCode) {
+      return { ...entry, latestVersion: claudeCode.version }
+    }
+    if (entry.targetId === 'deepseek' && deepseekRelease) {
+      return { ...entry, latestVersion: deepseekRelease.version }
+    }
+    return entry
+  })
 }
 
 /**
@@ -247,41 +299,33 @@ function withLiveDownload(
 }
 
 /**
- * Loop 的分发目录没有 latest.json：用目录列表里的文件名覆盖清单里的版本与直链。
- * 当前平台没有包时（例如现在只有 Windows 包）feed 返回 undefined，
- * 这里什么都不改 —— 清单里 darwin 那一格本来就是空的，界面会显示「暂无 macOS 安装包」。
+ * Loop 与 AIGC Studio 都从 GitHub Releases 取包（各自一个仓库），
+ * 所以共用一套「查最新 release → 按当前平台挑资产 → 覆盖这一格」的逻辑。
+ * 当前平台没有资产时 feed 返回 undefined，清单原样保留，界面显示「暂无本平台安装包」。
  */
-async function applyLoopLiveRelease(
+const GITHUB_REPOS: Array<{ targetId: LocalTargetId; owner: string; repo: string }> = [
+  { targetId: 'loop', owner: 'lei-q', repo: 'loop-releases' },
+  { targetId: 'aigc-studio', owner: 'lei-q', repo: 'callfans-aigc-studio' }
+]
+
+async function applyGithubLiveReleases(
   entries: InstallerEntry[],
   env: TargetEnv
 ): Promise<InstallerEntry[]> {
-  if (!entries.some((entry) => entry.targetId === 'loop')) return entries
+  let current = entries
+  for (const { targetId, owner, repo } of GITHUB_REPOS) {
+    if (!current.some((entry) => entry.targetId === targetId)) continue
 
-  const release = await fetchLatestLoopRelease(env)
-  if (!release) return entries
+    const release = await fetchGithubAsset(owner, repo, env)
+    if (!release) continue
 
-  return entries.map((entry) =>
-    entry.targetId === 'loop'
-      ? withLiveDownload(entry, env, release, '安装包来自平台分发目录，新版本暂按文件大小校验')
-      : entry
-  )
-}
-
-/** AIGC Studio：GitHub Releases，按平台取对应资产（macOS 为 dmg） */
-async function applyAigcLiveRelease(
-  entries: InstallerEntry[],
-  env: TargetEnv
-): Promise<InstallerEntry[]> {
-  if (!entries.some((entry) => entry.targetId === 'aigc-studio')) return entries
-
-  const release = await fetchGithubAsset('lei-q', 'callfans-aigc-studio', env)
-  if (!release) return entries
-
-  return entries.map((entry) =>
-    entry.targetId === 'aigc-studio'
-      ? withLiveDownload(entry, env, release, '安装包来自 GitHub Releases，新版本暂按文件大小校验')
-      : entry
-  )
+    current = current.map((entry) =>
+      entry.targetId === targetId
+        ? withLiveDownload(entry, env, release, '安装包来自 GitHub Releases，新版本暂按文件大小校验')
+        : entry
+    )
+  }
+  return current
 }
 
 /**

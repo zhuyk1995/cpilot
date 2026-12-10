@@ -103,20 +103,24 @@ Intel Mac      → 只接受 x64，拿到 arm64 包等于装上打不开
 
 哈希取自发布的 `SHA256SUMS.txt`，与文件逐一对过。
 
-### Loop 0.1.22（平台分发目录）
+### Loop 0.1.38（GitHub Releases）
 
-分发目录 `https://share.callfansai.com/loop/` **目前只有 Windows 包**
-（`Loop_0.1.22_windows_x64-setup.exe`）。
+官方发布已迁到 `https://github.com/lei-q/loop-releases`，两个系统都有包：
 
-所以 macOS 上 Loop 会显示「暂无本平台安装包（现有：Windows）」。
-等目录里出现 `Looop_<版本>_aarch64.dmg` 之类的文件，**代码不用改**——
-`parseLoopDirectory` 已经会按平台自动认到。这是有意设计的：
-发布侧补文件即可，客户端不必跟着发版。
+| 平台 | 文件 | 大小 | sha256（前 16 位） |
+| --- | --- | --- | --- |
+| Windows x64 | `Loop_0.1.38_windows_x64-setup.exe` | 47.8 MB | `ef4623f83cb89d98` |
+| Windows arm64 | `Loop_0.1.38_windows_arm64-setup.exe` | 40.7 MB | `c734b7bdad659940` |
+| macOS arm64 | `Loop_0.1.38_macos_arm64.dmg` | 48.9 MB | `adeac50a38a33624` |
+| macOS x64 | `Loop_0.1.38_macos_x64.dmg` | 52.9 MB | `265060e0485bbf7c` |
+
+哈希取自 GitHub API 的资产 `digest` 字段，与文件逐一对过。
+`share.callfansai.com/loop/` 那个 HFS 目录（只有 Windows 一个包、无摘要）已不再使用。
 
 ## 五、macOS 上的已知限制（不是 bug，但要预期）
 
-1. **Loop 与 DeepSeek 没有 mac 安装包直链**：前者分发目录没放，后者官方没给。
-   界面显示「暂无本平台安装包」/「安装包准备中」，不会把用户丢到外部下载页。
+1. **DeepSeek 没有 mac 安装包直链**：官方没给稳定直链，界面显示「安装包准备中」，
+   不会把用户丢到外部下载页。（Loop 与 AIGC Studio 现在都有 mac 包，见上节。）
 2. **Claude / ChatGPT 没有直链**：两端都一样，走官网下载。
 3. **`claude` 同名**：mac 上 Claude Code 的可执行文件也叫 `claude`，
    开着终端时桌面 Claude 可能被判成「运行中」。后果只是多一条「重启才生效」提示，

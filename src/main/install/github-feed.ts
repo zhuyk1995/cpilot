@@ -13,6 +13,9 @@ export interface GithubRelease {
   version: string
   fileName: string
   downloadUrl: string
+  /** GitHub 会返回资产摘要（`sha256:<hex>`），有就带上，下载后可校验 */
+  sha256?: string
+  sizeHint?: string
 }
 
 export type AssetFilter = RegExp | ((fileName: string) => boolean)
@@ -20,6 +23,15 @@ export type AssetFilter = RegExp | ((fileName: string) => boolean)
 interface RawAsset {
   name: string
   url: string
+  sha256?: string
+  sizeHint?: string
+}
+
+/** `约 138MB`：给磁盘预检与界面提示用，与清单里 sizeHint 的写法保持一致 */
+const sizeHintOf = (bytes: unknown): string | undefined => {
+  const value = Number(bytes)
+  if (!Number.isFinite(value) || value <= 0) return undefined
+  return `约 ${Math.round(value / 1024 ** 2)}MB`
 }
 
 function matches(filter: AssetFilter, name: string): boolean {
@@ -36,9 +48,22 @@ function readAssets(payload: unknown): { version?: string; assets: RawAsset[] } 
   if (Array.isArray(body.assets)) {
     for (const item of body.assets) {
       if (!item || typeof item !== 'object') continue
-      const asset = item as { name?: unknown; browser_download_url?: unknown }
+      const asset = item as {
+        name?: unknown
+        browser_download_url?: unknown
+        digest?: unknown
+        size?: unknown
+      }
       if (typeof asset.name !== 'string' || typeof asset.browser_download_url !== 'string') continue
-      assets.push({ name: asset.name, url: asset.browser_download_url })
+      // digest 形如 `sha256:<64 位十六进制>`；其它算法（或老响应没有该字段）就不带摘要
+      const digest = typeof asset.digest === 'string' ? asset.digest : ''
+      const sha256 = /^sha256:([0-9a-f]{64})$/i.exec(digest)?.[1]?.toLowerCase()
+      assets.push({
+        name: asset.name,
+        url: asset.browser_download_url,
+        sha256,
+        sizeHint: sizeHintOf(asset.size)
+      })
     }
   }
   return { version, assets }
@@ -54,7 +79,13 @@ export function parseGithubRelease(payload: unknown, filter: AssetFilter): Githu
 
   for (const asset of assets) {
     if (!matches(filter, asset.name)) continue
-    return { version, fileName: asset.name, downloadUrl: asset.url }
+    return {
+      version,
+      fileName: asset.name,
+      downloadUrl: asset.url,
+      sha256: asset.sha256,
+      sizeHint: asset.sizeHint
+    }
   }
   return undefined
 }
@@ -73,7 +104,15 @@ export function selectGithubAsset(payload: unknown, env: TargetEnv = currentEnv(
   )
   if (!best) return undefined
   const hit = assets.find((asset) => asset.name === best)
-  return hit ? { version, fileName: hit.name, downloadUrl: hit.url } : undefined
+  return hit
+    ? {
+        version,
+        fileName: hit.name,
+        downloadUrl: hit.url,
+        sha256: hit.sha256,
+        sizeHint: hit.sizeHint
+      }
+    : undefined
 }
 
 /** 选版本最大的 release（latest 端点偶尔会指向预发布，这里再兜一层比较） */
