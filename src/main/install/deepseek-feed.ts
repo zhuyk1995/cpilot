@@ -166,11 +166,22 @@ export function readPeProductVersion(buffer: Buffer): string | undefined {
   const signatureAt = slice.indexOf(Buffer.from([0xbd, 0x04, 0xef, 0xfe]))
   if (signatureAt < 0) return undefined
 
-  const ms = slice.readUInt32LE(signatureAt + 8)
-  const ls = slice.readUInt32LE(signatureAt + 12)
+  return formatPeProductVersion(
+    slice.readUInt32LE(signatureAt + 8),
+    slice.readUInt32LE(signatureAt + 12)
+  )
+}
+
+/**
+ * 把 `VS_FIXEDFILEINFO` 的两个版本 DWORD 拼成 Windows 显示的形式。
+ *
+ * Windows 至少给三段：node.exe 的固定信息是 24.14.1.0，PowerShell 读出来是
+ * `24.14.1`；24.23.0.0 读出来是 `24.23.0`（CI 上就是这么炸的——裁到两段会得到
+ * `24.23`，与本机版本号对不上）。所以只裁第四段，前三段永远保留。
+ */
+export function formatPeProductVersion(ms: number, ls: number): string {
   const parts = [ms >>> 16, ms & 0xffff, ls >>> 16, ls & 0xffff]
-  // 末尾的 0 段没有信息量：0.2.2.0 → 0.2.2
-  while (parts.length > 2 && parts[parts.length - 1] === 0) parts.pop()
+  while (parts.length > 3 && parts[parts.length - 1] === 0) parts.pop()
   return parts.join('.')
 }
 

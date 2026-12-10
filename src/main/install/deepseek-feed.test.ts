@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   fetchLatestDeepseekVersion,
+  formatPeProductVersion,
   parsePeLayout,
   readPeProductVersion,
   resetDeepseekFeedCache,
@@ -21,9 +22,29 @@ const NODE_EXE = process.execPath
 const NODE_VERSION = process.versions.node
 
 test('从真实 PE 镜像读出 ProductVersion，与 Windows 一致', () => {
-  const buffer = readFileSync(NODE_EXE)
-  assert.equal(readPeProductVersion(buffer), NODE_VERSION)
+  const parsed = readPeProductVersion(readFileSync(NODE_EXE))
+  assert.ok(parsed, '真实 node.exe 必须能读出 ProductVersion')
+  // Windows 的 ProductVersion 至少三段，node.exe 的固定信息与 process.versions.node
+  // 在前三段上一致（第四段恒为 0，被裁掉）
+  const numbers = (version: string): number[] => version.split('.').map(Number)
+  assert.deepEqual(numbers(parsed).slice(0, 3), numbers(NODE_VERSION).slice(0, 3))
+  assert.ok(numbers(parsed).length >= 3, `至少三段，实际 ${parsed}`)
 })
+
+test('四个段的版本号只裁末尾的 0，前三段永远保留', () => {
+  // CI 上的 node.exe 固定信息是 24.23.0.0，Windows 读出来是 24.23.0；
+  // 曾经裁到两段得到 24.23，与本机版本号对不上，更新提示永远不亮
+  const pack = (a: number, b: number, c: number, d: number): [number, number] => [
+    ((a << 16) | b) >>> 0,
+    ((c << 16) | d) >>> 0
+  ]
+  assert.equal(formatPeProductVersion(...pack(24, 23, 0, 0)), '24.23.0')
+  assert.equal(formatPeProductVersion(...pack(10, 0, 26100, 9949)), '10.0.26100.9949')
+  assert.equal(formatPeProductVersion(...pack(0, 2, 2, 0)), '0.2.2')
+  assert.equal(formatPeProductVersion(...pack(1, 2, 0, 0)), '1.2.0')
+  assert.equal(formatPeProductVersion(...pack(0, 0, 0, 0)), '0.0.0')
+})
+
 
 test('资源段位置按节表解析，不靠固定窗口', () => {
   const layout = parsePeLayout(readFileSync(NODE_EXE))
