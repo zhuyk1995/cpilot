@@ -62,14 +62,43 @@ function requestOnce(
       }
       if (status >= 400 && status !== 416) {
         response.resume()
-        reject(new Error('下载失败，请检查网络后重试'))
+        // 4xx/5xx 是「服务器拒绝」，与「网络断开」要分开：前者重试也没用，
+        // 后者才是「检查网络」。统一成 install_failed 会让用户一直点重试。
+        reject(
+          Object.assign(new Error(`下载失败：HTTP ${status}`), {
+            code: status >= 500 ? 'server_error' : 'installer_download_failed'
+          })
+        )
         return
       }
       resolve({ status, stream: response })
     })
-    request.on('error', reject)
-    request.setTimeout(30_000, () => request.destroy(new Error('下载超时')))
+    request.on('error', (error) => {
+      // 连接阶段就失败（DNS、拒绝、超时）：这是网络问题，不是安装失败。
+      // 不归类的话界面只说「安装没有完成」，用户不知道该去查网络。
+      reject(Object.assign(error, { code: classifyNetworkError(error) }))
+    })
+    request.setTimeout(30_000, () =>
+      request.destroy(Object.assign(new Error('下载超时'), { code: 'timeout' }))
+    )
   })
+}
+
+/**
+ * 把底层 socket 错误归到统一的错误码。
+ *
+ * `error.code` 是 Node 自己挂的字符串（ECONNRESET / ENOTFOUND …），
+ * 这里只读一个字段，用 `in` 收窄即可，不必为它定义 schema。
+ */
+function classifyNetworkError(error: Error): 'network' | 'timeout' | 'installer_download_failed' {
+  if (!('code' in error)) return 'installer_download_failed'
+  const code = error.code
+  if (typeof code !== 'string') return 'installer_download_failed'
+  if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') return 'timeout'
+  if (/^(E(NOTFOUND|CONNREFUSED|CONNRESET|HOSTUNREACH|NETUNREACH|PIPE)|UND_ERR)/.test(code)) {
+    return 'network'
+  }
+  return 'installer_download_failed'
 }
 
 export async function downloadFile(
@@ -81,6 +110,24 @@ export async function downloadFile(
   redirects = 0
 ): Promise<DownloadResult> {
   if (redirects > 5) throw new Error('重定向次数过多')
+
+  /**
+   * 先报一次「正在连接」再发请求。
+   *
+   * 以前只在收到第一个字节后才 emit：DNS 解析、TLS 握手、GitHub 跳转
+   * 加起来可能十几秒，这段时间界面只有一个「进行中」标签、没有进度行，
+   * 用户看到的就是「点了没反应」。
+   */
+  if (redirects === 0) {
+    emit(onProgress, targetId, {
+      phase: 'download',
+      received: 0,
+      total: 0,
+      percent: 0,
+      bytesPerSecond: 0,
+      message: '正在连接下载服务器'
+    })
+  }
 
   const existing = existsSync(targetPath) ? (await stat(targetPath)).size : 0
   const headers: Record<string, string> = { 'user-agent': 'CPilot-Installer' }

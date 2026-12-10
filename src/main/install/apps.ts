@@ -10,7 +10,7 @@ import type {
   UninstallOutcome
 } from '../../shared/local'
 import { findTarget, isOfficialDownloadFor } from '../local/targets'
-import { errorText } from '../../shared/errors.ts'
+import { errorText, normalizeErrorCode, type ErrorCode } from '../../shared/errors.ts'
 import { evaluateDisk, formatGB } from '../../shared/disk.ts'
 import { loadInstallers, type InstallerEntry } from './manifest.ts'
 import { availableBytes } from './disk-space.ts'
@@ -202,6 +202,21 @@ export async function installApp(
     }
 
     try {
+      /**
+       * 先报「准备中」再查缓存。
+       *
+       * 复用判定要算一次 sha256：137MB 的包在慢盘上要好几秒，
+       * 这段时间一个事件都没有，界面看起来像没接上点击。
+       */
+      emit(options.onProgress, targetId, {
+        phase: 'download',
+        received: 0,
+        total: 0,
+        percent: 0,
+        bytesPerSecond: 0,
+        message: '正在准备下载'
+      })
+
       // 已经下好且摘要一致：直接进安装，不再重复拉 46MB
       const reused = await reuseDownload(entry, targetPath, options.onProgress, targetId)
       let received: number =
@@ -255,14 +270,16 @@ export async function installApp(
       })
       return result
     } catch (error) {
-      const raw = (error ?? {}) as { code?: unknown; message?: unknown }
-      const code =
-        raw.code === 'installer_verify_failed'
-          ? 'installer_verify_failed'
-          : raw.code === 'installer_incomplete'
-            ? 'installer_incomplete'
-            : 'install_failed'
+      /**
+       * 保留下载层已经归好的码。
+       *
+       * 以前这里只认 installer_verify_failed / installer_incomplete，
+       * 其余一律压成 install_failed：断网（ECONNRESET）、HTTP 4xx、超时
+       * 在界面上都变成同一句「安装没有完成」，用户既不知道该查网络，
+       * 也不知道重试有没有意义。现在下载层给的码原样透出，认不出的才兜底。
+       */
       const detail = error instanceof Error ? error.message : String(error)
+      const code = installErrorCode(error)
       const message = errorText(code)
       emit(options.onProgress, targetId, {
         phase: 'error',
@@ -283,6 +300,20 @@ export async function installApp(
   } finally {
     inflight.delete(targetId)
   }
+}
+
+/**
+ * 安装链路上的异常 → 统一错误码。
+ *
+ * 下载层已经归好 network / timeout / installer_incomplete 等码，
+ * 这里只做「认不认识」的判断，认不出的一律 install_failed。
+ */
+function installErrorCode(error: unknown): ErrorCode {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return 'install_failed'
+  const raw = error.code
+  if (typeof raw !== 'string') return 'install_failed'
+  const normalized = normalizeErrorCode(raw)
+  return normalized === 'unknown' ? 'install_failed' : normalized
 }
 
 /**

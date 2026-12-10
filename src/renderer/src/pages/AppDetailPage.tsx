@@ -126,6 +126,8 @@ export function AppDetailPage() {
     created?: boolean
   } | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** 上一次安装失败：顶部横幅据此给出「重新下载」，而不是让用户自己去底下找按钮 */
+  const [installFailed, setInstallFailed] = useState(false)
   const [disabled, setDisabled] = useState(false)
 
   const [access, setAccess] = useState<AccessSnapshot | null>(null)
@@ -193,6 +195,7 @@ export function AppDetailPage() {
     if (!progress) return
     if (progress.phase === 'done' || progress.phase === 'error') {
       setInstalling(false)
+      setInstallFailed(progress.phase === 'error')
       setMessage(progress.phase === 'error' ? failureText(progress) : (progress.message ?? null))
       redetect(true)
       void refreshAccess()
@@ -317,13 +320,16 @@ export function AppDetailPage() {
       return
     }
     setInstalling(true)
+    setInstallFailed(false)
     setMessage(null)
     try {
       const result = await api.install(app.id)
+      setInstallFailed(!result.ok)
       setMessage(outcomeText(result, '安装程序已启动'))
       if (result.ok) redetect(true)
     } catch (error) {
       console.warn('[renderer] install app failed', error)
+      setInstallFailed(true)
       setMessage(failureText({ ok: false }))
     } finally {
       setInstalling(false)
@@ -481,6 +487,28 @@ export function AppDetailPage() {
         </span>
         {scannedLabel && <span className="text-muted-2">· 检测于 {scannedLabel}</span>}
       </div>
+
+      {/*
+        结果消息必须贴着操作发生的位置。
+        原先它渲染在页面最底部（「管理」卡片之下），而「下载安装」按钮在顶部：
+        下载失败时用户停在顶部，看到的是按钮恢复原状、什么都没变，
+        滚动到底才会发现一行红字——现象就是「点了没反应」。
+      */}
+      {message && (
+        <Banner
+          className="mt-4"
+          tone={installing ? 'info' : 'warn'}
+          action={
+            !installing && installFailed ? (
+              <Button size="sm" variant="outline" onClick={() => void handleInstall()}>
+                重新下载
+              </Button>
+            ) : undefined
+          }
+        >
+          {message}
+        </Banner>
+      )}
 
       {!loading && !pending && !installed && (
         <Banner
@@ -711,7 +739,7 @@ export function AppDetailPage() {
         />
       </Card>
 
-      {message && <p className="mt-3 max-w-[620px] text-[13px] leading-[1.7] text-ink-2">{message}</p>}
+      {/* 消息统一在顶部横幅渲染，这里不再重复一份（否则同一句话出现两次） */}
 
       {cliCommand && (
         <p className="mt-6 text-[12px] text-muted-2">

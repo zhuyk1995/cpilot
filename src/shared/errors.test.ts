@@ -47,6 +47,25 @@ test('是否可重试跟着码走：改配置/充值/登录的为 false', () => 
   assert.equal(errorCopy('nope').retryable, true)
 })
 
+/**
+ * 下载失败不能一律说「安装没有完成」：用户要据此决定是查网络、
+ * 等一会儿，还是重试也没用。
+ */
+test('下载失败按原因分文案，网络与安装失败不能混为一谈', () => {
+  assert.match(errorText('network'), /网络/)
+  assert.match(errorText('installer_download_failed'), /网络|下载/)
+  assert.match(errorText('installer_incomplete'), /不完整/)
+  assert.match(errorText('server_error'), /服务/)
+
+  // 这三条都得能原地点一次重试，否则用户只能重开应用
+  assert.equal(isRetryable('network'), true)
+  assert.equal(isRetryable('installer_download_failed'), true)
+  assert.equal(isRetryable('installer_incomplete'), true)
+
+  // 旧码仍然认得，不能因为新增码把老调用方打断
+  assert.equal(normalizeErrorCode('installer_download_failed'), 'installer_download_failed')
+})
+
 test('withErrorCopy：只改失败结果，成功结果原样返回', () => {
   const failed = withErrorCopy({
     ok: false,
