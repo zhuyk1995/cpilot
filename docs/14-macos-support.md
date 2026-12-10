@@ -10,8 +10,9 @@
 
 **下载源、探测路径、运行状态、安装/卸载、自动更新这五条链路都已按平台分流**，
 Windows 上通过注入 `{ platform: 'darwin', arch: 'arm64' | 'x64' }` 跑通了选择逻辑
-（262 项测试全绿）。但**真机行为（dmg 挂载、pkg 提权、pkill 重启、图标与签名）
-只能在 mac 上验**，本机无法覆盖。
+（418 项测试全绿）。但**真机行为（dmg 挂载、Gatekeeper、`~/Library` 读写、
+pkg 提权、pkill 重启、图标与签名）只能在 mac 上验**，本机无法覆盖——
+截至 2026-12-10 仍**没有一次 mac 真机记录**，见「五之二」。
 
 ## 一、为什么之前会在 mac 上下到 Windows 包
 
@@ -87,7 +88,7 @@ Intel Mac      → 只接受 x64，拿到 arm64 包等于装上打不开
 | 安装 dmg | `open <dmg>` 挂载，提示拖到「应用程序」 | **未验证**（真机） |
 | 安装 pkg | `installer -pkg ... -target /`，osascript 提权 | **未验证**（真机） |
 | 卸载 | `.app` 移到废纸篓（可恢复），不是 `rm` | **未验证**（真机） |
-| 自动更新 | 已有 `pickAsset(assets, platform, arch)`；本次修正了架构降级方向 | 单测：`feed.test.ts` 15 条 |
+| 自动更新 | 清单没有本机包时 `hasUpdate=false`（2026-12-10 修：原先只看版本号，mac 会误报「新版本」但按钮禁用） | 单测：`feed.test.ts` 16 条 + `updater.test.ts` 8 条（含 mac 拿 win32 清单的用例）；用真实线上清单验过 |
 
 ## 四、平台资源现状（2026-12-02 实测）
 
@@ -130,6 +131,53 @@ Intel Mac      → 只接受 x64，拿到 arm64 包等于装上打不开
    正式对外发布前必须补 Developer ID 签名与公证，否则用户会被 Gatekeeper 拦住。
 5. **dmg 不做静默安装**：只挂载并提示拖拽。自动拷贝到 `/Applications` 在无 mac 的
    情况下无法验证权限与同名覆盖行为，宁可交给 Finder。
+
+### 自动更新：mac 上不再误报（2026-12-10 修）
+
+清单 `share.callfansai.com/cpilot/latest.json` 目前**只有 win32 资产**。
+原来的判断只看版本号，于是 macOS 上：
+
+| 现象 | 原因 |
+| --- | --- |
+| 标题栏挂出「新版本 0.1.6」 | `hasUpdate = isNewerVersion(...)`，没看 `pickAsset` 结果 |
+| 托盘菜单多一条「更新至 0.1.6」 | 同上，`onAvailable` 照常推送 |
+| 点开弹窗按钮禁用 | `asset === undefined`，按钮 `disabled={!result.asset}` |
+| 设置页「检查更新」报错 | 走 `failureText`，显示「没有适合本机的安装包」 |
+
+用户看到「能升级」却永远升不了。现在 `hasUpdate = 版本更新 && 本机有包`，
+mac 上的结论是 `hasUpdate=false`、`code=update_asset_missing`，
+界面照旧显示「检查更新」按钮，点一下得到「已是最新版本」。
+缺包的事实留在日志与 `code` 里，供诊断用，不再推到界面上。
+
+真机可复现的判据：mac 上设置 → 版本 →「检查更新」，不应出现红色错误，
+标题栏不应出现「新版本」胶囊。
+
+### 配置落点（代码层已断言，真机仍需写一次）
+
+| 应用 | macOS 落点 | 状态 |
+| --- | --- | --- |
+| Claude 桌面端 | `~/Library/Application Support/Claude/configLibrary/<appliedId>.json` | 路径由 `claudeDataDirsFor('darwin', …)` 断言；真机写入未验 |
+| ChatGPT | `~/.codex/config.toml`（两端同一相对位置） | 同上 |
+| Claude Code | `~/.claude/settings.json`（两端同一相对位置） | 同上 |
+
+`claudeDataDirsFor` 是纯函数，`targets.test.ts` 里直接断言 mac 只有一处
+（没有 Windows 的 `Claude-3p` 变体），并锁住 ChatGPT 不许改到
+`Application Support`——那边官方没有这个目录。
+
+## 五之二、这台机器（Windows）验不了的部分
+
+以下四项必须 mac 真机，本仓库当前**没有**任何一次真机记录：
+
+| # | 验证点 | 为什么 Windows 上验不了 |
+| --- | --- | --- |
+| 1 | dmg 能否挂载、拖拽安装 | 需要在 mac 上 `open` 挂载 HFS+/APFS 镜像；Windows 无对应行为 |
+| 2 | Gatekeeper 拦截提示与绕过 | 需要真实 `com.apple.quarantine` 属性与 Gatekeeper 判定 |
+| 3 | `~/Library/Application Support` 读写 | 需要在真实 mac 上让 Claude 生成 `configLibrary`，再写回读 |
+| 4 | 自动更新跳过 | ✅ **已在 Windows 上验完**：用真实线上清单跑 `createUpdater({platform:'darwin'})`，`hasUpdate=false` |
+
+第 4 项之所以能提前验：更新链路里平台是注入参数，`pickAsset` 也是纯函数，
+用线上 `latest.json`（只有 win32 资产）+ `platform:'darwin'` 就能得到 mac 的真实结论。
+第 1–3 项依赖真实文件系统与系统策略，没有等价替代。
 
 ## 六、mac 真机验收清单
 

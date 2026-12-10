@@ -99,9 +99,18 @@ export function createUpdater(options: UpdaterOptions): Updater {
     }
 
     const release: UpdateRelease = feed.release
-    const hasUpdate = isNewerVersion(release.version, options.currentVersion)
-    const asset = hasUpdate ? pickAsset(release.assets, platform, arch) : undefined
-    const missingAsset = hasUpdate && !asset
+    const newer = isNewerVersion(release.version, options.currentVersion)
+    const asset = newer ? pickAsset(release.assets, platform, arch) : undefined
+    /**
+     * 只有「版本更新」且「本机拿得到包」才算可更新。
+     *
+     * 早先只看版本号：清单只有 win32 资产时，macOS 上照样 hasUpdate=true，
+     * 标题栏挂出「新版本 0.1.6」、托盘也加一条，点开弹窗按钮却是禁用的，
+     * 提示「这个新版本没有适合本机的安装包」——用户以为能升，实际永远升不了。
+     * 没有本机包就是「本机没有更新」，缺包的事实留在 code 里给日志与诊断用。
+     */
+    const hasUpdate = newer && Boolean(asset)
+    const missingAsset = newer && !asset
 
     const result: UpdateCheckResult = {
       ok: true,
@@ -122,7 +131,7 @@ export function createUpdater(options: UpdaterOptions): Updater {
     if (okKey !== lastLoggedKey) {
       lastLoggedKey = okKey
       options.logger(
-        `update check ok: current=${result.current} latest=${release.version} hasUpdate=${hasUpdate} asset=${asset?.name ?? '-'}`
+        `update check ok: current=${result.current} latest=${release.version} hasUpdate=${hasUpdate} asset=${asset?.name ?? '-'}${result.code ? ` code=${result.code}` : ''}`
       )
     }
 

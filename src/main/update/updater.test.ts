@@ -173,17 +173,26 @@ test('60 秒内重复检查复用缓存，force 会重新请求', async () => {
   }
 })
 
-test('新版本没有匹配安装包时给出 update_asset_missing，不误报可下载', async () => {
+test('新版本没有本机安装包时不算可更新（mac 拿到只有 exe 的清单）', async () => {
   await withFeed('9.9.9', async (baseUrl) => {
-    const { updater, dir } = await makeUpdater(baseUrl, { platform: 'linux', arch: 'x64' })
+    // 清单里只有 CPilot-Setup-x64.exe（platform: win32），模拟线上只有 Windows 资产
+    const notified: string[] = []
+    const { updater, dir } = await makeUpdater(baseUrl, {
+      platform: 'darwin',
+      arch: 'arm64',
+      onAvailable: (result) => notified.push(result.release?.version ?? '')
+    })
     try {
       const checked = await updater.check(true)
       assert.equal(checked.ok, true)
-      assert.equal(checked.hasUpdate, true)
+      // 版本确实更新了，但本机拿不到包：不能报「可更新」
+      assert.equal(checked.hasUpdate, false, 'mac 上不能因为清单只有 exe 就报可更新')
       assert.equal(checked.code, 'update_asset_missing')
       assert.equal(checked.asset, undefined)
+      assert.deepEqual(notified, [], '没有本机包时不该推「发现新版本」')
       const downloaded = await updater.download()
       assert.equal(downloaded.ok, false)
+      assert.equal(downloaded.code, 'update_asset_missing')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

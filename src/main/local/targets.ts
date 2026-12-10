@@ -352,7 +352,28 @@ export function processNamesFor(
   return target.processNames ?? []
 }
 
-/** Claude 桌面端的数据目录（第三方部署模式落在 Claude-3p，标准安装落在 Claude） */
-export const CLAUDE_DATA_DIRS = isWin
-  ? [join(localAppData, 'Claude-3p'), join(localAppData, 'Claude'), join(appData, 'Claude')]
-  : [join(home, 'Library', 'Application Support', 'Claude')]
+/**
+ * Claude 桌面端的数据目录：第三方部署模式落在 Claude-3p，标准安装落在 Claude。
+ *
+ * 抽成纯函数是为了能在 Windows 上断言 mac 的落点——真机上写一次才算数，
+ * 但路径算错（少一层 Application Support、用了反斜杠）这种错误不必等 mac。
+ * mac 上只有 `~/Library/Application Support/Claude` 一处：那边没有 3p 变体。
+ */
+export function claudeDataDirsFor(
+  platform: NodeJS.Platform,
+  paths: { home: string; localAppData: string; appData: string }
+): string[] {
+  if (platform === 'darwin') {
+    return [join(paths.home, 'Library', 'Application Support', 'Claude')]
+  }
+  return [
+    join(paths.localAppData, 'Claude-3p'),
+    join(paths.localAppData, 'Claude'),
+    join(paths.appData, 'Claude')
+  ]
+}
+
+export const CLAUDE_DATA_DIRS = claudeDataDirsFor(
+  process.platform,
+  { home, localAppData, appData }
+)
