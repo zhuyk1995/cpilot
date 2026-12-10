@@ -60,8 +60,12 @@ import {
 import { fetchBalance, fetchEntitlements } from './api/billing'
 import { fetchUsage, fetchUsageLogs } from './api/usage'
 import { buildDashboard } from './dashboard'
-import { buildLogPage, failedLogPage, normalizeQuery } from './request-log'
-import type { RequestLogPage, RequestLogQuery } from '../shared/requests'
+import { buildLogPage, buildModelOptions, failedLogPage, normalizeQuery } from './request-log'
+import type {
+  RequestLogModelOptions,
+  RequestLogPage,
+  RequestLogQuery
+} from '../shared/requests'
 import { buildDiagnosticsBundle } from './diagnostics/bundle'
 import { clearAuth, readAuth, writeAuth, type SecretCipher } from './auth/store'
 import { resolveProfile } from './auth/profile'
@@ -1202,6 +1206,46 @@ async function registerIpc(): Promise<void> {
         const apiError = error instanceof ApiError ? error : undefined
         log('ipc', 'api:logs', 'failed', apiError?.code ?? String(error))
         return failedLogPage(apiError?.code ?? 'unknown')
+      }
+    }
+  )
+
+  /**
+   * 模型筛选的选项：`usage?groupBy=model` 的 series，与概览「模型消耗分布」同一口径。
+   *
+   * 只跟随 sourceApp：按应用筛过之后，再列出别的应用用过的模型，选了就是空表。
+   * 不跟随 model / status —— 否则选完模型，下拉里就只剩这一个选项，改不回去了。
+   */
+  handle(
+    'api:log-models',
+    async (_event, payload: { sourceApp?: string; days?: number } = {}): Promise<RequestLogModelOptions> => {
+      const access = await currentAccessToken()
+      if (!access.ok) return { ok: false, code: access.code, options: [] }
+
+      const query = normalizeQuery({ days: payload.days, sourceApp: payload.sourceApp })
+      const to = new Date()
+      const from = new Date(to.getTime() - (query.days - 1) * 86_400_000)
+      const client = { baseUrl: API_BASE, logger: httpLog }
+      try {
+        const report = await fetchUsage(client, access.token, {
+          from: from.toISOString(),
+          to: to.toISOString(),
+          bucket: 'day',
+          groupBy: 'model',
+          ...(query.sourceApp ? { sourceApp: query.sourceApp } : {})
+        })
+        const options = buildModelOptions(report)
+        log('ipc', 'api:log-models', 'ok', `${options.length} models`)
+        return { ok: true, options }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          await clearAuth(userDataDir)
+          log('ipc', 'api:log-models', 'failed', error.code)
+          return { ok: false, code: 'session_expired', options: [] }
+        }
+        const apiError = error instanceof ApiError ? error : undefined
+        log('ipc', 'api:log-models', 'failed', apiError?.code ?? String(error))
+        return { ok: false, code: apiError?.code ?? 'unknown', options: [] }
       }
     }
   )

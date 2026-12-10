@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
-import type { RequestLogPage, RequestLogQuery } from '../shared/requests'
+import type {
+  RequestLogModelOptions,
+  RequestLogPage,
+  RequestLogQuery
+} from '../shared/requests'
 import type { AppearanceSnapshot, ThemePreference } from '../shared/appearance'
 import type { ProfileResult } from '../shared/profile'
 import type {
@@ -124,7 +128,10 @@ const api = {
       ipcRenderer.invoke('api:dashboard', payload ?? {}),
     /** 请求明细分页：概览「查看全部」用 */
     logs: (query?: RequestLogQuery): Promise<RequestLogPage> =>
-      ipcRenderer.invoke('api:logs', query ?? {})
+      ipcRenderer.invoke('api:logs', query ?? {}),
+    /** 请求明细的模型筛选项：usage?groupBy=model，只含窗口内真用过的模型 */
+    logModels: (payload?: { sourceApp?: string; days?: number }): Promise<RequestLogModelOptions> =>
+      ipcRenderer.invoke('api:log-models', payload ?? {})
   },
   auth: {
     status: (): Promise<{ loggedIn: boolean; expiresAt: number | null; needsRefresh: boolean }> =>

@@ -46,3 +46,20 @@ export interface RequestLogQuery {
   /** 回看天数，默认 30，最大 400（接口窗口上限） */
   days?: number
 }
+
+/** 模型筛选项：来自 usage?groupBy=model，只收这一个窗口里真用过的模型 */
+export interface RequestLogModelOption {
+  /** 原始模型 id，直接回传给 usage/logs 的 model 参数（接口是精确匹配） */
+  id: string
+  /** 该模型在这个窗口里的消耗（积分），用于排序与副标题 */
+  cost: number
+  /** 该模型在这个窗口里的请求数 */
+  requests: number
+}
+
+export interface RequestLogModelOptions {
+  ok: boolean
+  code?: string
+  message?: string
+  options: RequestLogModelOption[]
+}

@@ -18,7 +18,11 @@ import type {
   VaultStatus
 } from '@shared/local'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
-import type { RequestLogPage, RequestLogQuery } from '@shared/requests'
+import type {
+  RequestLogModelOptions,
+  RequestLogPage,
+  RequestLogQuery
+} from '@shared/requests'
 import type { AppearanceSnapshot, ThemePreference } from '@shared/appearance'
 import type { ProfileResult } from '@shared/profile'
 import type {
@@ -176,6 +180,7 @@ export interface CpilotApiGroup {
   models: () => Promise<ModelCatalogResult>
   dashboard: (payload?: { sourceApp?: string }) => Promise<DashboardResult>
   logs: (query?: RequestLogQuery) => Promise<RequestLogPage>
+  logModels: (payload?: { sourceApp?: string; days?: number }) => Promise<RequestLogModelOptions>
 }
 
 export interface CpilotRotateKeyResult {

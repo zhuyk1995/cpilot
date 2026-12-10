@@ -6,8 +6,13 @@
  * 而且不能被 offset 的边界（刚好取满最后一页）骗到。
  */
 
-import type { UsageLogItem, UsageLogPage } from '../main/api/usage.ts'
-import type { RequestLogItem, RequestLogPage, RequestLogQuery } from '../shared/requests.ts'
+import type { UsageLogItem, UsageLogPage, UsageReport } from '../main/api/usage.ts'
+import type {
+  RequestLogItem,
+  RequestLogModelOption,
+  RequestLogPage,
+  RequestLogQuery
+} from '../shared/requests.ts'
 
 export const DEFAULT_LIMIT = 20
 export const MAX_LIMIT = 200
@@ -39,6 +44,27 @@ export function normalizeQuery(query: RequestLogQuery = {}): {
 export function toCredit(micro: number): number {
   if (!Number.isFinite(micro)) return 0
   return Math.round(micro) / 1_000_000
+}
+
+/**
+ * 模型筛选项：从 `usage?groupBy=model` 的 series 里取。
+ *
+ * 为什么不用 `/public/models` 目录（77 个 id）：目录里绝大多数模型这个账号从没调用过，
+ * 列出来选了也是空表。这里只保留窗口内真有请求的，按消耗降序——
+ * 与概览「模型消耗分布」同一口径，用户看到的第一项就是他花钱最多的那个。
+ *
+ * 窗口内消耗为 0 的模型也保留：qwen3-vl-plus 这类可能只跑了几次，
+ * 按消耗过滤会让「我明明调过」变成筛不到。
+ */
+export function buildModelOptions(report: UsageReport): RequestLogModelOption[] {
+  return report.series
+    .map((series) => ({
+      id: series.id || series.label,
+      cost: toCredit(series.points.reduce((sum, point) => sum + point.costMicro, 0)),
+      requests: series.points.reduce((sum, point) => sum + point.requests, 0)
+    }))
+    .filter((option) => Boolean(option.id))
+    .sort((a, b) => b.cost - a.cost || b.requests - a.requests)
 }
 
 export function mapLogItem(item: UsageLogItem): RequestLogItem {
