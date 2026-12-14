@@ -13,6 +13,11 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.2.1 · 2026-12-14 · 修复旧数据迁移
+
+- 改名迁移改为可重入：Electron 启动早期就会创建新的 userData 目录，现在不再因为「目录已存在」跳过迁移，而是按 `.onekit-migrated` 标记判断，缺什么补什么、不覆盖新版本已写下的文件
+- 跳过 `Cache` / `GPUCache` / `Singleton*` 等易被旧进程锁住的目录，避免旧版本正在运行时迁移留下半成品
+
 ## 0.2.0 · 2026-12-14 · 更名为 Onekit
 
 - 客户端、窗口标题、托盘、安装包与快捷方式统一改名 Onekit；应用 ID 改为 `com.onekit.desktop`，安装包名变为 `Onekit-Setup-<版本>-<架构>.exe` / `Onekit-<版本>-<架构>.dmg`
