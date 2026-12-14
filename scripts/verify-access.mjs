@@ -13,9 +13,9 @@
  *
  * 尾号一致 = 同一把；不一致 = 被别的工具改过，或压根没写进去。
  *
- * Loop / DeepSeek / AIGC Studio 是自管理应用，CPilot 按设计不写它们的配置
- * （writeAccess 直接返回 not_configurable），这里只报它们自己的 apiKey 是否为空，
- * 用来解释「为什么打开 Loop 没有 sk」。
+ * DeepSeek Harness 的密钥在 <DSH_HOME>/.credentials.yaml，端点在 <DSH_HOME>/cordis.patch.yml，
+ * readAccess('deepseek') 已经把两者都读出来；Loop / CallFans Lite 同理。
+ * 只有 AIGC Studio 用平台账号登录、没有可验证的用户密钥。
  *
  * 用法：npm run verify:access
  */
@@ -52,17 +52,7 @@ function mtimeOf(path) {
   }
 }
 
-/** Loop / DeepSeek / AIGC Studio 自己的配置，CPilot 不碰 */
-function selfManagedKeys() {
-  const loop = readJson(join(home, '.loop', 'settings.json'))
-  const providers = loop?.providers ?? {}
-  return Object.entries(providers).map(([id, item]) => ({
-    app: 'loop',
-    provider: id,
-    baseUrl: item?.baseUrl ?? '',
-    keyLength: String(item?.apiKey ?? '').length
-  }))
-}
+
 
 const { hint, updatedAt } = vaultHint()
 console.log(`CPilot vault      ${vaultPath}`)
@@ -99,14 +89,8 @@ for (const row of rows) {
   }
 }
 
-console.log('\n自管理应用（CPilot 按设计不写这些配置，需在应用内自己填）：')
-for (const item of selfManagedKeys()) {
-  console.log(
-    `  ${item.app} / ${item.provider}  baseUrl=${item.baseUrl || '-'}  apiKey=${
-      item.keyLength > 0 ? `已填（${item.keyLength} 字符）` : '空'
-    }`
-  )
-}
+console.log('\n自管理应用（CPilot 按设计不写配置）：')
+console.log('  aigc-studio 用平台账号登录、云端网关计费，没有可验证的用户密钥')
 
 const problems = []
 
