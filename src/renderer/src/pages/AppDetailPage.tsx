@@ -211,8 +211,8 @@ export function AppDetailPage() {
 
   const installed = Boolean(state?.installed)
   const isCli = app.id === 'claude-code'
-  // DeepSeek / AIGC Studio 的模型信息在应用内设置；Loop 与 CallFans Lite 支持由 CPilot 写入
-  const selfManaged = app.id === 'deepseek' || app.id === 'aigc-studio'
+  // AIGC Studio 的模型信息在应用内设置；DeepSeek / Loop / CallFans Lite 支持由 CPilot 写入
+  const selfManaged = app.id === 'aigc-studio'
   const connected = Boolean(access?.configured ?? state?.connected)
   const version = state?.version
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`

@@ -220,14 +220,15 @@ test('only 限定单应用：装了两个也只写指定的那个', async () => 
   })
 })
 
-test('运行中的应用进 needsRestart；DeepSeek / AIGC Studio 永不代写', async () => {
+test('运行中的应用进 needsRestart；AIGC Studio 永不代写', async () => {
   await withShadow(async ({ userDataDir }) => {
     await writeGateway(userDataDir, { baseUrl: 'https://gw.example' })
     await writeApiKey(userDataDir, cipher, KEY)
 
-    // deepseek / aigc-studio 装了也不该出现在 total 里（SELF_MANAGED_TARGETS 过滤）
+    // aigc-studio 装了也不该出现在 total 里（SELF_MANAGED_TARGETS 过滤）
+    // DeepSeek 已改为可写入（另见 self-managed.test.ts），这里只保留 aigc-studio
     const result = await autoProvisionInstalled(userDataDir, cipher, {
-      report: fakeReport(['claude-code', 'deepseek', 'aigc-studio'], ['claude-code'])
+      report: fakeReport(['claude-code', 'aigc-studio'], ['claude-code'])
     })
 
     assert.equal(result.total, 1)

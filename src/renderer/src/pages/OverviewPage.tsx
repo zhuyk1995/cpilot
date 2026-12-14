@@ -101,8 +101,8 @@ export function OverviewPage() {
     id,
     installed: appState.installed,
     connected: Boolean(appState.connected),
-    // DeepSeek / AIGC Studio 在应用内自己设置，CPilot 不代写配置
-    selfManaged: id === 'deepseek' || id === 'aigc-studio',
+    // AIGC Studio 在应用内自己设置，CPilot 不代写配置
+    selfManaged: id === 'aigc-studio',
     disabled: hiddenApps.includes(id)
   }))
 

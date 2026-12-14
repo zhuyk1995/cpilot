@@ -29,11 +29,11 @@ test('已接入的默认不动，只有 force 才重写', () => {
   assert.equal(needsProvision(connected, { force: true }), true)
 })
 
-test('DeepSeek / AIGC Studio 在应用内自配；Loop 与 CallFans Lite 可写入', () => {
-  assert.equal(needsProvision(state('deepseek')), false)
+test('AIGC Studio 在应用内自配；DeepSeek / Loop / CallFans Lite 可写入', () => {
   assert.equal(needsProvision(state('aigc-studio')), false)
   assert.equal(needsProvision(state('aigc-studio'), { force: true }), false)
-  // 这两个有自己的配置文件，未接入时需要写
+  // 这三个有自己的配置落点，未接入时需要写
+  assert.equal(needsProvision(state('deepseek')), true)
   assert.equal(needsProvision(state('loop')), true)
   assert.equal(needsProvision(state('callfans-lite')), true)
 })

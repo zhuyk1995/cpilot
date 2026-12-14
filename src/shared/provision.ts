@@ -1,12 +1,11 @@
 import type { LocalAppState, LocalTargetId } from './local'
 
 /**
- * 只有这两个目标的模型与密钥完全由应用自己管理（没有可安全写入的配置落点）：
- *   DeepSeek 客户端不接受自定义网关；
- *   AIGC Studio 的配置格式未确认。
- * Loop 与 CallFans Lite 已经支持写入（各有自己的 JSON 配置），不在此列。
+ * 只有 AIGC Studio 的模型与密钥完全由应用自己管理：它用平台账号登录、走云端网关按点数计费，
+ * 没有可写入的用户密钥。
+ * DeepSeek Harness 通过 credentials + cordis.patch.yml 接入；Loop / CallFans Lite 各有 JSON 配置，均不在此列。
  */
-export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['deepseek', 'aigc-studio']
+export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['aigc-studio']
 
 export interface ProvisionScope {
   /** 只处理这一个应用（安装完成后用） */

@@ -5,7 +5,7 @@ import { buildChecklist, type ChecklistApp } from './checklist.ts'
 const claude: ChecklistApp = { id: 'claude', installed: true, connected: false }
 const chatgpt: ChecklistApp = { id: 'chatgpt', installed: true, connected: false }
 const code: ChecklistApp = { id: 'claude-code', installed: true, connected: false }
-const deepseek: ChecklistApp = { id: 'deepseek', installed: true, connected: false, selfManaged: true }
+const studio: ChecklistApp = { id: 'aigc-studio', installed: true, connected: false, selfManaged: true }
 const missing: ChecklistApp = { id: 'loop', installed: false, connected: false }
 
 function state(view: ReturnType<typeof buildChecklist>, id: string) {
@@ -69,12 +69,12 @@ test('全部就绪：三步完成，可以收起', () => {
   assert.equal(view.firstPendingAppId, undefined)
 })
 
-test('不代配的应用（DeepSeek/Loop）与停用的应用不阻塞完成', () => {
+test('不代配的应用（AIGC Studio）与停用的应用不阻塞完成', () => {
   const view = buildChecklist({
     detected: true,
     authChecked: true,
     loggedIn: true,
-    apps: [{ ...claude, connected: true }, deepseek, { ...chatgpt, disabled: true }]
+    apps: [{ ...claude, connected: true }, studio, { ...chatgpt, disabled: true }]
   })
 
   assert.equal(view.managedCount, 1)

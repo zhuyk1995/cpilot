@@ -197,6 +197,70 @@ function readCallfansLite(): AccessSnapshot {
   }
 }
 
+/**
+ * DeepSeek Harness（dsh）的接入落点：
+ *   <DSH_HOME>/.credentials.yaml  凭据引用（version: 1 + refs）
+ *   <DSH_HOME>/cordis.patch.yml   插件配置覆盖（把官方 provider 的 baseURL 指到平台网关）
+ * DSH_HOME 默认 ~/.dsh，可用环境变量 DSH_HOME 覆盖。
+ */
+export function dshHomePath(): string {
+  return process.env['DSH_HOME'] || join(homedir(), '.dsh')
+}
+
+export function dshCredentialsPath(): string {
+  return join(dshHomePath(), '.credentials.yaml')
+}
+
+export function dshPatchPath(): string {
+  return join(dshHomePath(), 'cordis.patch.yml')
+}
+
+/** 凭据文档里 refs 段下的一个引用值 */
+function readCredentialRef(text: string, ref: string): string | undefined {
+  const lines = text.split(/\r?\n/)
+  let inRefs = false
+  for (const line of lines) {
+    if (/^refs:\s*$/.test(line)) {
+      inRefs = true
+      continue
+    }
+    if (/^\S/.test(line)) inRefs = false
+    if (!inRefs) continue
+    const match = new RegExp(`^\\s{2}${ref}:\\s*(.+?)\\s*$`).exec(line)
+    if (match) return match[1].replace(/^["']|["']$/g, '')
+  }
+  return undefined
+}
+
+/** patch 里第一个 baseURL（Harness 的 patch 是按行整体替换，这里只用于读取结果） */
+function patchBaseUrl(text: string): string | undefined {
+  return /baseURL:\s*["']?([^"'\s#]+)/.exec(text)?.[1]
+}
+
+/** DeepSeek Harness：已存 DEEPSEEK_API_KEY 且端点已指到平台网关才算「已配置」 */
+function readDeepseek(): AccessSnapshot {
+  const patchPath = dshPatchPath()
+  const credPath = dshCredentialsPath()
+  const hasPatch = existsSync(patchPath)
+  const patch = hasPatch ? (readFileSyncSafe(patchPath) ?? '') : ''
+  const credential = existsSync(credPath) ? readCredentialRef(readFileSyncSafe(credPath) ?? '', 'DEEPSEEK_API_KEY') : undefined
+  const baseUrl = patchBaseUrl(patch)
+  const onPlatform = Boolean(baseUrl && /api\.callfansai\.com/i.test(baseUrl))
+  const note = !hasPatch
+    ? '先打开一次 DeepSeek Harness，再点「重新检测」'
+    : credential && !onPlatform
+      ? '已存密钥，但端点仍指向官方 API'
+      : undefined
+  return {
+    configured: Boolean(credential) && onPlatform,
+    baseUrl,
+    tokenTail: tailOf(credential),
+    configPath: hasPatch ? patchPath : credPath,
+    method: 'Harness 设置',
+    note
+  }
+}
+
 /** 读某个目标的接入态；任何解析失败都降级为空态，不抛错打断整页检测 */
 export async function readAccess(
   targetId: LocalTargetId,
@@ -205,7 +269,7 @@ export async function readAccess(
   try {
     if (targetId === 'claude-code') return await readClaudeCode()
     if (targetId === 'chatgpt') return await readChatGpt()
-    if (targetId === 'deepseek') return readSelfManaged('DeepSeek')
+    if (targetId === 'deepseek') return readDeepseek()
     if (targetId === 'loop') return readLoop()
     if (targetId === 'callfans-lite') return readCallfansLite()
     if (targetId === 'aigc-studio') return readSelfManaged('AIGC Studio')
@@ -466,6 +530,115 @@ function planCallfansLite(input: AccessWriteInput, before: string): WritePlan {
 }
 
 /**
+ * DeepSeek Harness 一次写两个文件（凭据 + provider 端点覆盖），要一起成功或一起回滚：
+ *   .credentials.yaml   refs.DEEPSEEK_API_KEY
+ *   cordis.patch.yml    对 llm-deepseek 行把 baseURL 指到平台网关
+ * patch 是按行整体替换 config，用户已经手写过 llm-deepseek 行时不猜他的意图，直接拒绝。
+ */
+async function writeDeepseek(
+  input: AccessWriteInput,
+  options: { userDataDir: string }
+): Promise<AccessWriteOutcome> {
+  const credPath = dshCredentialsPath()
+  const patchPath = dshPatchPath()
+  const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+  const current = readDeepseek()
+  if (current.configured && current.baseUrl === baseUrl && current.tokenTail === tailOf(input.token)) {
+    return { ok: true, configPath: current.configPath, state: current }
+  }
+  if (!existsSync(patchPath)) {
+    return {
+      ok: false,
+      code: 'not_configurable',
+      message: 'DeepSeek Harness 还没生成配置；先打开一次应用，再回来点「打开」'
+    }
+  }
+  const credBefore = existsSync(credPath) ? await readFile(credPath, 'utf8') : ''
+  const patchBefore = await readFile(patchPath, 'utf8')
+  if (/^\s*-\s*id:\s*llm-deepseek\b/m.test(patchBefore)) {
+    return {
+      ok: false,
+      code: 'not_configurable',
+      message: 'DeepSeek 已有自定义端点配置，CPilot 不覆盖；请在应用内手动选择平台模型'
+    }
+  }
+
+  let credAfter = `version: 1\nrefs:\n  DEEPSEEK_API_KEY: ${input.token}\n`
+  if (credBefore.trim()) {
+    const lines = credBefore.split(/\r?\n/)
+    const refsAt = lines.findIndex((line) => /^refs:\s*$/.test(line))
+    if (refsAt < 0) {
+      return { ok: false, code: 'config_parse_failed', message: errorText('config_parse_failed') }
+    }
+    let replaced = false
+    for (let index = refsAt + 1; index < lines.length; index++) {
+      if (/^\S/.test(lines[index])) break
+      if (/^\s{2}DEEPSEEK_API_KEY:/.test(lines[index])) {
+        lines[index] = `  DEEPSEEK_API_KEY: ${input.token}`
+        replaced = true
+        break
+      }
+    }
+    if (!replaced) lines.splice(refsAt + 1, 0, `  DEEPSEEK_API_KEY: ${input.token}`)
+    credAfter = lines.join('\n')
+  }
+  const patchAfter = `${patchBefore.replace(/\s*$/, '')}\n\n- id: llm-deepseek\n  config:\n    baseURL: ${baseUrl}\n`
+
+  let backupId: string | undefined
+  try {
+    if (existsSync(credPath)) {
+      backupId = (
+        await createBackup({
+          userDataDir: options.userDataDir,
+          targetId: 'deepseek',
+          sourcePath: credPath,
+          managedKeys: { tokenTail: tailOf(input.token) ?? '' }
+        })
+      ).backupId
+    }
+    await createBackup({
+      userDataDir: options.userDataDir,
+      targetId: 'deepseek',
+      sourcePath: patchPath,
+      managedKeys: { baseUrl }
+    })
+    await mkdir(dirname(credPath), { recursive: true })
+    await writeFileAtomic(credPath, credAfter)
+    await writeFileAtomic(patchPath, patchAfter)
+    if (process.platform !== 'win32') {
+      await chmod(credPath, 0o600).catch(() => undefined)
+      await chmod(patchPath, 0o600).catch(() => undefined)
+    }
+    const writtenCred = readCredentialRef(await readFile(credPath, 'utf8'), 'DEEPSEEK_API_KEY')
+    const writtenPatch = patchBaseUrl(await readFile(patchPath, 'utf8'))
+    const problem =
+      writtenCred !== input.token
+        ? '密钥回读不一致'
+        : writtenPatch !== baseUrl
+          ? '网关地址回读不一致'
+          : undefined
+    if (problem) {
+      await writeFileAtomic(credPath, credBefore)
+      await writeFileAtomic(patchPath, patchBefore)
+      return { ok: false, code: 'verify_failed', message: errorText('verify_failed'), detail: problem }
+    }
+    if (!credBefore) {
+      await recordCreatedFile({ userDataDir: options.userDataDir, targetId: 'deepseek', sourcePath: credPath })
+    }
+  } catch (error) {
+    await writeFileAtomic(credPath, credBefore).catch(() => undefined)
+    await writeFileAtomic(patchPath, patchBefore).catch(() => undefined)
+    return {
+      ok: false,
+      code: 'write_failed',
+      message: errorText('write_failed'),
+      detail: error instanceof Error ? error.message : String(error)
+    }
+  }
+  return { ok: true, configPath: patchPath, backupId, state: await readAccess('deepseek') }
+}
+
+/**
  * 写入接入配置：算新内容 → 备份 → 原子写 → 回读校验 → 失败回滚。
  * 值未变化时不写盘、不产生新备份（幂等）。
  */
@@ -486,6 +659,8 @@ export async function writeAccess(
   }
 
   if (!input.token.trim()) return { ok: false, code: 'no_key', message: errorText('no_key') }
+
+  if (input.targetId === 'deepseek') return writeDeepseek(input, options)
 
   let plan: WritePlan
   try {

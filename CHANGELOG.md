@@ -13,6 +13,13 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.1.11 · 2026-12-14 · DeepSeek Harness 也能写入平台密钥
+
+- DeepSeek Harness 接入：确认后写 `<DSH_HOME>/.credentials.yaml` 的 `DEEPSEEK_API_KEY`（`version: 1` + `refs`），同时给 `<DSH_HOME>/cordis.patch.yml` 追加 `llm-deepseek` 行，把 `baseURL` 指到平台网关（网关已实测提供 Anthropic Messages：`/v1/messages` 无 key 返回 401）；两个文件一起写、一起回滚，写入后需重启 DeepSeek 生效
+- 应用还没生成过 `cordis.patch.yml`、或用户已经手写过 `id: llm-deepseek` 行时，CPilot 不猜、不覆盖，直接给出「在应用内手动设置」的说明
+- AIGC Studio 保持「应用内设置」：它用平台账号登录、云端网关按点数计费，没有可写入的用户密钥
+- 应用列表、详情页与首次检查清单里的「应用内设置」判定同步收窄到 AIGC Studio
+
 ## 0.1.10 · 2026-12-14 · 打开前确认写入密钥；接入 CallFans Lite
 
 - 统一「打开前检测」：点打开时先看目标应用里有没有本机密钥，已写入就直接启动；没写入则弹一次确认，确认后写入（备份 + 原子写 + 回读校验，失败自动还原）再启动

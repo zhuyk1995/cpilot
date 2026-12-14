@@ -71,8 +71,8 @@ export function AppCard({
     }
   }
 
-  // DeepSeek / AIGC Studio 在应用内自己设置；Loop 与 CallFans Lite 支持由 CPilot 写入
-  const selfManaged = app.id === 'deepseek' || app.id === 'aigc-studio'
+  // AIGC Studio 在应用内自己设置；DeepSeek / Loop / CallFans Lite 由 CPilot 写入
+  const selfManaged = app.id === 'aigc-studio'
 
   const status = (() => {
     if (!state) {
