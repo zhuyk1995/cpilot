@@ -103,6 +103,21 @@ node scripts/make-update-manifest.mjs --notes-file build/notes.md     # 同上�
 
 ### 上传（顺序不能改）
 
+#### 一条命令：`npm run push:share`
+
+```bash
+WEBDAV_USER=... WEBDAV_PASS=... npm run push:share
+# 或指定包（latest.json 自动排在最后）
+WEBDAV_USER=... WEBDAV_PASS=... npm run push:share -- release/CPilot-Setup-0.1.11-arm64.exe
+```
+
+脚本（`scripts/push-share.mjs`）自己做这些事，不用手抄 curl：
+
+1. 校验每个包都在 `latest.json` 里、`size` / `sha256` 与磁盘一致、`url` 指向同一 `--base-url`；
+2. 先逐个 PUT 安装包，再用浏览器 UA 回读长度（HEAD 拿不到时退化为 Range），不一致立即失败、**不碰 latest.json**；
+3. 最后 PUT `latest.json`，再 GET 回来核对 `version` 与各包大小；
+4. `--dry-run` 只打印将上传什么；账号没有环境变量时交互式询问，密码不回显。
+
 服务端是 nginx WebDAV（`Allow: ... PUT`，匿名 PUT 返回 401），需要账号密码：
 
 ```bash
