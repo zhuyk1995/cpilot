@@ -4,7 +4,7 @@
 > **国内 HTTPS 静态目录** `https://share.callfansai.com/cpilot/`，客户端拉 `latest.json` 感知版本。
 > 整条链路是「两个文件 + 一个 URL」，没有后端代码。
 >
-> **当前线上版本：0.1.9（2026-12-14）：Windows x64 + macOS x64 / arm64 三个资产**。
+> **当前线上版本：0.1.10（2026-12-14）：Windows x64 / ia32 / arm64 + macOS x64 / arm64 五个资产**。
 >
 > 2026-11-30 已从旧源 `http://47.87.66.98:3000/release/cpilot/`（境外明文 HTTP）切换过来。
 > 原因：旧源实测仅 **~6.5 KB/s**，118MB 安装包要跑数小时；新源实测 **~5 MB/s**（约 25 秒）。
@@ -144,16 +144,18 @@ curl -s -A 'Mozilla/5.0' -I "$BASE/CPilot-Setup-0.1.9-x64.exe"   # 期望 200 + 
 
 | 版本 | 服务器上的资产 | 备注 |
 | --- | --- | --- |
-| 0.1.9（2026-12-14） | `CPilot-Setup-0.1.9-x64.exe`、`CPilot-0.1.9-x64.dmg`、`CPilot-0.1.9-arm64.dmg` + `latest.json` | `release/archive/latest-0.1.6.json` 是回滚用的上一版清单 |
-| 0.1.6（2026-12-07） | `CPilot-Setup-0.1.6-x64.exe` + `latest.json` | 已被 0.1.9 覆盖 |
+| 0.1.10（2026-12-14） | 五个资产：`CPilot-Setup-0.1.10-{x64,ia32,arm64}.exe`、`CPilot-0.1.10-{x64,arm64}.dmg` + `latest.json` | 全部取自 CI 产物，sha256 与 GitHub Release 清单一致；`release/archive/latest-0.1.9.json` 是回滚清单 |
+| 0.1.9（2026-12-14） | `CPilot-Setup-0.1.9-x64.exe`、`CPilot-0.1.9-x64.dmg`、`CPilot-0.1.9-arm64.dmg` + `latest.json` | 已被 0.1.10 覆盖 |
 
 **macOS 的 dmg 在 Windows 上构建不出来**，来源是 GitHub Actions（`.github/workflows/release.yml`
 的 `mac` 作业，push `v*` tag 触发）。取回流程：用 `ghfast.top` 代理下 dmg → 与 CI 产出清单里的
 `sha256` 逐字节核对 → 上传到 share → 重新生成清单。**不要**把 GitHub 那份 `latest.json` 直接传上去，
 它的 `url` 指向 `github.com`，而 `alignAssetUrl()` 只改写 47 旧源，国内客户端会卡在连不上的 GitHub。
 
-**Windows 的 exe 不要用 CI 的版本替换线上那份**：NSIS 把构建时间嵌进安装包，同一 commit 两次构建
-sha256 必然不同（实测 105263248 vs 105263293）。已下载的包与清单摘要对不上就会报「安装包不完整」。
+**一次发版只用一个来源**：0.1.10 起直接采用 CI 的五个产物（下载后逐个核对 GitHub 清单的
+sha256 再上传），线上包与 GitHub Release 完全同一份字节，不存在「同版本两套代码」。
+不要去混合两种来源——本地重打的 exe 与 CI 的 exe 即使同 commit 也不同 sha256
+（NSIS 嵌入构建时间，实测差 45 字节），混用会让已下载的包撞上「安装包不完整」。
 
 只发 win32 时，ia32 / arm64 机器**不会**被提示更新（`pickAsset()` 找不到匹配架构的包就返回
 `undefined`，`hasUpdate=false`），而不是给它们一个跑不起来的包——这是刻意的。
