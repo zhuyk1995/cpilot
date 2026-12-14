@@ -220,7 +220,7 @@ test('only 限定单应用：装了两个也只写指定的那个', async () => 
   })
 })
 
-test('运行中的应用进 needsRestart；DeepSeek / Loop 永不代写', async () => {
+test('运行中的应用进 needsRestart；DeepSeek / AIGC Studio 永不代写', async () => {
   await withShadow(async ({ userDataDir }) => {
     await writeGateway(userDataDir, { baseUrl: 'https://gw.example' })
     await writeApiKey(userDataDir, cipher, KEY)

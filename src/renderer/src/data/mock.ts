@@ -40,7 +40,8 @@ export const apps: AppInfo[] = [
   { id: 'claude-code', name: 'Claude Code', version: '2.1.328', ready: true },
   { id: 'deepseek', name: 'DeepSeek', version: '', ready: false },
   { id: 'loop', name: 'Loop', version: '', ready: false },
-  { id: 'aigc-studio', name: 'AIGC Studio', version: '', ready: false }
+  { id: 'aigc-studio', name: 'AIGC Studio', version: '', ready: false },
+  { id: 'callfans-lite', name: 'CallFans Lite', version: '', ready: false }
 ]
 
 /**

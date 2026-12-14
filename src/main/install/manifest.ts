@@ -305,7 +305,8 @@ function withLiveDownload(
  */
 const GITHUB_REPOS: Array<{ targetId: LocalTargetId; owner: string; repo: string }> = [
   { targetId: 'loop', owner: 'lei-q', repo: 'loop-releases' },
-  { targetId: 'aigc-studio', owner: 'lei-q', repo: 'callfans-aigc-studio' }
+  { targetId: 'aigc-studio', owner: 'lei-q', repo: 'callfans-aigc-studio' },
+  { targetId: 'callfans-lite', owner: 'lei-q', repo: 'callfans-lite' }
 ]
 
 async function applyGithubLiveReleases(

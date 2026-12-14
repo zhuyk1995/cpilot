@@ -19,7 +19,6 @@ import { CREDIT_UNIT, formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
 import { usePrefs } from '../lib/usePrefs'
-import { applyToInstalledAgents, ensureProvisionedKey, pendingTargets } from '../lib/applyAll'
 import { useProfile } from '../lib/useProfile'
 import type { LocalTargetId } from '@shared/local'
 
@@ -102,8 +101,8 @@ export function OverviewPage() {
     id,
     installed: appState.installed,
     connected: Boolean(appState.connected),
-    // DeepSeek / Loop 在应用内自己设置，CPilot 不代写配置
-    selfManaged: id === 'deepseek' || id === 'loop',
+    // DeepSeek / AIGC Studio 在应用内自己设置，CPilot 不代写配置
+    selfManaged: id === 'deepseek' || id === 'aigc-studio',
     disabled: hiddenApps.includes(id)
   }))
 
@@ -149,24 +148,7 @@ export function OverviewPage() {
     })
   }, [redetect])
 
-  useEffect(() => {
-    if (!localApps) return
-    if (sessionStorage.getItem('cpilot:auto-applied')) return
-    if (pendingTargets(localApps).length === 0) return
-
-    sessionStorage.setItem('cpilot:auto-applied', '1')
-    // 先补签主 Key（老会话 vault 可能为空），再写入各应用
-    void ensureProvisionedKey()
-      .then(() => applyToInstalledAgents())
-      .then((result) => {
-        // 配置还没下发时静默跳过，不给小白弹一条看不懂的提示
-        if (result.total > 0) {
-          setAutoMessage(result.message)
-          redetect(true)
-        }
-      })
-      .catch(() => undefined)
-  }, [localApps, redetect])
+  // 概览不再静默写配置：打开应用时统一检测，由「写入并打开」的确认触发写入
 
   // 自动配置的提示条 8 秒后自动收起：清单已经在讲同一件事，别让它一直挂在页面上
   useEffect(() => {

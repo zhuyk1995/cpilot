@@ -41,13 +41,13 @@ test('清单覆盖默认下载页并带出最新版本', async () => {
   assert.equal(claude?.pageUrl, 'https://claude.example/download')
 })
 
-test('六个应用都在安装包清单里：DeepSeek 是本机桌面应用，不是网页', async () => {
+test('七个应用都在安装包清单里：DeepSeek 是本机桌面应用，不是网页', async () => {
   await withManifest([
     { targetId: 'deepseek', pageUrl: 'https://www.deepseek.com/harness/' }
   ])
 
   const entries = await loadInstallers(true)
-  assert.equal(entries.length, 6)
+  assert.equal(entries.length, 7)
   const deepseek = entries.find((item) => item.targetId === 'deepseek')
   assert.equal(deepseek?.pageUrl, 'https://www.deepseek.com/harness/')
   assert.equal((await installerInfo('deepseek', true))?.pageUrl, 'https://www.deepseek.com/harness/')
@@ -138,12 +138,12 @@ test('矩阵里混进第三方直链时只留下可信的那几格', async () =>
   assert.deepEqual(Object.keys(deepseek?.downloads ?? {}), ['win32-x64'])
 })
 
-test('清单缺失或损坏时退化为六个内置默认值', async () => {
+test('清单缺失或损坏时退化为七个内置默认值', async () => {
   process.env['CPILOT_APPS_MANIFEST'] = join(tmpdir(), 'not-exists-cpilot', 'apps.json')
   resetInstallerCache()
 
   const entries = await loadInstallers(true)
-  assert.equal(entries.length, 6)
+  assert.equal(entries.length, 7)
   assert.ok(entries.every((item) => item.pageUrl.startsWith('https://')))
   assert.ok(entries.find((item) => item.targetId === 'deepseek'))
 })
@@ -181,7 +181,7 @@ test('peekInstallers：没查过返回 undefined，查过就能同步拿到', as
 
   // feed 已关：这一次 live 加载只读本地清单文件，仍然会写进 live 缓存
   await loadInstallers(true, WIN)
-  assert.equal(peekInstallers(WIN)?.length, 6)
+  assert.equal(peekInstallers(WIN)?.length, 7)
 })
 
 test('Claude 桌面端只补版本不补直链：包在境外，界面保持「去官网」', async () => {

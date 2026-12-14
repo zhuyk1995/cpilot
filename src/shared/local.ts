@@ -11,6 +11,7 @@ export type LocalTargetId =
   | 'claude-code'
   | 'deepseek'
   | 'loop'
+  | 'callfans-lite'
   | 'aigc-studio'
 
 /** 安装来源：商店包 / 已知路径 / 开始菜单入口 / 未识别 */

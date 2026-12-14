@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { writeAccess } from './access.ts'
+import { callfansModelsPath, loopSettingsPath, readAccess, writeAccess } from './access.ts'
 import { revertForUninstall } from './uninstall-plan.ts'
 import { readManifest } from './manifest.ts'
 import { layoutFor } from './paths.ts'
@@ -136,6 +136,100 @@ test('批量接入后按清单还原：已有配置文件回到接入前', async
     const summary = await revertForUninstall(userDataDir)
     assert.deepEqual(summary.reverted, ['claude-code'])
     assert.equal(await readFile(configPath, 'utf8'), before)
+  } finally {
+    shadow.restore()
+    await rm(shadow.root, { recursive: true, force: true })
+  }
+})
+
+test('Loop：写进当前模型引用的 provider，回读尾号一致', async () => {
+  const shadow = await shadowHome()
+  try {
+    const userDataDir = join(shadow.root, 'userdata')
+    const path = loopSettingsPath()
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        providers: {
+          loop: {
+            name: 'Loop 官方',
+            baseUrl: 'https://api.callfansai.com/v1',
+            apiKey: '',
+            builtin: 'loop'
+          }
+        },
+        models: { chat: { provider: 'loop', model: 'claude-sonnet-5-5' } }
+      })
+    )
+
+    const result = await writeAccess(
+      { targetId: 'loop', baseUrl: 'https://gw.example', token: 'sk-loop-write-test' },
+      { userDataDir }
+    )
+    assert.equal(result.ok, true)
+
+    const saved = JSON.parse(await readFile(path, 'utf8')) as {
+      providers: Record<string, { apiKey: string; baseUrl: string }>
+    }
+    assert.equal(saved.providers.loop.apiKey, 'sk-loop-write-test')
+    assert.equal(saved.providers.loop.baseUrl, 'https://gw.example/v1')
+
+    const state = await readAccess('loop')
+    assert.equal(state.configured, true)
+    assert.equal(state.tokenTail, 'test')
+  } finally {
+    shadow.restore()
+    await rm(shadow.root, { recursive: true, force: true })
+  }
+})
+
+test('CallFans Lite：没有模型时按设置里的默认模型新建条目', async () => {
+  const shadow = await shadowHome()
+  try {
+    const userDataDir = join(shadow.root, 'userdata')
+    const path = callfansModelsPath()
+
+    const result = await writeAccess(
+      {
+        targetId: 'callfans-lite',
+        baseUrl: 'https://api.callfansai.com',
+        token: 'sk-lite-write-test',
+        model: 'claude-sonnet-5-5'
+      },
+      { userDataDir }
+    )
+    assert.equal(result.ok, true)
+
+    const saved = JSON.parse(await readFile(path, 'utf8')) as {
+      activeId: string
+      models: Array<{ id: string; apiKey: string; baseUrl: string; model: string }>
+    }
+    assert.equal(saved.models.length, 1)
+    assert.equal(saved.models[0].apiKey, 'sk-lite-write-test')
+    assert.equal(saved.models[0].baseUrl, 'https://api.callfansai.com/v1')
+    assert.equal(saved.models[0].model, 'claude-sonnet-5-5')
+    assert.equal(saved.activeId, saved.models[0].id)
+
+    const state = await readAccess('callfans-lite')
+    assert.equal(state.configured, true)
+  } finally {
+    shadow.restore()
+    await rm(shadow.root, { recursive: true, force: true })
+  }
+})
+
+test('CallFans Lite：既没有模型也没有默认模型时明确报缺设置', async () => {
+  const shadow = await shadowHome()
+  try {
+    const userDataDir = join(shadow.root, 'userdata')
+    const result = await writeAccess(
+      { targetId: 'callfans-lite', baseUrl: 'https://api.callfansai.com', token: 'sk-lite-write-test' },
+      { userDataDir }
+    )
+    assert.equal(result.ok, false)
+    assert.equal(result.code, 'missing_settings')
   } finally {
     shadow.restore()
     await rm(shadow.root, { recursive: true, force: true })

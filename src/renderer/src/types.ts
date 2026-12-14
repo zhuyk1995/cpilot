@@ -8,6 +8,7 @@ export type AppId =
   | 'deepseek'
   | 'loop'
   | 'aigc-studio'
+  | 'callfans-lite'
 
 export interface Account {
   name: string

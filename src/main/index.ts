@@ -76,7 +76,8 @@ import { rotatePrimaryKey, type RotateOutcome } from './local/rotate'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal, detectLocalFast } from './local/detect'
 import { invalidateInventoryCache, setInventoryCacheDir } from './local/inspect'
-import { gatewaySettings, writeGateway } from './local/gateway'
+import { gatewaySettings, readGateway, writeGateway } from './local/gateway'
+import { SELF_MANAGED_TARGETS } from '../shared/provision'
 import { installApp, installerInfo, uninstallApp } from './install/apps'
 import { appendInstallLog } from './install/install-log'
 import { planUninstall, uninstallCpilot } from './uninstall'
@@ -712,11 +713,53 @@ async function registerIpc(): Promise<void> {
     return fast
   })
 
-  /** 启动应用：AUMID 激活 / exe 打开 / CLI 开终端 */
-  handle('local:open', async (_event, id: LocalTargetId) => {
+  /**
+   * 打开前统一检测：已写入密钥就直接打开；没写入则先让界面确认，确认后带
+   * { provision: true } 再调一次，写入成功才启动应用。
+   *
+   * 这是唯一会自动写配置的入口（登录/启动不再静默写入），
+   * 因此「用户点确认」就是写入授权本身。
+   */
+  handle('local:open', async (_event, id: LocalTargetId, options?: { provision?: boolean }) => {
     const report = await detectLocal(false, userDataDir)
     const state = report.apps.find((item) => item.id === id)
     if (!state) return { ok: false, code: 'app_not_found' }
+
+    if (options?.provision) {
+      const gateway = await readGateway(userDataDir)
+      const token = await readApiKey(userDataDir, secretCipher)
+      if (!token || !gateway.baseUrl) {
+        const code = token ? 'missing_settings' : 'no_key'
+        log('ipc', 'local:open', id, `provision skipped ${code}`)
+        return { ok: false, code, message: errorText(code) }
+      }
+      const written = await writeAccess(
+        { targetId: id, baseUrl: gateway.baseUrl, token, model: gateway.model || undefined },
+        { userDataDir }
+      )
+      if (!written.ok) {
+        log('ipc', 'local:open', id, `provision failed ${written.code ?? '-'}`)
+        return { ok: false, code: written.code, message: written.message }
+      }
+      log('ipc', 'local:open', id, 'provision ok')
+    } else if (state.installed && !SELF_MANAGED_TARGETS.includes(id)) {
+      const access = await readAccess(id, { userDataDir })
+      if (!access.configured) {
+        const gateway = await readGateway(userDataDir)
+        const token = await readApiKey(userDataDir, secretCipher)
+        // 没有可写的密钥/地址时照常打开，只提示用户去设置里填，不在打开动作里拦死
+        if (token && gateway.baseUrl) {
+          log('ipc', 'local:open', id, 'needs_provision')
+          return {
+            ok: false,
+            code: 'needs_provision',
+            label: state.label,
+            message: `要把平台密钥写入 ${state.label} 吗？`
+          }
+        }
+      }
+    }
+
     const result = await openApp(state)
     log('ipc', 'local:open', id, result.ok ? 'ok' : (result.message ?? 'failed'))
     return result
@@ -811,12 +854,8 @@ async function registerIpc(): Promise<void> {
       ...(lastBytes > 0 ? { bytes: lastBytes } : {}),
       durationMs: Date.now() - startedAt
     })
-    // 装完立刻配好，不用用户再回详情页点一次
-    if (result.ok) {
-      // 清单快照里还没有刚装好的应用，不作废会让自动配置判成「未安装」并静默跳过
-      invalidateInventoryCache()
-      void runAutoProvision({ only: id })
-    }
+    // 装完不静默写配置：打开前的统一检测会在用户确认后写入（见 local:open）
+    if (result.ok) invalidateInventoryCache()
     return result
   })
 
@@ -1454,8 +1493,8 @@ async function registerIpc(): Promise<void> {
           const provisioned = (await provisionApiKey(tokens.accessToken)).ok
           response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
           finish({ ok: true })
-          // 拿到密钥就把已安装的应用一次配好，用户回到界面即可直接用
-          if (provisioned) void runAutoProvision()
+          // 只把密钥存进本地 vault；写进应用配置要等用户在「打开」时确认
+          log('ipc', 'auth:login', provisioned ? 'key signed in' : 'no key yet')
         })
         .catch((error: unknown) => {
           response.end('<h3>换取令牌失败，请回到 CPilot 查看提示。</h3>')
@@ -1773,11 +1812,11 @@ if (cleanupMode) {
     // 系统主题变化（或上面改了 themeSource）时同步窗口底色；界面侧由 CSS 变量自己响应
     nativeTheme.on('updated', () => syncWindowTheme())
 
-    // 托盘用量 → 余额提醒 → 静默补齐配置 → 版本检查；都在界面可交互之后按顺序跑
+    // 托盘用量 → 余额提醒 → 版本检查；都在界面可交互之后按顺序跑
+    // （配置写入不在启动时静默做：打开应用时检测并按用户确认执行）
     queueStartupTasks([
       () => refreshTray(),
       () => alertRunner?.(),
-      () => runAutoProvision(),
       () => ensureUpdater().startAutoCheck({ initialDelayMs: 0, intervalMs: UPDATE_INTERVAL })
     ])
 

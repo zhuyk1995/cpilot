@@ -104,6 +104,27 @@ function AigcStudioGlyph({ size }: { size: number }) {
   )
 }
 
+/** CallFans Lite 没有公开标记：云机/设备管理的中性图形（手机轮廓 + 信号弧） */
+function CallfansLiteGlyph({ size }: { size: number }) {
+  const scale = size / 44
+  return (
+    <Tile size={size} bg="#0A84FF">
+      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="6.2" y="3" width="8.4" height="15.4" rx="1.9" stroke="#fff" strokeWidth="1.6" />
+        <path d="M6.2 15.2h8.4" stroke="#fff" strokeWidth="1.6" />
+        <circle cx="10.4" cy="16.6" r="0.9" fill="#fff" />
+        <path
+          d="M17.2 8.2c1.5 1.1 1.5 3.5 0 4.6M19.3 6.4c2.6 2 2.6 6 0 8"
+          stroke="#fff"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+      </svg>
+    </Tile>
+  )
+}
+
 export function AppGlyph({
   id,
   size = 44,
@@ -160,5 +181,6 @@ function BrandGlyph({ id, size = 44 }: { id: AppId; size?: number }) {
   if (id === 'deepseek') return <DeepSeekGlyph size={size} />
   if (id === 'loop') return <LoopGlyph size={size} />
   if (id === 'aigc-studio') return <AigcStudioGlyph size={size} />
+  if (id === 'callfans-lite') return <CallfansLiteGlyph size={size} />
   return <ClaudeGlyph size={size} />
 }

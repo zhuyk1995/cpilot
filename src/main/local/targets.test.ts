@@ -51,7 +51,7 @@ test('按平台取进程名：mac 用 macProcessNames，没写就回落 Windows 
 })
 
 test('mac 安装路径覆盖 /Applications 与用户级 ~/Applications', () => {
-  for (const id of ['claude', 'chatgpt', 'deepseek', 'loop', 'aigc-studio'] as const) {
+  for (const id of ['claude', 'chatgpt', 'deepseek', 'loop', 'aigc-studio', 'callfans-lite'] as const) {
     const paths = macExecutables(id)
     assert.ok(paths.length >= 2, `${id} 应同时覆盖系统级与用户级 Applications`)
     assert.ok(

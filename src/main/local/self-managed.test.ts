@@ -16,7 +16,7 @@ const ORIGINAL = `${JSON.stringify(
   2
 )}\n`
 
-test('自管理应用不写入：AIGC Studio / DeepSeek / Loop 都不碰 Claude 桌面端配置', async () => {
+test('自管理应用不写入：AIGC Studio / DeepSeek 都不碰 Claude 桌面端配置', async () => {
   const root = await mkdtemp(join(tmpdir(), 'cpilot-self-managed-'))
   const prev = {
     USERPROFILE: process.env['USERPROFILE'],
@@ -40,7 +40,7 @@ test('自管理应用不写入：AIGC Studio / DeepSeek / Loop 都不碰 Claude 
     // 必须在改完环境变量之后再加载：targets.ts 的路径是模块级常量
     const { writeAccess } = await import('./access.ts')
 
-    for (const targetId of ['aigc-studio', 'deepseek', 'loop'] as const) {
+    for (const targetId of ['aigc-studio', 'deepseek'] as const) {
       const result = await writeAccess(
         { targetId, baseUrl: 'https://gw.example', token: 'sk-test-token-000000' },
         { userDataDir: join(root, 'userdata') }

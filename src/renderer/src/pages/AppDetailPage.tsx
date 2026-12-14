@@ -10,6 +10,7 @@ import { AppGlyph } from '../components/ui/AppGlyph'
 import { Banner } from '../components/ui/Banner'
 import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { ProvisionDialog } from '../components/ui/ProvisionDialog'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { BRAND } from '../brand'
 import { apps } from '../data/mock'
@@ -137,6 +138,10 @@ export function AppDetailPage() {
   const [checking, setChecking] = useState(false)
   const [restarting, setRestarting] = useState(false)
 
+  /** 打开前检测到还没写入密钥：等用户确认后再写 */
+  const [pendingOpen, setPendingOpen] = useState(false)
+  const [provisioning, setProvisioning] = useState(false)
+
   const app = apps.find((item) => item.id === id)
   const targetId = app?.id
   const progress = useInstallProgress(targetId ?? '')
@@ -206,8 +211,8 @@ export function AppDetailPage() {
 
   const installed = Boolean(state?.installed)
   const isCli = app.id === 'claude-code'
-  // DeepSeek 桌面应用的模型信息在应用内设置，CPilot 不代写它的配置文件
-  const selfManaged = app.id === 'deepseek' || app.id === 'loop' || app.id === 'aigc-studio'
+  // DeepSeek / AIGC Studio 的模型信息在应用内设置；Loop 与 CallFans Lite 支持由 CPilot 写入
+  const selfManaged = app.id === 'deepseek' || app.id === 'aigc-studio'
   const connected = Boolean(access?.configured ?? state?.connected)
   const version = state?.version
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
@@ -245,7 +250,29 @@ export function AppDetailPage() {
       return
     }
     const result = await api.open(app.id)
+    if (!result.ok && result.code === 'needs_provision') {
+      setPendingOpen(true)
+      return
+    }
     setMessage(outcomeText(result, '已启动'))
+  }
+
+  /** 用户确认：写入密钥后立即打开；写入失败就不启动，原样报错 */
+  const confirmProvision = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) return
+    setProvisioning(true)
+    try {
+      const result = await api.open(app.id, { provision: true })
+      setPendingOpen(false)
+      setMessage(outcomeText(result, '已启动'))
+      if (result.ok) {
+        redetect(true)
+        void refreshAccess()
+      }
+    } finally {
+      setProvisioning(false)
+    }
   }
 
   /** 一键把「设置 → 模型与密钥」里的默认值写进本机应用，不暴露任何字段 */
@@ -745,6 +772,14 @@ export function AppDetailPage() {
         <p className="mt-6 text-[12px] text-muted-2">
           在终端执行 <span className="font-mono">{cliCommand}</span> 也可启动
         </p>
+      )}
+      {pendingOpen && (
+        <ProvisionDialog
+          label={app.name}
+          busy={provisioning}
+          onCancel={() => setPendingOpen(false)}
+          onConfirm={() => void confirmProvision()}
+        />
       )}
       </PageBody>
     </PageShell>

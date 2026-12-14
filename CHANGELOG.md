@@ -13,6 +13,14 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.1.10 · 2026-12-14 · 打开前确认写入密钥；接入 CallFans Lite
+
+- 统一「打开前检测」：点打开时先看目标应用里有没有本机密钥，已写入就直接启动；没写入则弹一次确认，确认后写入（备份 + 原子写 + 回读校验，失败自动还原）再启动
+- 登录与启动不再静默改其它应用的配置：只在本地保管密钥，写入改由打开时的确认触发
+- Loop 支持由 CPilot 写入：写 `~/.loop/settings.json` 里当前模型引用的 provider 的 `apiKey` 与 `baseUrl`
+- 新增 CallFans Lite（`lei-q/callfans-lite`）：安装检测、版本感知、GitHub Releases 安包与更新；AI 机器人密钥写入 `~/.callfans/config/ai-models.json`
+- 新增 `npm run verify:access`：核对平台密钥尾号与各应用配置文件里的尾号，说明「写了没有、写的是不是同一把」
+
 ## 0.1.9 · 2026-12-14 · 请求明细可按模型筛
 
 - 请求明细的「模型」表头变成筛选器：选项来自 `usage?groupBy=model`，只列近 30 天真调用过的模型（按消耗降序，带次数），选中即下推到 `usage/logs?model=`，不在内存里筛——否则只能筛到当前页那 30 条

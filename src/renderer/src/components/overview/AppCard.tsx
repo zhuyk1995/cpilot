@@ -6,6 +6,7 @@ import type { AppInfo } from '../../types'
 import { AppGlyph } from '../ui/AppGlyph'
 import { Button, IconButton } from '../ui/Button'
 import { Card } from '../ui/Card'
+import { ProvisionDialog } from '../ui/ProvisionDialog'
 import { outcomeText } from '../../lib/error-copy'
 
 export function AppCard({
@@ -19,6 +20,9 @@ export function AppCard({
 }) {
   const navigate = useNavigate()
   const [message, setMessage] = useState<string | null>(null)
+  /** 打开前检测到还没写入密钥：挂起一个待确认的打开动作 */
+  const [pendingOpen, setPendingOpen] = useState(false)
+  const [provisioning, setProvisioning] = useState(false)
 
   /**
    * 概览只做状态展示，安装动作统一交给应用详情页。
@@ -37,6 +41,10 @@ export function AppCard({
     }
     try {
       const result = await api.open(app.id)
+      if (!result.ok && result.code === 'needs_provision') {
+        setPendingOpen(true)
+        return
+      }
       setMessage(outcomeText(result, '已启动'))
     } catch (error) {
       console.warn('[renderer] open app failed', error)
@@ -45,8 +53,26 @@ export function AppCard({
     window.setTimeout(() => setMessage(null), 4000)
   }
 
-  // DeepSeek / Loop 在应用内自己设置，CPilot 不代写配置，「配置改动需重启」对它们没有意义
-  const selfManaged = app.id === 'deepseek' || app.id === 'loop' || app.id === 'aigc-studio'
+  /** 用户确认：写入密钥后立即打开（写入失败则不启动，原样报错） */
+  const confirmProvision = async (): Promise<void> => {
+    const api = window.cpilot?.local
+    if (!api) return
+    setProvisioning(true)
+    try {
+      const result = await api.open(app.id, { provision: true })
+      setPendingOpen(false)
+      setMessage(outcomeText(result, '已启动'))
+    } catch (error) {
+      console.warn('[renderer] provision+open failed', error)
+      setMessage(outcomeText({ ok: false }, '已启动'))
+    } finally {
+      setProvisioning(false)
+      window.setTimeout(() => setMessage(null), 4000)
+    }
+  }
+
+  // DeepSeek / AIGC Studio 在应用内自己设置；Loop 与 CallFans Lite 支持由 CPilot 写入
+  const selfManaged = app.id === 'deepseek' || app.id === 'aigc-studio'
 
   const status = (() => {
     if (!state) {
@@ -75,6 +101,7 @@ export function AppCard({
 
   // 参考版式：logo + 名称/状态在上，两个操作按钮在下一行并撑满卡片宽度
   return (
+    <>
     <Card className="flex flex-col gap-3 px-5 py-4 transition-shadow hover:shadow-card-hover">
       <div className="flex items-center gap-3">
         <AppGlyph id={app.id} size={44} icon={state?.icon} />
@@ -113,5 +140,14 @@ export function AppCard({
         )}
       </div>
     </Card>
+    {pendingOpen && (
+      <ProvisionDialog
+        label={app.name}
+        busy={provisioning}
+        onCancel={() => setPendingOpen(false)}
+        onConfirm={() => void confirmProvision()}
+      />
+    )}
+    </>
   )
 }

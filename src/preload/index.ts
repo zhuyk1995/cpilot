@@ -55,9 +55,12 @@ const api = {
       ipcRenderer.on('local:detect:update', listener)
       return () => ipcRenderer.removeListener('local:detect:update', listener)
     },
-    /** 启动应用（商店包走 AUMID，CLI 开终端） */
-    open: (id: LocalTargetId): Promise<{ ok: boolean; code?: string; message?: string }> =>
-      ipcRenderer.invoke('local:open', id),
+    /** 启动应用（商店包走 AUMID，CLI 开终端）；provision=true 表示用户已确认写入密钥 */
+    open: (
+      id: LocalTargetId,
+      options?: { provision?: boolean }
+    ): Promise<{ ok: boolean; code?: string; message?: string; label?: string }> =>
+      ipcRenderer.invoke('local:open', id, options),
     /** 重启应用：先结束进程再启动，配置改动才会生效 */
     restart: (id: LocalTargetId): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('local:restart', id),

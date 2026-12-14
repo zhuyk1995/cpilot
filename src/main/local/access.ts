@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type {
@@ -101,14 +102,98 @@ function tailOf(token: string | undefined): string | undefined {
 }
 
 /**
- * DeepSeek / Loop 是本机桌面应用，但模型与密钥在应用自己的设置里填写，
- * CPilot 不代写、也不自造「接入档案」（避免变成第三方配置注入工具）。
+ * DeepSeek / AIGC Studio 的模型与密钥在应用内填写，CPilot 不代写。
+ * （Loop / CallFans Lite 已支持写入，见下方各自的适配器。）
  */
 function readSelfManaged(label: string): AccessSnapshot {
   return {
     configured: false,
     method: '应用内设置',
     note: `模型信息请在 ${label} 应用内填写`
+  }
+}
+
+/** Loop 的模型配置：~/.loop/settings.json（Tauri 应用自己生成，没有注释） */
+export function loopSettingsPath(): string {
+  return join(homedir(), '.loop', 'settings.json')
+}
+
+/** CallFans Lite 的 AI 机器人模型配置：~/.callfans/config/ai-models.json（Java 后端写入，无注释） */
+export function callfansModelsPath(): string {
+  return join(homedir(), '.callfans', 'config', 'ai-models.json')
+}
+
+/** Loop / Lite 的 provider 地址都以 /v1 结尾（OpenAI 兼容前缀），平台网关本身不带 */
+function withV1(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '')
+  return /\/v1$/.test(trimmed) ? trimmed : `${trimmed}/v1`
+}
+
+interface LoopSettings {
+  providers?: Record<string, { apiKey?: string; baseUrl?: string }>
+  models?: Record<string, { provider?: string } | undefined>
+}
+
+/** Loop 当前模型实际使用的 provider；没有模型时退回 loop / 第一个 */
+function loopProviderId(settings: LoopSettings): string | undefined {
+  const fromModel = Object.values(settings.models ?? {}).find(
+    (item) => item?.provider && settings.providers?.[item.provider]
+  )?.provider
+  if (fromModel) return fromModel
+  if (settings.providers?.['loop']) return 'loop'
+  return Object.keys(settings.providers ?? {})[0]
+}
+
+/** Loop 是否已写入密钥：看它模型引用的那个 provider 的 apiKey */
+function readLoop(): AccessSnapshot {
+  const path = loopSettingsPath()
+  if (!existsSync(path)) {
+    return { configured: false, method: 'Loop 设置', configPath: path, note: '先打开一次 Loop，再点「重新检测」' }
+  }
+  const settings = JSON.parse(readFileSync(path, 'utf8')) as LoopSettings
+  const id = loopProviderId(settings)
+  const provider = id ? settings.providers?.[id] : undefined
+  return {
+    configured: Boolean(provider?.apiKey?.trim()),
+    baseUrl: provider?.baseUrl,
+    tokenTail: tailOf(provider?.apiKey),
+    configPath: path,
+    method: 'Loop 设置'
+  }
+}
+
+interface CallfansAiModel {
+  id?: string
+  name?: string
+  provider?: string
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+}
+
+interface CallfansAiConfig {
+  activeId?: string | null
+  voiceId?: string | null
+  models?: CallfansAiModel[]
+}
+
+/** CallFans Lite 是否已写入密钥：任意一个模型条目带 apiKey 即视为已配置 */
+function readCallfansLite(): AccessSnapshot {
+  const path = callfansModelsPath()
+  if (!existsSync(path)) {
+    return { configured: false, method: '应用内设置', configPath: path, note: '先打开一次 CallFans Lite 并添加模型' }
+  }
+  const config = JSON.parse(readFileSync(path, 'utf8')) as CallfansAiConfig
+  const models = config.models ?? []
+  const active = models.find((item) => item.id && item.id === config.activeId)
+  const hit = active ?? models.find((item) => item.apiKey?.trim()) ?? models[0]
+  return {
+    configured: models.some((item) => Boolean(item.apiKey?.trim())),
+    baseUrl: hit?.baseUrl,
+    model: hit?.model,
+    tokenTail: tailOf(hit?.apiKey),
+    configPath: path,
+    method: '应用内设置'
   }
 }
 
@@ -121,7 +206,8 @@ export async function readAccess(
     if (targetId === 'claude-code') return await readClaudeCode()
     if (targetId === 'chatgpt') return await readChatGpt()
     if (targetId === 'deepseek') return readSelfManaged('DeepSeek')
-    if (targetId === 'loop') return readSelfManaged('Loop')
+    if (targetId === 'loop') return readLoop()
+    if (targetId === 'callfans-lite') return readCallfansLite()
     if (targetId === 'aigc-studio') return readSelfManaged('AIGC Studio')
     return await readClaudeDesktop()
   } catch {
@@ -292,6 +378,94 @@ async function planClaudeDesktop(input: AccessWriteInput): Promise<WritePlan> {
 }
 
 /**
+ * Loop：写它当前模型引用的 provider 的 apiKey 与 baseUrl。
+ *
+ * 这两个文件都是应用自己生成的 JSON（无注释、无手写格式），
+ * 所以用 parse→stringify 改写；Claude/Codex 那种用户手写配置仍走定点替换。
+ */
+function planLoop(input: AccessWriteInput, before: string): WritePlan {
+  const path = loopSettingsPath()
+  const settings = (before.trim() ? JSON.parse(before) : { version: 1, providers: {} }) as LoopSettings
+  settings.providers ??= {}
+  const id = loopProviderId(settings) ?? 'loop'
+  settings.providers[id] ??= {}
+  const provider = settings.providers[id]
+  provider.apiKey = input.token
+  provider.baseUrl = withV1(input.baseUrl)
+
+  const after = `${JSON.stringify(settings, null, 2)}\n`
+  return {
+    path,
+    before,
+    after,
+    method: 'Loop 设置',
+    verify: (written) => {
+      const parsed = JSON.parse(written) as LoopSettings
+      const current = parsed.providers?.[id]
+      if (current?.apiKey !== input.token) return '密钥回读不一致'
+      if (current?.baseUrl !== withV1(input.baseUrl)) return '网关地址回读不一致'
+      return undefined
+    }
+  }
+}
+
+/** 没有默认模型时无法新建条目：交给调用方提示「先在设置里选模型」 */
+const LITE_NO_MODEL = 'LITE_NO_MODEL'
+
+/** CallFans Lite：写 ~/.callfans/config/ai-models.json 里那个模型的 apiKey 与 baseUrl */
+function planCallfansLite(input: AccessWriteInput, before: string): WritePlan {
+  const path = callfansModelsPath()
+  const config = (before.trim()
+    ? JSON.parse(before)
+    : { activeId: null, voiceId: null, models: [] }) as CallfansAiConfig
+  const models = (config.models ??= [])
+
+  let hit =
+    models.find((item) => item.baseUrl && /^https:\/\/api\.callfansai\.com/i.test(item.baseUrl)) ??
+    models.find((item) => item.apiKey?.trim()) ??
+    models[0]
+
+  if (!hit) {
+    if (!input.model?.trim()) throw new Error(LITE_NO_MODEL)
+    hit = {
+      id: randomUUID().replace(/-/g, '').slice(0, 8),
+      name: 'CallFans AI',
+      provider: 'openai',
+      baseUrl: withV1(input.baseUrl),
+      model: input.model,
+      apiKey: input.token
+    }
+    models.push(hit)
+  } else {
+    hit.apiKey = input.token
+    hit.baseUrl = withV1(input.baseUrl)
+    hit.name ||= 'CallFans AI'
+    hit.provider ||= 'openai'
+    if (!hit.model && input.model) hit.model = input.model
+    if (!hit.model) throw new Error(LITE_NO_MODEL)
+  }
+
+  if (!config.activeId || !models.some((item) => item.id === config.activeId)) {
+    config.activeId = hit.id ?? null
+  }
+
+  const after = `${JSON.stringify(config, null, 2)}\n`
+  const id = hit.id
+  return {
+    path,
+    before,
+    after,
+    method: '应用内设置',
+    verify: (written) => {
+      const parsed = JSON.parse(written) as CallfansAiConfig
+      const item = (parsed.models ?? []).find((entry) => entry.id === id)
+      if (item?.apiKey !== input.token) return '密钥回读不一致'
+      return undefined
+    }
+  }
+}
+
+/**
  * 写入接入配置：算新内容 → 备份 → 原子写 → 回读校验 → 失败回滚。
  * 值未变化时不写盘、不产生新备份（幂等）。
  */
@@ -323,11 +497,25 @@ export async function writeAccess(
       plan = planChatGpt(input, existsSync(path) ? await readFile(path, 'utf8') : '')
     } else if (input.targetId === 'claude') {
       plan = await planClaudeDesktop(input)
+    } else if (input.targetId === 'loop') {
+      const path = loopSettingsPath()
+      plan = planLoop(input, existsSync(path) ? await readFile(path, 'utf8') : '')
+    } else if (input.targetId === 'callfans-lite') {
+      const path = callfansModelsPath()
+      plan = planCallfansLite(input, existsSync(path) ? await readFile(path, 'utf8') : '')
     } else {
       // 新增目标必须先在这里显式登记；绝不默认落到 Claude 桌面端的写入器
       return { ok: false, code: 'not_configurable', message: errorText('not_configurable') }
     }
   } catch (error) {
+    // CallFans Lite 还没有任何模型时不能凭空造一个模型名
+    if (error instanceof Error && error.message === LITE_NO_MODEL) {
+      return {
+        ok: false,
+        code: 'missing_settings',
+        message: '请先在「设置 → 模型」里选择一个默认模型，再写入密钥'
+      }
+    }
     return {
       ok: false,
       code: 'config_parse_failed',
@@ -356,6 +544,14 @@ export async function writeAccess(
 
     await mkdir(dirname(plan.path), { recursive: true })
     await writeFileAtomic(plan.path, plan.after)
+
+    // Loop / CallFans Lite 自己按 0600 校验密钥文件；写入后保持同样的权限
+    if (
+      (input.targetId === 'loop' || input.targetId === 'callfans-lite') &&
+      process.platform !== 'win32'
+    ) {
+      await chmod(plan.path, 0o600).catch(() => undefined)
+    }
 
     const problem = plan.verify(await readFile(plan.path, 'utf8'))
     if (problem) {

@@ -70,7 +70,7 @@ console.log(`                  尾号 ${hint ?? '(未保存密钥：未登录，
 console.log(`                  更新于 ${updatedAt ?? '-'}\n`)
 
 const rows = []
-for (const id of ['claude', 'claude-code', 'chatgpt', 'deepseek', 'loop', 'aigc-studio']) {
+for (const id of ['claude', 'claude-code', 'chatgpt', 'deepseek', 'loop', 'aigc-studio', 'callfans-lite']) {
   const state = await readAccess(id)
   rows.push({
     app: id,

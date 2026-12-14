@@ -11,7 +11,8 @@ const APP_LABEL: Record<string, string> = {
   'claude-code': 'Claude Code',
   deepseek: 'DeepSeek',
   loop: 'Loop',
-  'aigc-studio': 'AIGC Studio'
+  'aigc-studio': 'AIGC Studio',
+  'callfans-lite': 'CallFans Lite'
 }
 
 export function appLabel(id: string): string {

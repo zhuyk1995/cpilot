@@ -1,7 +1,12 @@
 import type { LocalAppState, LocalTargetId } from './local'
 
-/** DeepSeek / Loop / AIGC Studio 的模型与密钥在应用内填写，CPilot 不代写 */
-export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['deepseek', 'loop', 'aigc-studio']
+/**
+ * 只有这两个目标的模型与密钥完全由应用自己管理（没有可安全写入的配置落点）：
+ *   DeepSeek 客户端不接受自定义网关；
+ *   AIGC Studio 的配置格式未确认。
+ * Loop 与 CallFans Lite 已经支持写入（各有自己的 JSON 配置），不在此列。
+ */
+export const SELF_MANAGED_TARGETS: LocalTargetId[] = ['deepseek', 'aigc-studio']
 
 export interface ProvisionScope {
   /** 只处理这一个应用（安装完成后用） */

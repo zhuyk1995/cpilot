@@ -10,6 +10,8 @@ export const DEEPSEEK_OFFICIAL_URL = 'https://www.deepseek.com/harness/'
 
 /** Loop 官方发布页：安装包与版本号都在 GitHub Releases（`lei-q/loop-releases`） */
 export const LOOP_RELEASES_URL = 'https://github.com/lei-q/loop-releases/releases/latest'
+/** CallFans Lite 发布页：安装包与版本号都在 GitHub Releases（`lei-q/callfans-lite`） */
+export const CALLFANS_LITE_RELEASES_URL = 'https://github.com/lei-q/callfans-lite/releases/latest'
 
 /**
  * 官方分发域名白名单：第三方打包站、网盘镜像一律不认，杜绝中间下载器。
@@ -22,14 +24,16 @@ const OFFICIAL_DOWNLOAD_HOSTS: Partial<Record<LocalTargetId, string[]>> = {
   deepseek: ['deepseek.com', 'github.com'],
   chatgpt: ['oaistatic.com'],
   loop: ['github.com', 'objects.githubusercontent.com'],
-  'aigc-studio': ['github.com', 'objects.githubusercontent.com']
+  'aigc-studio': ['github.com', 'objects.githubusercontent.com'],
+  'callfans-lite': ['github.com', 'objects.githubusercontent.com']
 }
 
 /** GitHub 上的直链只认官方组织：DeepSeek 的发行版、自家 AIGC Studio 与 Loop 的 Release */
 const OFFICIAL_GITHUB_ORGS: Partial<Record<LocalTargetId, RegExp>> = {
   deepseek: /^\/deepseek-ai\//i,
   'aigc-studio': /^\/lei-q\//i,
-  loop: /^\/lei-q\//i
+  loop: /^\/lei-q\//i,
+  'callfans-lite': /^\/lei-q\//i
 }
 
 /**
@@ -94,7 +98,11 @@ export const MAC_EXECUTABLES: Record<string, string[]> = {
     '/Applications/AIGC Studio.app',
     '/Applications/AIGC-Studio.app',
     join(userApplications, 'AIGC Studio.app')
-  ]
+  ],
+  'callfans-lite': [
+    '/Applications/CallFans Lite.app',
+    join(userApplications, 'CallFans Lite.app')
+  ],
 }
 
 /** 取某个目标在 mac 上的安装位置候选 */
@@ -328,6 +336,35 @@ export const TARGETS: LocalTarget[] = [
     // mac 上 Electron 应用以产品名作为进程名（带空格）
     macProcessNames: ['AIGC Studio'],
     downloadPageUrl: 'https://github.com/lei-q/callfans-aigc-studio/releases/latest'
+  },
+  {
+    id: 'callfans-lite',
+    label: 'CallFans Lite',
+    kind: 'desktop',
+    binaries: [],
+    // Electron + NSIS per-user 安装（electron-builder：productName CallFans Lite）。
+    // 默认落在 %LOCALAPPDATA%\Programs\CallFans Lite；用户改过安装目录时靠卸载注册表兜底。
+    executables: isWin
+      ? [
+          join(localAppData, 'Programs', 'CallFans Lite', 'CallFans Lite.exe'),
+          join(localAppData, 'CallFans Lite', 'CallFans Lite.exe'),
+          join(programFiles, 'CallFans Lite', 'CallFans Lite.exe')
+        ]
+      : isMac
+        ? macExecutables('callfans-lite')
+        : [],
+    versionArgs: [],
+    versionPattern: /(\d+\.\d+\.\d+)/,
+    // AI 机器人的模型与密钥在 ~/.callfans/config/ai-models.json（应用自己的设置页）
+    configFiles: [],
+    configFormat: 'json',
+    managedKeys: [],
+    registryNames: ['CallFans Lite'],
+    executableNames: ['CallFans Lite.exe', 'callfans-lite.exe'],
+    startAppPattern: /^CallFans Lite$/i,
+    processNames: ['CallFans Lite'],
+    macProcessNames: ['CallFans Lite'],
+    downloadPageUrl: CALLFANS_LITE_RELEASES_URL
   }
 ]
 
