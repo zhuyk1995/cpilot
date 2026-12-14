@@ -4,6 +4,8 @@
 > **国内 HTTPS 静态目录** `https://share.callfansai.com/cpilot/`，客户端拉 `latest.json` 感知版本。
 > 整条链路是「两个文件 + 一个 URL」，没有后端代码。
 >
+> **当前线上版本：0.1.9（2026-12-14，仅 x64）**。
+>
 > 2026-11-30 已从旧源 `http://47.87.66.98:3000/release/cpilot/`（境外明文 HTTP）切换过来。
 > 原因：旧源实测仅 **~6.5 KB/s**，118MB 安装包要跑数小时；新源实测 **~5 MB/s**（约 25 秒）。
 
@@ -118,6 +120,36 @@ curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "<输出目录>/latest.json" "$BASE/lates
    最后传清单），`--base-url` 必须是实际存放安装包的地址；
 4. 灰度：`SKIP_MANIFEST=1` 先只传包，确认后再单独传清单。
 
+### ⚠ 匿名校验必须带 User-Agent（2026-12-14 实测）
+
+这台 HFS 会对**部分 User-Agent 直接回 401**，与文件权限无关：
+
+| UA | 匿名 GET |
+| --- | --- |
+| `curl/8.23.0`（本机 curl 的默认 UA） | **401** |
+| `curl/8.22.0` / `curl/8.23` / `Wget/1.21` | 200 |
+| 不带 UA | 200 |
+| `node`（客户端 Node `fetch` 的实际 UA） | 200 |
+| Chromium/Electron UA | 200 |
+
+所以**匿名校验一律显式给 UA**，否则会把「UA 被拦」误判成「文件没权限/没传上去」：
+
+```bash
+curl -s -A 'Mozilla/5.0' -I "$BASE/CPilot-Setup-0.1.9-x64.exe"   # 期望 200 + 正确 Content-Length
+```
+
+客户端不受影响（走 Node `fetch`，UA 为 `node`，实测清单与 105MB 包都能匿名取回）。
+
+### 已发布记录
+
+| 版本 | 服务器上的资产 | 备注 |
+| --- | --- | --- |
+| 0.1.9（2026-12-14） | `CPilot-Setup-0.1.9-x64.exe` + `latest.json` | 只出 x64；`release/archive/latest-0.1.6.json` 是回滚用的上一版清单 |
+| 0.1.6（2026-12-07） | `CPilot-Setup-0.1.6-x64.exe` + `latest.json` | 已被 0.1.9 覆盖 |
+
+只发 x64 时，ia32 / arm64 机器**不会**被提示更新（`pickAsset()` 找不到匹配架构的包就返回
+`undefined`，`hasUpdate=false`），而不是给它们一个跑不起来的包——这是刻意的。
+
 ## 3. 上线前本地验证（不碰服务器）
 
 ```bash
@@ -165,6 +197,7 @@ console.log(r.release?.assets[0].url)
 | 一直提示同一个版本 | `latest.json` 被缓存 | 确认 `no-store`，必要时清 CDN |
 | 下载地址又变回 47 开头 | 服务端清单没按 §2 重新生成 | 用一致 `--base-url` 覆盖清单；客户端兜底仍会拉回国内源 |
 | 检查更新报 network | 客户端没网/公司网络拦截 | 设置页手动重试，看日志 code |
+| 手工 `curl -I` 报 401，客户端却正常 | 该 UA 被 HFS 拦（见 §2 的 UA 表） | 校验时加 `-A 'Mozilla/5.0'`，别据此判断文件权限 |
 
 ## 6. 安全
 
