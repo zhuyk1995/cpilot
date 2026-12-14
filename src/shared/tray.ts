@@ -69,14 +69,14 @@ export function buildTrayMenu(state: TrayMenuState): TrayMenuEntry[] {
   entries.push({ kind: 'action', label: '打开主窗口', action: 'show' })
   entries.push({ kind: 'action', label: '检查更新', action: 'check' })
   entries.push({ kind: 'separator' })
-  entries.push({ kind: 'action', label: '退出 CPilot', action: 'quit' })
+  entries.push({ kind: 'action', label: '退出 Onekit', action: 'quit' })
 
   return entries
 }
 
 /** 悬停提示：更新与今日用量都不阻塞主流程，有什么拼什么 */
 export function tooltipFor(state: TrayMenuState): string {
-  const parts = ['CPilot']
+  const parts = ['Onekit']
   if (state.updateVersion) parts.push(`可更新至 ${state.updateVersion}`)
   if (state.stats) parts.push(`今日 ${state.stats.requests} 次`)
   return parts.join(' · ')

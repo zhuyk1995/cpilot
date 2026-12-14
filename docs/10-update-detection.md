@@ -1,6 +1,6 @@
 # 版本感知与更新（update）
 
-> 目标：用户装着的 CPilot 能自己知道「线上有更新」，并能在应用内下载安装包、拉起安装器。
+> 目标：用户装着的 Onekit 能自己知道「线上有更新」，并能在应用内下载安装包、拉起安装器。
 > 现状：默认读 **Gitee Release**；下载与安装都在应用内完成，不做静默替换（Windows 未签名 + macOS 未签名都不适合静默）。
 
 ## 1. 整体链路
@@ -39,7 +39,7 @@
 | `src/renderer/src/components/settings/UpdateDialog.tsx` | 更新弹窗（版本、更新说明、进度、安装） |
 | `scripts/publish-release.mjs` | 发版：建 Release + 传安装包（+ 生成代理清单） |
 
-IPC 一览（`preload` 暴露为 `window.cpilot.update.*`）：
+IPC 一览（`preload` 暴露为 `window.onekit.update.*`）：
 
 | 通道 | 说明 |
 | --- | --- |
@@ -88,7 +88,7 @@ Gitee 配额（[产品定价](https://gitee.com/enterprises/price)）：免费�
 他们已经有 `account.callfansai.com` 这台服务器，加一个静态目录即可：
 
 ```
-https://account.callfansai.com/dl/cpilot/CPilot-Setup-0.1.1-x64.exe
+https://account.callfansai.com/dl/cpilot/Onekit-Setup-0.1.1-x64.exe
 https://account.callfansai.com/dl/cpilot/latest.json        ← 客户端拉这个
 ```
 
@@ -96,7 +96,7 @@ https://account.callfansai.com/dl/cpilot/latest.json        ← 客户端拉这�
 
 ```bash
 node scripts/make-update-manifest.mjs \
-  --file release/CPilot-Setup-0.1.1-x64.exe \
+  --file release/Onekit-Setup-0.1.1-x64.exe \
   --base-url https://account.callfansai.com/dl/cpilot \
   --out dist/latest.json
 ```
@@ -152,7 +152,7 @@ scripts\package-win.bat
 
 # 3a) 自托管（当前推荐）：生成清单 → 把 exe + latest.json 一起扔到静态目录
 node scripts/make-update-manifest.mjs ^
-  --file release/CPilot-Setup-0.1.1-x64.exe ^
+  --file release/Onekit-Setup-0.1.1-x64.exe ^
   --base-url https://account.callfansai.com/dl/cpilot ^
   --out dist/latest.json
 # notes 默认取 CHANGELOG.md 第一条（多行原样进清单）；要临时改就加 --notes "- xx\n- yy"
@@ -162,7 +162,7 @@ node scripts/make-update-manifest.mjs ^
 set GITEE_TOKEN=xxxx
 node scripts/publish-release.mjs --tag v0.1.1 ^
   --notes docs/release-notes/0.1.1.md ^
-  --file release/CPilot-Setup-0.1.1-x64.exe
+  --file release/Onekit-Setup-0.1.1-x64.exe
 ```
 
 顺序很重要：**先让下载地址可访问，再让清单指向新版本**。清单先出去、包还没传完，用户会看到一个下不到的新版本。
@@ -181,7 +181,7 @@ python -m http.server 8899
 
 ```json
 { "version": "9.9.9", "notes": "本地验证", "assets": [
-  { "name": "CPilot-Setup-9.9.9-x64.exe", "url": "http://127.0.0.1:8899/CPilot-Setup-9.9.9-x64.exe", "size": 12345678, "platform": "win32" }
+  { "name": "Onekit-Setup-9.9.9-x64.exe", "url": "http://127.0.0.1:8899/Onekit-Setup-9.9.9-x64.exe", "size": 12345678, "platform": "win32" }
 ] }
 ```
 

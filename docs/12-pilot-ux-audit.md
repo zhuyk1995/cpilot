@@ -1,4 +1,4 @@
-# CPilot 小白化改造：问题梳理（2026-11-30）
+# Onekit 小白化改造：问题梳理（2026-11-30）
 
 > 来源：用户 2026-11-30 反馈 + 9 张实测截图。定位结论：**当前版本是「开发者工具」，目标产品是「小白一键配置器」**。
 > 本文只做归类与排期，不改代码。
@@ -164,7 +164,7 @@
 
 | # | 缺口 | 说明 |
 | --- | --- | --- |
-| B1 | **从 Windows「应用和功能」直接卸载，不会还原 agent 配置** | 还原逻辑目前只挂在应用内「设置 → 卸载 CPilot」按钮上；NSIS 卸载器没有调用它。需在 `build/installer.nsh` 加 `customUnInstall` 钩子，卸载前执行 `CPilot.exe --cpilot-cleanup`（主进程新增无窗口的还原分支）。改动涉及安装器，需真机验证卸载流程，本版未引入 |
+| B1 | **从 Windows「应用和功能」直接卸载，不会还原 agent 配置** | 还原逻辑目前只挂在应用内「设置 → 卸载 Onekit」按钮上；NSIS 卸载器没有调用它。需在 `build/installer.nsh` 加 `customUnInstall` 钩子，卸载前执行 `Onekit.exe --onekit-cleanup`（主进程新增无窗口的还原分支）。改动涉及安装器，需真机验证卸载流程，本版未引入 |
 | B2 | 汉化包自动检测/安装 | 方案未定（快捷方式改语言 or 替换应用内资源） |
 | B3 | 首启向导（检测 → 勾选 → 一键安装 → 登录 → 完成） | 依赖 A1~A3 |
 | B4 | AIGC 创作台 / LOOP 入口 | 形态未定（内嵌页面 or 外链），侧边栏暂未加入口 |
@@ -183,7 +183,7 @@
 
 用户指定官方入口 `https://www.deepseek.com/harness/`（DeepSeek Harness 官方预览页），
 要求「使用官网连接，不要使用中间下载器」。核查后发现 DeepSeek 虽已标 `officialOnly`，
-但仍残留在 CPilot 自己的安装包分发链路里：`build/apps.json` 有 deepseek 条目、
+但仍残留在 Onekit 自己的安装包分发链路里：`build/apps.json` 有 deepseek 条目、
 详情页仍显示「检查更新」、`targets.ts` 还留着本地 exe 探测路径与官网首页回退。
 
 本轮把代码、清单、界面三处一起收口：
@@ -207,7 +207,7 @@
 
 ## 10. 2026-11-30 第五轮：概览排版按参考图复刻
 
-用户贴出参考产品（AI Pilot / Claude-GPT）与 CPilot 的并排截图，指出排版差距大。
+用户贴出参考产品（AI Pilot / Claude-GPT）与 Onekit 的并排截图，指出排版差距大。
 放大逐项比对后确认，主要不是「风格不同」，而是几处实打实的布局问题：
 
 | # | 差距 | 修复 |
@@ -223,8 +223,8 @@
 **保留未改**（用户此前拍板，或属于功能差异）：
 - 概览 1040px 居中版心；
 - 侧边栏两行显示版本号；
-- 参考概览是 Claude / ChatGPT / Claude Code 三张，CPilot 是 ChatGPT / Claude Code / DeepSeek（Claude 走侧边栏、DeepSeek 是后加的第四个应用）——**布局形态已一致，卡片内容未强行替换**；
-- 参考余额右侧是「此电脑 / 整个账号」，CPilot 是应用筛选（后加功能），位置相同。
+- 参考概览是 Claude / ChatGPT / Claude Code 三张，Onekit 是 ChatGPT / Claude Code / DeepSeek（Claude 走侧边栏、DeepSeek 是后加的第四个应用）——**布局形态已一致，卡片内容未强行替换**；
+- 参考余额右侧是「此电脑 / 整个账号」，Onekit 是应用筛选（后加功能），位置相同。
 
 **视觉验证**：用无头 Chrome 打开渲染产物预览（`HashRouter #/overview`，无主进程桥接走 mock 数据）截图核对：
 三张卡一行铺满、右侧无空白、上下两段结构、无文字截断或按钮变形。
@@ -276,7 +276,7 @@
 用无头 Chrome 渲染 `#/apps/deepseek` 截图核对：页面已是「未安装 / 安装状态 / 下载安装 / 卸载 / 恢复本机配置」的本地应用结构，
 「官网直连 / 打开官网 / 无需配置 / 不经过下载工具」全部消失；包内 `apps.json` 4 项齐全、`app.asar` 已含新官网来源校验逻辑且无旧文案。
 
-随附新安装包 `release-pkg12\CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
+随附新安装包 `release-pkg12\Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
 SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与改后预览图 `deepseek-preview-after.png`。
 
 ---
@@ -290,7 +290,7 @@ SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与�
 | 清单地址 | `http://47.87.66.98:3000/release/cpilot/latest.json` | `https://share.callfansai.com/cpilot/latest.json` |
 | 协议 | 明文 HTTP（境外 IP） | HTTPS（nginx） |
 | 实测 Range 1MB | **~6.5 KB/s**（15 秒只收 97KB，超时） | **~5 MB/s**（0.2 秒收满，206） |
-| 目录内容 | — | `latest.json` + `CPilot-Setup-…-x64.exe`，均 200 |
+| 目录内容 | — | `latest.json` + `Onekit-Setup-…-x64.exe`，均 200 |
 
 **关键发现：只改一处会白改。**
 服务端 `latest.json` 里 `assets[].url` 仍写着 `http://47.87.66.98:3000/...exe`，
@@ -321,9 +321,9 @@ SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与�
   asset 归一化、跨源丢弃校验值、端到端旧清单归一化、新清单保留校验值）。
 - **真实网络冒烟**：直接拉 `https://share.callfansai.com/cpilot/latest.json`，
   服务端那份仍指向 47 的清单被归一化后 asset.url 落在
-  `https://share.callfansai.com/cpilot/CPilot-Setup-…-x64.exe`，`ok=true`。
+  `https://share.callfansai.com/cpilot/Onekit-Setup-…-x64.exe`，`ok=true`。
 - `npm test` **159/159 通过**、`npm run build` 通过（渲染包 783.90 kB）。
-- 随附新安装包 `release-pkg13\CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`
+- 随附新安装包 `release-pkg13\Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`
   （119 MB，SHA256 `73b263e7e5d09a212ee2a637807d2fbdaef75966a1b896b99ee9ec8fea6bcde1`）。
   已核验包内 `resources/update-feed.txt` 为国内源、`app.asar` 含新默认地址且旧地址仅存在于迁移白名单/注释，
   `out/main/index.js` 里不再有生效的旧默认值。
@@ -369,7 +369,7 @@ SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与�
    `release:win`（build → 打包 → 自动产清单）。以后「清单描述上一版包」这类错误被流程挡住。
 3. **用 pkg13 真实值重新生成**：`release-pkg13/latest.json` 与 `dist/latest.json`，
    `size=124449325`、`sha256=73b263e7…`、
-   `url=https://share.callfansai.com/cpilot/CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`。
+   `url=https://share.callfansai.com/cpilot/Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`。
 
 ### 校验结果
 
@@ -381,7 +381,7 @@ SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与�
 ### 刻意不升版本号 / 不改文件名（有依据）
 
 `alignAssetUrl()` 归一化时取的是**旧源 url 的最后一段文件名**。存量 47 清单里的文件名是
-`CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`，服务端目录里也是同名文件。
+`Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`，服务端目录里也是同名文件。
 若此时升版本戳，新 exe 会换名字，归一化后的下载地址会落到国内源上一个不存在的文件 → 404。
 所以本轮保持文件名不变，运维**同名覆盖**即可，存量清单的归一化仍能命中。
 
@@ -397,7 +397,7 @@ SHA256 `10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662`）与�
 
 ```bash
 BASE=https://share.callfansai.com/cpilot
-EXE=CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe
+EXE=Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe
 curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "release-pkg13/$EXE" "$BASE/$EXE"
 curl -sI "$BASE/$EXE" | grep -i content-length   # 应等于 124449325
 curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "release-pkg13/latest.json" "$BASE/latest.json"
@@ -419,7 +419,7 @@ curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "release-pkg13/latest.json" "$BASE/latest
 ### 用户诉求
 
 1. 「这里的图标怎么和图标对不上？」——截图对比：参考侧边栏用的是**卡片同款彩色品牌图标**，
-   CPilot 用的是 lucide 线性图标（星芒/气泡/方框/地球），且 Claude 卡片是浅底橙线，参考是橙底白芒；
+   Onekit 用的是 lucide 线性图标（星芒/气泡/方框/地球），且 Claude 卡片是浅底橙线，参考是橙底白芒；
 2. 「左侧取消版本号显示，且和示例图中一样加粗」；
 3. 解析 `Loop_0.1.22_windows_x64-setup.exe`，默认支持安装下载，`https://share.callfansai.com/loop/`
    也提供下载，版本更新检查同步做。
@@ -445,7 +445,7 @@ curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "release-pkg13/latest.json" "$BASE/latest
 2. **侧边栏排版**：去掉版本号小字，所有菜单项统一 `font-semibold`，行高收紧。
 3. **Loop 目标注册**：`LocalTargetId` / `AppId` 加 `loop`；`targets.ts` 加 NSIS per-user 常见
    安装路径 + 开始菜单 AUMID 兜底；PowerShell 清单纳入 `Loop`；接入读写按「自管理应用」处理
-   （与 DeepSeek 一样，CPilot 不代写它的配置）。
+   （与 DeepSeek 一样，Onekit 不代写它的配置）。
 4. **安装链路**：`build/apps.json` 加 loop 条目，downloadUrl/sha256/sizeHint/latestVersion 全部来自
    整包校验过的真实文件；`manifest.ts` 合并后按分发目录刷新版本与直链；Loop 随包进入 installer manifest。
 5. **版本更新检查**：新增 `src/main/install/loop-feed.ts`：`parseLoopDirectory()` 解析 `?get=basic`
@@ -464,7 +464,7 @@ curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "release-pkg13/latest.json" "$BASE/latest
 typecheck 通过；单测 163/163（新增 4 条 Loop 目录解析）；build 通过（782.89 kB）；
 真实网络冒烟解析出 `0.1.22`；无头 Chrome 截图核对侧边栏图标/加粗/无版本号。
 
-产物：`release-pkg14/CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
+产物：`release-pkg14/Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
 sha256 `ee758d6d50e39fefda9d4ac169917f9b06bb6891224932008b74cefc71169b5e`）。
 包内 `apps.json` 五项、loop 直链与摘要齐全，`app.asar` 含 `loop-feed`/`parseLoopDirectory`
 与新图标样式，渲染产物含应用 `loop`。
@@ -524,7 +524,7 @@ typecheck 通过；单测 **167/167**（新增 4 条）；build 通过（783.37 
    设 `CPILOT_GATEWAY_URL` 或在设置页改一次即可，不必重新出包。
 3. 密钥轮换（`api-key/rotate`）未接；当前只在 vault 为空时签发一次。
 
-产物：`release-pkg15/CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
+产物：`release-pkg15/Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe`（119 MB，
 sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 包内 `app.asar` 已含 `api-key/reveal`、`provisionApiKey`、`provisionKey` 与默认网关地址。
 
@@ -570,7 +570,7 @@ sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 
 - 幂等：已接入的应用默认不重写，避免每次启动覆盖用户自己改过的配置；
 - 无服务地址 / 无密钥：静默跳过，不弹技术报错；
-- DeepSeek / Loop：模型与密钥在应用内填写，CPilot 不代写；
+- DeepSeek / Loop：模型与密钥在应用内填写，Onekit 不代写；
 - 未安装时仍需 `build/apps.json` 的 `downloadUrl`（A3 未解），这是唯一还缺的外部输入。
 
 ### 验证
@@ -583,7 +583,7 @@ sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 ### 用户反馈
 
 「自动检查更新的提示呢 以及 手动触发检查更新也没有」——附设置页截图（版本行显示「检查更新 / 已是最新版本」）
-与服务端目录截图（已是 `CPilot-Setup-...b75d920-x64.exe` + `latest.json`）。
+与服务端目录截图（已是 `Onekit-Setup-...b75d920-x64.exe` + `latest.json`）。
 
 ### 核查结论
 
@@ -608,7 +608,7 @@ sha256 `07bca71e49fc1ab43aa37c541ffb78f539db6bd3c76f6d9a0bdc74f028fc93cd`）。
 把 `release-pkg17/` 里的 **exe 与 latest.json 一起**上传到 `https://share.callfansai.com/cpilot/`。
 只传清单会让老客户端下载 404（清单描述的文件名是新的）。
 
-产物：`CPilot-Setup-0.1.0-dev.202612010204.d2a8fa3-x64.exe`（124,452,366 B，
+产物：`Onekit-Setup-0.1.0-dev.202612010204.d2a8fa3-x64.exe`（124,452,366 B，
 sha256 `36fdcae1ff72b0d8618da3697eb8b26678b458a55c3500073cffb8ef66e2d07f`）。
 
 ## 19. 2026-12-01 第十三轮：Loop 重复下载失败、模型可读名、应用运行状态与重启
@@ -617,7 +617,7 @@ sha256 `36fdcae1ff72b0d8618da3697eb8b26678b458a55c3500073cffb8ef66e2d07f`）。
 
 证据（本机实测）：
 
-- `%APPDATA%\CPilot\downloads\Loop_0.1.22_windows_x64-setup.exe` 已存在，48,470,724 B，
+- `%APPDATA%\Onekit\downloads\Loop_0.1.22_windows_x64-setup.exe` 已存在，48,470,724 B，
   sha256 `9deba48c…cbc874`，与 `build/apps.json` 完全一致——**包其实早就下完了**；
 - 该文件存在 → `downloadFile()` 带 `Range: bytes=48470724-` 续传 → 服务器返回
   **416 Range Not Satisfiable**（`Content-Range: bytes */48470724`）；
@@ -659,7 +659,7 @@ sha256 `36fdcae1ff72b0d8618da3697eb8b26678b458a55c3500073cffb8ef66e2d07f`）。
 ### 验证与产物
 
 typecheck 通过；单测 **182/182**（新增 4 + 6 条）；build 通过（renderer 788.11 kB）。
-出包 `release-pkg18/CPilot-Setup-0.1.0-dev.202612010547.458df6e-x64.exe`
+出包 `release-pkg18/Onekit-Setup-0.1.0-dev.202612010547.458df6e-x64.exe`
 （124,454,352 B，sha256 `8f141182b00bb84ba73efeb0d21c0893c73a9658de8c0bbd80daac0b4e093b78`），
 `latest.json` 同步生成（`release-pkg18/` 与 `dist/`）。
 

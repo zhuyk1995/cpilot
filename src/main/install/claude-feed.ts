@@ -3,7 +3,7 @@
  *
  * 两者都**只查版本，不给直链**：
  *   - Claude 的安装包在 `downloads.claude.ai`，国内按地区封锁，界面保持「去官网安装」；
- *   - Claude Code 走 npm，更新方式是 `npm i -g @anthropic-ai/claude-code`，不该由 CPilot 代跑。
+ *   - Claude Code 走 npm，更新方式是 `npm i -g @anthropic-ai/claude-code`，不该由 Onekit 代跑。
  *
  * Claude 的版本取自 Anthropic 自己提交到 winget-pkgs 的 MSIX 清单：里面同时有版本号、
  * 直链和 `PackageFamilyName`。族名必须与本机 `Get-AppxPackage` 报出来的一致——

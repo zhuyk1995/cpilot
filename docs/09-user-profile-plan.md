@@ -61,7 +61,7 @@
 
 - 新增 `resolveProfile({ token, idToken }, options)`：入参是已确认可用的 token 与 idToken；令牌刷新复用主进程 `currentAccessToken()`，不重复实现。
 - 新增 IPC `auth:profile` → 返回 `{ ok, profile }`，错误码结构化。
-- preload 暴露 `window.cpilot.auth.profile()`，`env.d.ts` 补类型。
+- preload 暴露 `window.onekit.auth.profile()`，`env.d.ts` 补类型。
 
 ### P4 渲染层接线
 

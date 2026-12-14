@@ -21,7 +21,7 @@ const cipher: VaultCipher = {
 const KEY = 'sk-1234567890abcdefABCDEF'
 
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-vault-'))
+  return mkdtemp(join(tmpdir(), 'onekit-vault-'))
 }
 
 test('写入后可取出完整密钥，状态只暴露后 4 位', async () => {

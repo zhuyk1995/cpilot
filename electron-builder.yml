@@ -1,5 +1,5 @@
-appId: com.cpilot.desktop
-productName: CPilot
+appId: com.onekit.desktop
+productName: Onekit
 directories:
   output: release
   buildResources: build
@@ -49,7 +49,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: CPilot
+  shortcutName: Onekit
 
 mac:
   target:
@@ -61,7 +61,7 @@ mac:
   icon: build/icon.png
   artifactName: ${productName}-${version}-${arch}.${ext}
   # 暂不签名/公证：首次打开需右键 →「打开」，或在终端执行
-  # sudo xattr -cr /Applications/CPilot.app
+  # sudo xattr -cr /Applications/Onekit.app
   identity: null
   notarize: false
   hardenedRuntime: false

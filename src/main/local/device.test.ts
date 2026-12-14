@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DeviceIdError, buildKeyName, getOrCreateDeviceId } from './device.ts'
 
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-device-'))
+  return mkdtemp(join(tmpdir(), 'onekit-device-'))
 }
 
 test('首次调用生成 UUID v4 与 6 位短指纹', async () => {
@@ -47,8 +47,8 @@ test('密钥命名规则包含设备名与短指纹', async () => {
   const dir = await sandbox()
   const identity = await getOrCreateDeviceId(dir)
 
-  const name = buildKeyName('CPilot', 'Claude', 'DESKTOP-TEST', identity)
-  assert.equal(name, `CPilot · Claude · DESKTOP-TEST · ${identity.short}`)
+  const name = buildKeyName('Onekit', 'Claude', 'DESKTOP-TEST', identity)
+  assert.equal(name, `Onekit · Claude · DESKTOP-TEST · ${identity.short}`)
 
   await rm(dir, { recursive: true, force: true })
 })

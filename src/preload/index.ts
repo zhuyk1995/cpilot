@@ -335,4 +335,4 @@ const api = {
   }
 }
 
-contextBridge.exposeInMainWorld('cpilot', api)
+contextBridge.exposeInMainWorld('onekit', api)

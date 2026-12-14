@@ -19,7 +19,7 @@ setVersionFeedEnabled(false)
 setDeepseekFeedEnabled(false)
 
 async function withManifest(apps: unknown[]): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-manifest-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-manifest-'))
   const file = join(dir, 'apps.json')
   await writeFile(file, JSON.stringify({ version: 1, apps }))
   process.env['CPILOT_APPS_MANIFEST'] = file

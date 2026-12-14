@@ -13,19 +13,19 @@ import { UPDATE_FEED_URL, alignAssetUrl, isLegacySource, migrateFeedUrl } from '
 
 const giteeBody = {
   tag_name: 'v0.1.5',
-  name: 'CPilot 0.1.5',
+  name: 'Onekit 0.1.5',
   body: '修复登录阻塞',
   created_at: '2026-11-27T03:00:00Z',
   html_url: 'https://gitee.com/callfans/cpilot/releases/tag/v0.1.5',
   assets: [
     {
-      name: 'CPilot-Setup-0.1.5-x64.exe',
-      browser_download_url: 'https://gitee.com/callfans/cpilot/releases/download/v0.1.5/CPilot-Setup-0.1.5-x64.exe',
+      name: 'Onekit-Setup-0.1.5-x64.exe',
+      browser_download_url: 'https://gitee.com/callfans/cpilot/releases/download/v0.1.5/Onekit-Setup-0.1.5-x64.exe',
       size: 1024
     },
     {
-      name: 'CPilot-0.1.5-arm64.dmg',
-      browser_download_url: 'https://gitee.com/callfans/cpilot/releases/download/v0.1.5/CPilot-0.1.5-arm64.dmg',
+      name: 'Onekit-0.1.5-arm64.dmg',
+      browser_download_url: 'https://gitee.com/callfans/cpilot/releases/download/v0.1.5/Onekit-0.1.5-arm64.dmg',
       size: 2048
     }
   ]
@@ -54,7 +54,7 @@ test('平台代理清单归一化', () => {
     notes: 'polish',
     assets: [
       {
-        name: 'CPilot-Setup-0.1.6.exe',
+        name: 'Onekit-Setup-0.1.6.exe',
         url: 'https://cdn/x.exe',
         sha256: 'abc123'
       }
@@ -69,8 +69,8 @@ test('平台代理清单归一化', () => {
 
 test('按平台+架构挑安装包', () => {
   const release = normalizeGiteeRelease(giteeBody)!
-  assert.equal(pickAsset(release.assets, 'win32', 'x64')?.name, 'CPilot-Setup-0.1.5-x64.exe')
-  assert.equal(pickAsset(release.assets, 'darwin', 'arm64')?.name, 'CPilot-0.1.5-arm64.dmg')
+  assert.equal(pickAsset(release.assets, 'win32', 'x64')?.name, 'Onekit-Setup-0.1.5-x64.exe')
+  assert.equal(pickAsset(release.assets, 'darwin', 'arm64')?.name, 'Onekit-0.1.5-arm64.dmg')
   // 只有 arm64 产物时，Intel Mac 不能拿它——装上打不开，宁可报「暂无可用更新」
   assert.equal(pickAsset(release.assets, 'darwin', 'x64'), undefined)
   assert.equal(pickAsset(release.assets, 'linux', 'x64'), undefined)
@@ -84,20 +84,20 @@ test('三架构并存时各拿各的包：32 位系统不会下到 x64', () => {
     platform: 'win32'
   })
   const assets = [
-    make('CPilot-Setup-0.1.6-x64.exe'),
-    make('CPilot-Setup-0.1.6-ia32.exe'),
-    make('CPilot-Setup-0.1.6-arm64.exe')
+    make('Onekit-Setup-0.1.6-x64.exe'),
+    make('Onekit-Setup-0.1.6-ia32.exe'),
+    make('Onekit-Setup-0.1.6-arm64.exe')
   ]
 
-  assert.equal(pickAsset(assets, 'win32', 'x64')?.name, 'CPilot-Setup-0.1.6-x64.exe')
-  assert.equal(pickAsset(assets, 'win32', 'ia32')?.name, 'CPilot-Setup-0.1.6-ia32.exe')
-  assert.equal(pickAsset(assets, 'win32', 'arm64')?.name, 'CPilot-Setup-0.1.6-arm64.exe')
+  assert.equal(pickAsset(assets, 'win32', 'x64')?.name, 'Onekit-Setup-0.1.6-x64.exe')
+  assert.equal(pickAsset(assets, 'win32', 'ia32')?.name, 'Onekit-Setup-0.1.6-ia32.exe')
+  assert.equal(pickAsset(assets, 'win32', 'arm64')?.name, 'Onekit-Setup-0.1.6-arm64.exe')
   // 32 位系统拿到 x64 包会直接起不来，宁可报「暂无可用更新」
-  assert.equal(pickAsset([make('CPilot-Setup-0.1.6-x64.exe')], 'win32', 'ia32'), undefined)
+  assert.equal(pickAsset([make('Onekit-Setup-0.1.6-x64.exe')], 'win32', 'ia32'), undefined)
   // 64 位 Windows 能跑 32 位包（WOW64），只有 ia32 时降级可用
   assert.equal(
-    pickAsset([make('CPilot-Setup-0.1.6-ia32.exe')], 'win32', 'x64')?.name,
-    'CPilot-Setup-0.1.6-ia32.exe'
+    pickAsset([make('Onekit-Setup-0.1.6-ia32.exe')], 'win32', 'x64')?.name,
+    'Onekit-Setup-0.1.6-ia32.exe'
   )
 })
 
@@ -166,7 +166,7 @@ test('清单地址优先，且不再带 Gitee 令牌', async () => {
 // —— 国内源切换：旧 47 慢源自动迁移 ——
 
 const LEGACY_FEED = 'http://47.87.66.98:3000/release/cpilot/latest.json'
-const LEGACY_ASSET = 'http://47.87.66.98:3000/release/cpilot/CPilot-Setup-0.1.1-x64.exe'
+const LEGACY_ASSET = 'http://47.87.66.98:3000/release/cpilot/Onekit-Setup-0.1.1-x64.exe'
 
 test('识别旧慢源，国内源与自定义域名都不误判', () => {
   assert.equal(isLegacySource(LEGACY_FEED), true)
@@ -187,12 +187,12 @@ test('清单地址：旧源迁到国内源，其他地址原样保留', () => {
 test('asset 地址：旧源改到清单同目录，同名文件走国内快线', () => {
   const aligned = alignAssetUrl(LEGACY_ASSET, UPDATE_FEED_URL)
   assert.equal(aligned.rewritten, true)
-  assert.equal(aligned.url, 'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.1-x64.exe')
+  assert.equal(aligned.url, 'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.1-x64.exe')
 
   // feedUrl 本身还是旧地址时也先迁移再取目录
   assert.equal(
     alignAssetUrl(LEGACY_ASSET, LEGACY_FEED).url,
-    'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.1-x64.exe'
+    'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.1-x64.exe'
   )
 
   // 已经指向国内源/第三方 CDN 的不改写
@@ -208,21 +208,21 @@ test('跨源改写后丢弃失效的 size/sha256，已在国内源的资产保�
     version: '0.1.1',
     assets: [
       {
-        name: 'CPilot-Setup-0.1.1-x64.exe',
+        name: 'Onekit-Setup-0.1.1-x64.exe',
         url: LEGACY_ASSET,
         size: 124342504,
         sha256: 'cb521560886676f101f433a5e4fba71f7ef82b5140b507da94c47cb4bb75ebcf'
       },
       {
-        name: 'CPilot-Setup-0.1.2-x64.exe',
-        url: 'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.2-x64.exe',
+        name: 'Onekit-Setup-0.1.2-x64.exe',
+        url: 'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.2-x64.exe',
         size: 124448207,
         sha256: '10de39969273e2ef11a56830c38897b08b46973b68b8bddd3a1c1fd40a0e6662'
       }
     ]
   })!
   const aligned = alignManifestAssets(release, UPDATE_FEED_URL)
-  assert.equal(aligned.assets[0].url, 'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.1-x64.exe')
+  assert.equal(aligned.assets[0].url, 'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.1-x64.exe')
   assert.equal(aligned.assets[0].size, 0)
   assert.equal(aligned.assets[0].sha256, undefined)
   assert.equal(aligned.assets[1].size, 124448207)
@@ -239,20 +239,20 @@ test('端到端：拉到仍指向旧源的清单，下载地址自动落到国�
       new Response(
         JSON.stringify({
           version: '0.1.1',
-          assets: [{ name: 'CPilot-Setup-0.1.1-x64.exe', url: LEGACY_ASSET, size: 124342504, sha256: 'deadbeef' }]
+          assets: [{ name: 'Onekit-Setup-0.1.1-x64.exe', url: LEGACY_ASSET, size: 124342504, sha256: 'deadbeef' }]
         }),
         { status: 200 }
       )) as unknown as typeof fetch
   })
   assert.equal(result.ok, true)
   const asset = result.release?.assets[0]
-  assert.equal(asset?.url, 'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.1-x64.exe')
+  assert.equal(asset?.url, 'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.1-x64.exe')
   assert.equal(asset?.size, 0)
   assert.equal(asset?.sha256, undefined)
 })
 
 test('服务端清单换成新地址后不再改写，校验值完整保留', async () => {
-  const goodUrl = 'https://share.callfansai.com/cpilot/CPilot-Setup-0.1.3-x64.exe'
+  const goodUrl = 'https://share.callfansai.com/cpilot/Onekit-Setup-0.1.3-x64.exe'
   const result = await fetchLatestRelease({
     apiBase: 'https://gitee.com/api/v5',
     owner: 'callfans',
@@ -262,7 +262,7 @@ test('服务端清单换成新地址后不再改写，校验值完整保留', as
       new Response(
         JSON.stringify({
           version: '0.1.3',
-          assets: [{ name: 'CPilot-Setup-0.1.3-x64.exe', url: goodUrl, size: 124448207, sha256: 'abc123' }]
+          assets: [{ name: 'Onekit-Setup-0.1.3-x64.exe', url: goodUrl, size: 124448207, sha256: 'abc123' }]
         }),
         { status: 200 }
       )) as unknown as typeof fetch
@@ -277,22 +277,22 @@ test('Apple Silicon 可降级到 Intel 包，反向不行', () => {
   const both = normalizeManifest({
     version: '0.2.0',
     assets: [
-      { name: 'CPilot-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' },
-      { name: 'CPilot-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }
+      { name: 'Onekit-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' },
+      { name: 'Onekit-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }
     ]
   })!
-  assert.equal(pickAsset(both.assets, 'darwin', 'arm64')?.name, 'CPilot-0.2.0-arm64.dmg')
-  assert.equal(pickAsset(both.assets, 'darwin', 'x64')?.name, 'CPilot-0.2.0-x64.dmg')
+  assert.equal(pickAsset(both.assets, 'darwin', 'arm64')?.name, 'Onekit-0.2.0-arm64.dmg')
+  assert.equal(pickAsset(both.assets, 'darwin', 'x64')?.name, 'Onekit-0.2.0-x64.dmg')
 
   const intelOnly = normalizeManifest({
     version: '0.2.0',
-    assets: [{ name: 'CPilot-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }]
+    assets: [{ name: 'Onekit-0.2.0-x64.dmg', url: 'https://cdn/x64.dmg' }]
   })!
-  assert.equal(pickAsset(intelOnly.assets, 'darwin', 'arm64')?.name, 'CPilot-0.2.0-x64.dmg')
+  assert.equal(pickAsset(intelOnly.assets, 'darwin', 'arm64')?.name, 'Onekit-0.2.0-x64.dmg')
 
   const armOnly = normalizeManifest({
     version: '0.2.0',
-    assets: [{ name: 'CPilot-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' }]
+    assets: [{ name: 'Onekit-0.2.0-arm64.dmg', url: 'https://cdn/arm64.dmg' }]
   })!
   assert.equal(pickAsset(armOnly.assets, 'darwin', 'x64'), undefined)
   assert.equal(pickAsset(armOnly.assets, 'win32', 'x64'), undefined)

@@ -29,7 +29,7 @@ export function LoginPage() {
 
   // 登录结果由主进程回推：成功自动进主界面，失败就地提示
   useEffect(() => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) return
 
     const unsubscribe = api.onResult((result) => {
@@ -45,7 +45,7 @@ export function LoginPage() {
   }, [navigate])
 
   const handleLogin = async (): Promise<void> => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) {
       // 浏览器预览环境没有主进程桥接，直接进主界面
       navigate('/overview')
@@ -71,7 +71,7 @@ export function LoginPage() {
   }
 
   const handleCancel = (): void => {
-    void window.cpilot?.auth?.cancel().catch(() => undefined)
+    void window.onekit?.auth?.cancel().catch(() => undefined)
     setPending(false)
     setNotice('已取消登录。')
   }

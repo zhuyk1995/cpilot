@@ -22,7 +22,7 @@ const AUTH = {
 }
 
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-auth-'))
+  return mkdtemp(join(tmpdir(), 'onekit-auth-'))
 }
 
 test('写入后可读回完整令牌', async () => {

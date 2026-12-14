@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /**
- * CPilot 自己的「agent 配置」：网关默认值、密钥、登录会话，以及旧版留下的接入档案。
+ * Onekit 自己的「agent 配置」：网关默认值、密钥、登录会话，以及旧版留下的接入档案。
  * 卸载时必须一起清掉，否则重装后会带着上一把密钥/上一套网关地址。
  *
  * 日志与备份目录不动：日志用来排查，备份留着还能人工回滚。

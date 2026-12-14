@@ -29,7 +29,7 @@ async function withFeed(
         notes: 'test',
         assets: [
           {
-            name: 'CPilot-Setup-x64.exe',
+            name: 'Onekit-Setup-x64.exe',
             url: `${base}/pkg.exe`,
             size: payload.length,
             platform: 'win32',
@@ -53,7 +53,7 @@ async function makeUpdater(
   baseUrl: string,
   overrides: Partial<UpdaterOptions> = {}
 ): Promise<{ updater: ReturnType<typeof createUpdater>; dir: string; launched: string[] }> {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-updater-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-updater-'))
   const launched: string[] = []
   const updater = createUpdater({
     currentVersion: '0.1.0-dev.202611260937.b75d920',
@@ -80,7 +80,7 @@ test('完整链路：检查到新版本 → 下载 → 拉起安装器', async (
       assert.equal(checked.ok, true)
       assert.equal(checked.hasUpdate, true)
       assert.equal(checked.release?.version, '9.9.9')
-      assert.equal(checked.asset?.name, 'CPilot-Setup-x64.exe')
+      assert.equal(checked.asset?.name, 'Onekit-Setup-x64.exe')
 
       const downloaded = await updater.download()
       assert.equal(downloaded.ok, true)
@@ -175,7 +175,7 @@ test('60 秒内重复检查复用缓存，force 会重新请求', async () => {
 
 test('新版本没有本机安装包时不算可更新（mac 拿到只有 exe 的清单）', async () => {
   await withFeed('9.9.9', async (baseUrl) => {
-    // 清单里只有 CPilot-Setup-x64.exe（platform: win32），模拟线上只有 Windows 资产
+    // 清单里只有 Onekit-Setup-x64.exe（platform: win32），模拟线上只有 Windows 资产
     const notified: string[] = []
     const { updater, dir } = await makeUpdater(baseUrl, {
       platform: 'darwin',

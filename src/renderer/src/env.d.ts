@@ -179,7 +179,7 @@ export interface CpilotAppearanceApi {
   set: (preference: ThemePreference) => Promise<AppearanceSnapshot>
 }
 
-export interface CpilotApiGroup {
+export interface OnekitApiGroup {
   models: () => Promise<ModelCatalogResult>
   dashboard: (payload?: { sourceApp?: string }) => Promise<DashboardResult>
   logs: (query?: RequestLogQuery) => Promise<RequestLogPage>
@@ -240,11 +240,11 @@ export interface CpilotUpdateApi {
   onProgress: (callback: (progress: DownloadProgress) => void) => () => void
 }
 
-export interface CpilotApi {
+export interface OnekitApi {
   platform: string
   vault: CpilotVaultApi
   gateway: CpilotGatewayApi
-  api: CpilotApiGroup
+  api: OnekitApiGroup
   auth: CpilotAuthApi
   win: CpilotWindowApi
   local: CpilotLocalApi
@@ -259,6 +259,6 @@ export interface CpilotApi {
 
 declare global {
   interface Window {
-    cpilot?: CpilotApi
+    onekit?: OnekitApi
   }
 }

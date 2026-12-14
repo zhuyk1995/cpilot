@@ -4,7 +4,7 @@
  * 这里只做纯计算（输入 → 三步状态与文案），UI 与取数都在渲染层，
  * 方便单测覆盖各种中间态：没检测完、没登录、配置到一半、有不支持代配的应用。
  *
- * 参与「配置」这一步的只有：已安装 + 未被停用 + CPilot 能代写配置的应用。
+ * 参与「配置」这一步的只有：已安装 + 未被停用 + Onekit 能代写配置的应用。
  * DeepSeek / Loop 在应用内自己设置，算进清单永远不会完成，必须排除。
  */
 
@@ -16,7 +16,7 @@ export interface ChecklistApp {
   installed: boolean
   /** 配置里已经出现受管键 */
   connected: boolean
-  /** CPilot 不代写配置（DeepSeek / Loop） */
+  /** Onekit 不代写配置（DeepSeek / Loop） */
   selfManaged?: boolean
   /** 用户主动停用的应用不参与 */
   disabled?: boolean

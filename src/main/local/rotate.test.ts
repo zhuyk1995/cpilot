@@ -14,7 +14,7 @@ const cipher = {
 }
 
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-rotate-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-rotate-'))
   await writeFile(join(dir, 'gateway.json'), JSON.stringify({ baseUrl: 'https://api.example', model: '' }))
   return dir
 }
@@ -158,7 +158,7 @@ test('登录态不可用：直接返回，不发任何请求', async () => {
 })
 
 test('没有服务地址：直接返回，不发任何请求', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-rotate-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-rotate-'))
   await writeFile(join(dir, 'gateway.json'), JSON.stringify({ baseUrl: '', model: '' }))
   const { impl, calls } = fakeFetch([])
 

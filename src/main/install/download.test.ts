@@ -25,7 +25,7 @@ async function serve(
 }
 
 async function withTempDir(run: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-download-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-download-'))
   try {
     await run(dir)
   } finally {

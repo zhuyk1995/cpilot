@@ -39,7 +39,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   const notes = result.release?.notes?.trim() ?? ''
 
   useEffect(() => {
-    const api = window.cpilot?.update
+    const api = window.onekit?.update
     if (!api) return
     return api.onProgress((next) => {
       setProgress(next)
@@ -51,7 +51,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   }, [])
 
   const start = (): void => {
-    const api = window.cpilot?.update
+    const api = window.onekit?.update
     if (!api) {
       setError('当前为浏览器预览，更新只能在桌面端使用')
       return
@@ -136,7 +136,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
             <TextButton
               variant="linkMuted"
               className="mr-auto"
-              onClick={() => void window.cpilot?.update.openPage()}
+              onClick={() => void window.onekit?.update.openPage()}
             >
               查看发布说明
             </TextButton>

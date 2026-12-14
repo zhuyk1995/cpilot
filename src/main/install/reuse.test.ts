@@ -10,7 +10,7 @@ const CONTENT = 'fake-installer-bytes'
 const DIGEST = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
 test('文件不存在时不复用，也不报错', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-reuse-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-reuse-'))
   try {
     const result = await reuseDownloadedFile({ path: join(dir, 'a.exe'), sha256: DIGEST })
     assert.equal(result.reused, false)
@@ -20,7 +20,7 @@ test('文件不存在时不复用，也不报错', async () => {
 })
 
 test('摘要一致时直接复用，返回真实大小', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-reuse-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-reuse-'))
   try {
     const path = join(dir, 'app.exe')
     await writeFile(path, CONTENT)
@@ -35,7 +35,7 @@ test('摘要一致时直接复用，返回真实大小', async () => {
 })
 
 test('摘要不一致就删掉，避免下次 Range 请求撞 416', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-reuse-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-reuse-'))
   try {
     const path = join(dir, 'app.exe')
     await writeFile(path, CONTENT)
@@ -48,7 +48,7 @@ test('摘要不一致就删掉，避免下次 Range 请求撞 416', async () => 
 })
 
 test('清单没有摘要时不敢复用，删掉重下', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-reuse-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-reuse-'))
   try {
     const path = join(dir, 'app.exe')
     await writeFile(path, CONTENT)

@@ -130,7 +130,7 @@ export async function downloadFile(
   }
 
   const existing = existsSync(targetPath) ? (await stat(targetPath)).size : 0
-  const headers: Record<string, string> = { 'user-agent': 'CPilot-Installer' }
+  const headers: Record<string, string> = { 'user-agent': 'Onekit-Installer' }
   if (existing > 0) headers['range'] = `bytes=${existing}-`
 
   const { status, stream, location } = await requestOnce(url, headers)

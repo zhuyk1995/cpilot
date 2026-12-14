@@ -16,7 +16,7 @@ export function useAuthStatus(): AuthStatusState {
   const seq = useRef(0)
 
   const refresh = useCallback(() => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) {
       // 浏览器预览没有桥接：按未登录处理，清单仍然是可看的完整形态
       setState({ checked: true, loggedIn: false })
@@ -38,7 +38,7 @@ export function useAuthStatus(): AuthStatusState {
   }, [refresh])
 
   useEffect(() => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api?.onResult) return
     return api.onResult((result) => {
       if (result.ok) refresh()

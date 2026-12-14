@@ -65,7 +65,7 @@ export async function getOrCreateDeviceId(userDataDir: string): Promise<DeviceId
   return identity
 }
 
-/** 密钥命名：CPilot · <应用> · <设备名> · <设备指纹前 6 位> */
+/** 密钥命名：Onekit · <应用> · <设备名> · <设备指纹前 6 位> */
 export function buildKeyName(
   product: string,
   appLabel: string,

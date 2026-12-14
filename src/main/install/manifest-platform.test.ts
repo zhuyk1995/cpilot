@@ -86,7 +86,7 @@ test('Windows 不回归：Loop 与 AIGC 仍然拿到各自的 exe', async () => 
 })
 
 test('外部清单只给 Windows 直链时，macOS 不会误用', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-platform-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-platform-'))
   const file = join(dir, 'apps.json')
   await writeFile(
     file,

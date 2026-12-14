@@ -150,7 +150,7 @@ export function AppDetailPage() {
 
   const refreshAccess = useCallback(async (): Promise<void> => {
     if (!targetId) return
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     try {
       setAccess(await api.access(targetId))
@@ -166,7 +166,7 @@ export function AppDetailPage() {
 
   // 备份列表：决定「恢复」是否可用
   useEffect(() => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api || !targetId) return
 
     void api
@@ -187,7 +187,7 @@ export function AppDetailPage() {
 
   // 界面偏好：停用状态
   useEffect(() => {
-    const api = window.cpilot?.prefs
+    const api = window.onekit?.prefs
     if (!api || !targetId) return
     void api
       .read()
@@ -211,7 +211,7 @@ export function AppDetailPage() {
 
   const installed = Boolean(state?.installed)
   const isCli = app.id === 'claude-code'
-  // AIGC Studio 的模型信息在应用内设置；DeepSeek / Loop / CallFans Lite 支持由 CPilot 写入
+  // AIGC Studio 的模型信息在应用内设置；DeepSeek / Loop / CallFans Lite 支持由 Onekit 写入
   const selfManaged = app.id === 'aigc-studio'
   const connected = Boolean(access?.configured ?? state?.connected)
   const version = state?.version
@@ -244,7 +244,7 @@ export function AppDetailPage() {
   }`
 
   const handleOpen = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) {
       setMessage('浏览器预览环境不支持启动本机应用')
       return
@@ -259,7 +259,7 @@ export function AppDetailPage() {
 
   /** 用户确认：写入密钥后立即打开；写入失败就不启动，原样报错 */
   const confirmProvision = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     setProvisioning(true)
     try {
@@ -277,8 +277,8 @@ export function AppDetailPage() {
 
   /** 一键把「设置 → 模型与密钥」里的默认值写进本机应用，不暴露任何字段 */
   const handleAutoConfigure = async (): Promise<void> => {
-    const api = window.cpilot?.local
-    const gatewayApi = window.cpilot?.gateway
+    const api = window.onekit?.local
+    const gatewayApi = window.onekit?.gateway
     if (!api || !gatewayApi) {
       setMessage('当前环境不支持自动配置')
       return
@@ -321,7 +321,7 @@ export function AppDetailPage() {
 
   /** 重启应用：结束进程后重新打开，让新写入的配置生效 */
   const handleRestart = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) {
       setMessage('浏览器预览环境不支持重启应用')
       return
@@ -341,7 +341,7 @@ export function AppDetailPage() {
   }
 
   const handleInstall = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) {
       setMessage('浏览器预览环境不支持下载安装')
       return
@@ -365,7 +365,7 @@ export function AppDetailPage() {
 
   /** 强制从清单拉一次最新版本，再重新探测比对 */
   const handleCheckUpdate = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     setChecking(true)
     try {
@@ -383,7 +383,7 @@ export function AppDetailPage() {
   }
 
   const handleUninstall = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     if (!window.confirm(`确认卸载 ${targetName}？对话记录与设置默认保留。`)) return
 
@@ -393,7 +393,7 @@ export function AppDetailPage() {
   }
 
   const handleRevert = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api || !backup) return
 
     const result = await api.revert(backup.backupId)
@@ -412,7 +412,7 @@ export function AppDetailPage() {
   }
 
   const handleToggleDisabled = async (): Promise<void> => {
-    const api = window.cpilot?.prefs
+    const api = window.onekit?.prefs
     const next = !disabled
     setDisabled(next)
     if (!api) return
@@ -455,7 +455,7 @@ export function AppDetailPage() {
   const installAction = platformBlocked ? '暂无本平台安装包' : isCli ? '查看安装方法' : '去官网安装'
   const handleOpenDownloadPage = (): void => {
     const url = installer?.pageUrl
-    if (url) void window.cpilot?.app?.openUrl(url)
+    if (url) void window.onekit?.app?.openUrl(url)
   }
 
   return (
@@ -702,8 +702,8 @@ export function AppDetailPage() {
           title="恢复本机配置"
           desc={
             backup?.created
-              ? '这个配置文件是 CPilot 新建的，恢复会把它删掉。'
-              : '把本机配置恢复到 CPilot 配置之前的样子。'
+              ? '这个配置文件是 Onekit 新建的，恢复会把它删掉。'
+              : '把本机配置恢复到 Onekit 配置之前的样子。'
           }
           action="恢复"
           disabled={!backup}

@@ -50,7 +50,7 @@ jobs:
         run: npm run build
 
       # 每个架构单独一次调用：一次传多个 `nsis:<arch>` 会额外产出一个
-      # 合并架构的 `CPilot-Setup-<版本>.exe`（187MB，两个运行时都塞进去）
+      # 合并架构的 `Onekit-Setup-<版本>.exe`（187MB，两个运行时都塞进去）
       - name: 打包（x64）
         run: npx electron-builder --win nsis:x64 --publish never
       - name: 打包（ia32）
@@ -151,7 +151,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: CPilot ${{ steps.version.outputs.value }}
+          name: Onekit ${{ steps.version.outputs.value }}
           generate_release_notes: false
           fail_on_unmatched_files: true
           # 正文用完整更新日志（latest.json 里那份是给更新弹窗的 3 条摘要）

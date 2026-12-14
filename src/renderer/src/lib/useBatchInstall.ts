@@ -27,7 +27,7 @@ export function useBatchInstall(onFinished: () => void) {
 
   const run = useCallback(
     async (ids: LocalTargetId[]) => {
-      const api = window.cpilot?.local
+      const api = window.onekit?.local
       if (!api) {
         onFinished()
         return

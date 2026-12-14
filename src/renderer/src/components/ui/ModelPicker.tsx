@@ -64,7 +64,7 @@ export function ModelPicker({
       return
     }
 
-    const api = window.cpilot?.gateway
+    const api = window.onekit?.gateway
     if (!api?.models) {
       setError('当前环境不支持选择模型')
       setOpen(true)

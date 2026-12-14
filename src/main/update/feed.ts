@@ -125,7 +125,7 @@ export function normalizeManifest(body: unknown): UpdateRelease | null {
   return {
     version,
     tag: asString(raw.tag) || `v${version}`,
-    title: asString(raw.title) || `CPilot ${version}`,
+    title: asString(raw.title) || `Onekit ${version}`,
     notes: asString(raw.notes),
     publishedAt: asString(raw.publishedAt),
     pageUrl: asString(raw.pageUrl),

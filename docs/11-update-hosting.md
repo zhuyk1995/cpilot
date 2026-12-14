@@ -11,7 +11,7 @@
 
 ```
 https://share.callfansai.com/cpilot/latest.json                              ← 客户端拉这个
-https://share.callfansai.com/cpilot/CPilot-Setup-<版本>-x64.exe              ← 清单里指向这个
+https://share.callfansai.com/cpilot/Onekit-Setup-<版本>-x64.exe              ← 清单里指向这个
 ```
 
 客户端默认地址写在 `src/main/update/source.ts` 的 `UPDATE_FEED_URL`，同时随包带一份
@@ -108,7 +108,7 @@ node scripts/make-update-manifest.mjs --notes-file build/notes.md     # 同上�
 ```bash
 WEBDAV_USER=... WEBDAV_PASS=... npm run push:share
 # 或指定包（latest.json 自动排在最后）
-WEBDAV_USER=... WEBDAV_PASS=... npm run push:share -- release/CPilot-Setup-0.1.11-arm64.exe
+WEBDAV_USER=... WEBDAV_PASS=... npm run push:share -- release/Onekit-Setup-0.1.11-arm64.exe
 ```
 
 脚本（`scripts/push-share.mjs`）自己做这些事，不用手抄 curl：
@@ -122,7 +122,7 @@ WEBDAV_USER=... WEBDAV_PASS=... npm run push:share -- release/CPilot-Setup-0.1.1
 
 ```bash
 BASE=https://share.callfansai.com/cpilot
-EXE=CPilot-Setup-<版本>-x64.exe
+EXE=Onekit-Setup-<版本>-x64.exe
 curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "<输出目录>/$EXE" "$BASE/$EXE"
 curl -sI "$BASE/$EXE" | grep -i content-length   # 必须等于清单里的 size
 curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "<输出目录>/latest.json" "$BASE/latest.json"
@@ -150,7 +150,7 @@ curl -u "$WEBDAV_USER:$WEBDAV_PASS" -T "<输出目录>/latest.json" "$BASE/lates
 所以**匿名校验一律显式给 UA**，否则会把「UA 被拦」误判成「文件没权限/没传上去」：
 
 ```bash
-curl -s -A 'Mozilla/5.0' -I "$BASE/CPilot-Setup-0.1.9-x64.exe"   # 期望 200 + 正确 Content-Length
+curl -s -A 'Mozilla/5.0' -I "$BASE/Onekit-Setup-0.1.9-x64.exe"   # 期望 200 + 正确 Content-Length
 ```
 
 客户端不受影响（走 Node `fetch`，UA 为 `node`，实测清单与 105MB 包都能匿名取回）。
@@ -159,8 +159,8 @@ curl -s -A 'Mozilla/5.0' -I "$BASE/CPilot-Setup-0.1.9-x64.exe"   # 期望 200 + 
 
 | 版本 | 服务器上的资产 | 备注 |
 | --- | --- | --- |
-| 0.1.10（2026-12-14） | 五个资产：`CPilot-Setup-0.1.10-{x64,ia32,arm64}.exe`、`CPilot-0.1.10-{x64,arm64}.dmg` + `latest.json` | 全部取自 CI 产物，sha256 与 GitHub Release 清单一致；`release/archive/latest-0.1.9.json` 是回滚清单 |
-| 0.1.9（2026-12-14） | `CPilot-Setup-0.1.9-x64.exe`、`CPilot-0.1.9-x64.dmg`、`CPilot-0.1.9-arm64.dmg` + `latest.json` | 已被 0.1.10 覆盖 |
+| 0.1.10（2026-12-14） | 五个资产：`Onekit-Setup-0.1.10-{x64,ia32,arm64}.exe`、`Onekit-0.1.10-{x64,arm64}.dmg` + `latest.json` | 全部取自 CI 产物，sha256 与 GitHub Release 清单一致；`release/archive/latest-0.1.9.json` 是回滚清单 |
+| 0.1.9（2026-12-14） | `Onekit-Setup-0.1.9-x64.exe`、`Onekit-0.1.9-x64.dmg`、`Onekit-0.1.9-arm64.dmg` + `latest.json` | 已被 0.1.10 覆盖 |
 
 **macOS 的 dmg 在 Windows 上构建不出来**，来源是 GitHub Actions（`.github/workflows/release.yml`
 的 `mac` 作业，push `v*` tag 触发）。取回流程：用 `ghfast.top` 代理下 dmg → 与 CI 产出清单里的
@@ -247,7 +247,7 @@ console.log(r.release?.assets[0].url)
 
 ```bash
 curl -o /dev/null -m 30 -w "%{speed_download} B/s\n" -r 0-10485759 \
-  https://share.callfansai.com/cpilot/CPilot-Setup-<版本>-x64.exe
+  https://share.callfansai.com/cpilot/Onekit-Setup-<版本>-x64.exe
 ```
 
 ### 客户端对慢网的处理（保留，作为兜底）

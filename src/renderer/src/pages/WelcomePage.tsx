@@ -120,7 +120,7 @@ export function WelcomePage() {
   // 逐个问主进程「这个应用有没有可直链下载的安装包」
   useEffect(() => {
     let alive = true
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) {
       setInstallers({})
       return
@@ -169,7 +169,7 @@ export function WelcomePage() {
 
   const finish = useCallback(
     (to: string) => {
-      void window.cpilot?.onboarding?.complete().catch(() => undefined)
+      void window.onekit?.onboarding?.complete().catch(() => undefined)
       navigate(to)
     },
     [navigate]
@@ -215,7 +215,7 @@ export function WelcomePage() {
   })()
 
   const handleLogin = (): void => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) {
       finish('/overview')
       return
@@ -300,7 +300,7 @@ export function WelcomePage() {
                             iconRight={<ExternalLink size={12} />}
                             onClick={() => {
                               const url = info?.pageUrl
-                              if (url) void window.cpilot?.app?.openUrl(url)
+                              if (url) void window.onekit?.app?.openUrl(url)
                             }}
                           >
                             去官网

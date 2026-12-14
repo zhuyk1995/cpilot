@@ -15,7 +15,7 @@ function DeepLink() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api?.onNavigate) return
     return api.onNavigate((path) => navigate(path))
   }, [navigate])
@@ -33,7 +33,7 @@ function Start() {
   const [target, setTarget] = useState<string | null>(null)
 
   useEffect(() => {
-    const api = window.cpilot?.onboarding
+    const api = window.onekit?.onboarding
     if (!api) {
       setTarget('/login')
       return

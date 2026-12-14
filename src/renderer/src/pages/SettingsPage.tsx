@@ -174,7 +174,7 @@ export function SettingsPage() {
 
   // 真实数据：版本、设备编号、日志目录、自启状态；浏览器预览时退回 mock
   useEffect(() => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api) return
 
     void api
@@ -193,7 +193,7 @@ export function SettingsPage() {
 
   // 提醒开关
   useEffect(() => {
-    const api = window.cpilot?.alerts
+    const api = window.onekit?.alerts
     if (!api) return
     void api
       .get()
@@ -203,7 +203,7 @@ export function SettingsPage() {
 
   // 全局接入默认值
   useEffect(() => {
-    const api = window.cpilot?.gateway
+    const api = window.onekit?.gateway
     if (!api) return
 
     void api
@@ -217,7 +217,7 @@ export function SettingsPage() {
 
   // 版本感知：先取主进程已经查到的结果，再订阅后续的检查/下载事件
   useEffect(() => {
-    const updateApi = window.cpilot?.update
+    const updateApi = window.onekit?.update
     if (!updateApi) return
 
     void updateApi
@@ -231,7 +231,7 @@ export function SettingsPage() {
   }, [])
 
   const checkNow = (): void => {
-    const updateApi = window.cpilot?.update
+    const updateApi = window.onekit?.update
     if (!updateApi) {
       setCheckOk(false)
       setCheckMessage('浏览器预览环境不支持检查更新')
@@ -267,7 +267,7 @@ export function SettingsPage() {
 
   const handleAutoStart = (next: boolean): void => {
     setAutoStart(next)
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api) return
     void api
       .setAutoStart(next)
@@ -278,7 +278,7 @@ export function SettingsPage() {
   /** 开关只影响「要不要发通知」，历史提醒记录保留（重开后当天仍不重复提醒） */
   const handleAlerts = (next: boolean): void => {
     setAlertsOn(next)
-    const api = window.cpilot?.alerts
+    const api = window.onekit?.alerts
     if (!api) return
     void api
       .setEnabled(next)
@@ -287,7 +287,7 @@ export function SettingsPage() {
   }
 
   const handleOpenLogs = (): void => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api) {
       console.log('[renderer] open logs (no bridge)', info.logDir)
       return
@@ -302,7 +302,7 @@ export function SettingsPage() {
    * 只在保存成功后说「已保存」等于事后通知。
    */
   const handlePreviewDiagnostics = (): void => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api?.previewDiagnostics) {
       setDiagnosticsNote('浏览器预览不支持导出诊断包')
       return
@@ -335,7 +335,7 @@ export function SettingsPage() {
    * 主进程复用预览时组装好的包，不会因日志继续增长而变成另一个包。
    */
   const handleSaveDiagnostics = (): void => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api) return
     setExporting(true)
     void api
@@ -368,7 +368,7 @@ export function SettingsPage() {
    *   4. 其它失败 → 原密钥仍然可用
    */
   const handleRotateKey = async (): Promise<void> => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api?.rotateKey) {
       setRotateOpen(false)
       setRotateOutcome({ ok: false, text: '当前环境不支持重新生成密钥' })
@@ -408,7 +408,7 @@ export function SettingsPage() {
 
       // 密钥换了：模型列表与探活结论都失效，刷新一次面板
       setKeyRevision((value) => value + 1)
-      const next = await window.cpilot?.gateway?.get()
+      const next = await window.onekit?.gateway?.get()
       if (next) {
         setGateway(next)
         setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
@@ -423,7 +423,7 @@ export function SettingsPage() {
   }
 
   const handleQuit = (): void => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (api) {
       api.quit()
       return
@@ -444,7 +444,7 @@ export function SettingsPage() {
 
   /** 退出 = 撤销各应用配置 + 清本地密钥 + 清令牌 */
   const handleLogout = async (): Promise<void> => {
-    const auth = window.cpilot?.auth
+    const auth = window.onekit?.auth
     let detail = ''
 
     if (auth) {
@@ -477,11 +477,11 @@ export function SettingsPage() {
   }
 
   /**
-   * 卸载 CPilot：先把各应用的接入配置还原到接入前，再清密钥，最后拉起卸载程序。
+   * 卸载 Onekit：先把各应用的接入配置还原到接入前，再清密钥，最后拉起卸载程序。
    * 还原失败会中止（主进程把关），这里只负责把清单摊给用户看。
    */
   const handleUninstallCpilot = async (): Promise<void> => {
-    const api = window.cpilot?.app
+    const api = window.onekit?.app
     if (!api?.uninstall) {
       setUninstallMessage('浏览器预览环境不支持卸载')
       return
@@ -496,7 +496,7 @@ export function SettingsPage() {
       }
 
       const list = plan.items
-        .map((item) => `· ${item.label}${item.created ? '（配置文件是 CPilot 新建的，将一并删除）' : ''}`)
+        .map((item) => `· ${item.label}${item.created ? '（配置文件是 Onekit 新建的，将一并删除）' : ''}`)
         .join('\n')
       const text = plan.items.length
         ? `卸载前会先把这些应用的配置还原到接入之前：\n\n${list}\n\n随后删除本地保存的密钥，并启动卸载程序。继续？`
@@ -519,7 +519,7 @@ export function SettingsPage() {
 
   /** 保存网关地址 / 模型；密钥留空表示沿用本地保管的那一把 */
   const handleSaveGateway = async (): Promise<void> => {
-    const api = window.cpilot?.gateway
+    const api = window.onekit?.gateway
     if (!api) {
       noteGateway('浏览器预览环境不支持保存')
       return
@@ -545,7 +545,7 @@ export function SettingsPage() {
    * 与详情页手工接入同一条路径（备份 + 回读校验），卸载时才能按备份还原。
    */
   const handleApplyToAgents = async (): Promise<void> => {
-    const gatewayApi = window.cpilot?.gateway
+    const gatewayApi = window.onekit?.gateway
     if (!gatewayApi) {
       setApplyMessage('浏览器预览环境不支持应用到本机应用')
       return
@@ -567,7 +567,7 @@ export function SettingsPage() {
       setGatewayForm({ baseUrl: saved.baseUrl, token: '', model: saved.model })
 
       const confirmed = window.confirm(
-        '将把当前配置写入本机已安装的应用。\n\n原配置会自动备份，卸载 CPilot 时恢复。继续？'
+        '将把当前配置写入本机已安装的应用。\n\n原配置会自动备份，卸载 Onekit 时恢复。继续？'
       )
       if (!confirmed) {
         setApplyMessage('已取消')
@@ -592,7 +592,7 @@ export function SettingsPage() {
 
   /** 探活：空密钥时主进程会回退到本地保管的密钥 */
   const handleProbeGateway = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     setProbing(true)
     setProbe(null)
@@ -610,7 +610,7 @@ export function SettingsPage() {
    * 场景：本地密钥被清掉、或怀疑本地密钥与账户不一致时，不必退出登录。
    */
   const handleRefetchKey = async (): Promise<void> => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) {
       noteGateway('浏览器预览环境不支持')
       return
@@ -632,14 +632,14 @@ export function SettingsPage() {
 
       setKeyRevision((value) => value + 1)
 
-      const next = await window.cpilot?.gateway?.get()
+      const next = await window.onekit?.gateway?.get()
       if (next) {
         setGateway(next)
         setGatewayForm({ baseUrl: next.baseUrl, token: '', model: next.model })
       }
 
       // 拿新密钥立刻验一次：否则面板上的红色结论还是上一次的，用户会以为没生效
-      const local = window.cpilot?.local
+      const local = window.onekit?.local
       if (local && next) {
         setProbing(true)
         setProbe(null)
@@ -821,7 +821,7 @@ export function SettingsPage() {
             </div>
 
             <p className="mt-2 text-[11px] leading-[1.7] text-muted-2">
-              「应用生效」会把当前配置写入本机已安装的应用；原配置自动备份，卸载 CPilot
+              「应用生效」会把当前配置写入本机已安装的应用；原配置自动备份，卸载 Onekit
               时按备份还原。
             </p>
 

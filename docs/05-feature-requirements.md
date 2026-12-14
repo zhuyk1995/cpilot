@@ -1,4 +1,4 @@
-# CPilot 功能需求与实施计划
+# Onekit 功能需求与实施计划
 
 > 本文回答「要做什么、为什么这么做」。**任务编号与进度只在 `docs/03-delivery-tracking.md`**，本文的功能编号 `F-xx` 供台账引用。
 > 需求来源：2026-11-25 参考产品（AI Pilot v1.6.1）四组界面截图——概览、应用详情（Claude / ChatGPT / Claude Code）、设置。

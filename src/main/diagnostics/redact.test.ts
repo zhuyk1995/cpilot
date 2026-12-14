@@ -23,8 +23,8 @@ test('redact：手机号中间四位打码，兼容 +86', () => {
 })
 
 test('redact：Windows 用户名路径替换为 <user>', () => {
-  const out = redact('C:\\Users\\zhuyakang\\AppData\\Roaming\\CPilot\\logs')
-  assert.equal(out, 'C:\\Users\\<user>\\AppData\\Roaming\\CPilot\\logs')
+  const out = redact('C:\\Users\\zhuyakang\\AppData\\Roaming\\Onekit\\logs')
+  assert.equal(out, 'C:\\Users\\<user>\\AppData\\Roaming\\Onekit\\logs')
 })
 
 test('redact：正斜杠路径同样脱敏（JSON 里常见）', () => {
@@ -65,11 +65,11 @@ test('assertNoSecrets：已脱敏内容不应报错', () => {
 
 test('redact：macOS / Linux 用户目录同样替换（之前只认盘符路径）', () => {
   assert.equal(redact('/Users/zhuyakang/.claude/settings.json'), '/Users/<user>/.claude/settings.json')
-  assert.equal(redact('/home/zhuyakang/.config/CPilot'), '/home/<user>/.config/CPilot')
+  assert.equal(redact('/home/zhuyakang/.config/Onekit'), '/home/<user>/.config/Onekit')
   // 异常堆栈里的写法
   assert.equal(
-    redact('    at reveal (/Users/zhuyakang/cpilot/out/main/index.js:120:9)'),
-    '    at reveal (/Users/<user>/cpilot/out/main/index.js:120:9)'
+    redact('    at reveal (/Users/zhuyakang/onekit/out/main/index.js:120:9)'),
+    '    at reveal (/Users/<user>/onekit/out/main/index.js:120:9)'
   )
 })
 

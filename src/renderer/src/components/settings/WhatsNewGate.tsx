@@ -17,7 +17,7 @@ export function WhatsNewGate() {
     if (asked) return
     asked = true
 
-    const api = window.cpilot?.changelog
+    const api = window.onekit?.changelog
     if (!api) return
 
     let alive = true
@@ -41,7 +41,7 @@ export function WhatsNewGate() {
 
   const close = (): void => {
     setPending(null)
-    void window.cpilot?.changelog.seen().catch(() => undefined)
+    void window.onekit?.changelog.seen().catch(() => undefined)
   }
 
   return (

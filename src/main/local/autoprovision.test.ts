@@ -22,7 +22,7 @@ import type { LocalAppState, LocalTargetId } from '../../shared/local.ts'
  * 备份 / 清单）全部走真实实现。
  */
 async function shadowHome(): Promise<{ root: string; restore: () => void }> {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-autoprovision-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-autoprovision-'))
   const prev = { USERPROFILE: process.env['USERPROFILE'], HOME: process.env['HOME'] }
 
   process.env['USERPROFILE'] = root

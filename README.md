@@ -1,4 +1,4 @@
-# CPilot
+# Onekit
 
 给平台用户用的桌面客户端。**装好、登录一次，本机已安装的 Claude / ChatGPT / Claude Code 自动完成接入配置，打开就能用。**
 
@@ -10,7 +10,7 @@
 
 ## 解决的问题
 
-| 用户原来要做的 | CPilot 之后 |
+| 用户原来要做的 | Onekit 之后 |
 | --- | --- |
 | 找官网下载安装包（国内经常打不开） | 首启向导里直接下载安装，装完自动检测 |
 | 手动改 `settings.json` / `config.toml` 填网关和密钥 | 登录后自动写入，备份 → 原子写 → 回读校验，失败回滚 |
@@ -68,7 +68,7 @@ npm run release:win -- --release     # 用 package.json 当前版本出正式版
 │  页面：登录 / 首启向导 / 概览 / 应用详情 / 设置        │
 │  只做展示与交互，所有写操作都经 IPC                     │
 └───────────────────────┬──────────────────────────────┘
-                        │ contextBridge 白名单（window.cpilot）
+                        │ contextBridge 白名单（window.onekit）
 ┌───────────────────────┴──────────────────────────────┐
 │  主进程 Electron 43（最后支持 ia32 的大版本）           │
 │  local/   检测、配置读写、备份回滚、自动配置、图标      │
@@ -81,8 +81,8 @@ npm run release:win -- --release     # 用 package.json 当前版本出正式版
 
 关键边界：
 
-- **渲染层拿不到 Node 能力**，只能调 `window.cpilot.*` 暴露的方法（见 `src/preload/index.ts`）。
-- **密钥不进日志、不落明文**：`%APPDATA%/CPilot/vault.bin` 由 `safeStorage` 加密。
+- **渲染层拿不到 Node 能力**，只能调 `window.onekit.*` 暴露的方法（见 `src/preload/index.ts`）。
+- **密钥不进日志、不落明文**：`%APPDATA%/Onekit/vault.bin` 由 `safeStorage` 加密。
 - **写配置一律可回滚**：先备份，再原子替换，最后回读校验；任何一步失败都还原。
 
 ---
@@ -113,7 +113,7 @@ docs/                  设计与决策记录（见下方索引）
 
 ## 配置落点
 
-CPilot 只写这几个地方，其余一概不碰：
+Onekit 只写这几个地方，其余一概不碰：
 
 | 应用 | 文件 | 受管键 |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ CPilot 只写这几个地方，其余一概不碰：
 上传后自检：
 
 ```bash
-curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.7-x64.exe
+curl -I https://share.callfansai.com/cpilot/Onekit-Setup-0.1.7-x64.exe
 # 期望 200，且 Content-Length 与 latest.json 的 size 一致
 ```
 
@@ -150,8 +150,8 @@ curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.7-x64.exe
 | 类型检查 | `npm run typecheck` |
 | 本机探测（不启图形界面） | `npm run probe:detect`，可加 `-- --restart loop` |
 | 主进程日志 | 设置页「打开日志文件夹」，按天一个文件 |
-| 崩溃记录 | `%TEMP%\cpilot-crash.log` |
-| 界面截图回归 | `.preview/`（headless Chrome + CDP，注入 `window.cpilot` mock） |
+| 崩溃记录 | `%TEMP%\onekit-crash.log` |
+| 界面截图回归 | `.preview/`（headless Chrome + CDP，注入 `window.onekit` mock） |
 
 权限与数据：应用不需要管理员权限（NSIS per-user 安装），所有写入都在用户目录内。
 
@@ -181,7 +181,7 @@ curl -I https://share.callfansai.com/cpilot/CPilot-Setup-0.1.7-x64.exe
 - **macOS 卸载不做配置还原**：卸载钩子是 NSIS 专属，mac 需另做实现。
 - **AIGC Studio 的界面图标还是占位图**：本机未安装、GitHub 直链国内不可达，无法从 exe 提取官方图标。
 - **用量看板依赖平台接口**：接口未返回的字段（累计 Token / 请求数）直接不显示，不做占位。
-- **DeepSeek 桌面端只做安装与检测**：模型与密钥在应用内自己填，CPilot 不代写配置（`SELF_MANAGED_TARGETS`）。
+- **DeepSeek 桌面端只做安装与检测**：模型与密钥在应用内自己填，Onekit 不代写配置（`SELF_MANAGED_TARGETS`）。
 
 ---
 

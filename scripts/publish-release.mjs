@@ -5,10 +5,10 @@
  * 用法（在项目根目录）：
  *   set GITEE_TOKEN=xxxx
  *   node scripts/publish-release.mjs --tag v0.1.5 --notes docs/release-notes/0.1.5.md \
- *     --file release/CPilot-Setup-0.1.5-x64.exe
+ *     --file release/Onekit-Setup-0.1.5-x64.exe
  *
  * 可选参数：
- *   --name <标题>       Release 标题，默认 "CPilot <版本>"
+ *   --name <标题>       Release 标题，默认 "Onekit <版本>"
  *   --draft             建草稿（不发布，App 读不到）
  *   --prerelease        标记预发布（App 仍会读到，视作正式版本比较）
  *   --manifest <路径>   额外生成本地清单 JSON（给平台代理 CPILOT_UPDATE_FEED 用）
@@ -94,7 +94,7 @@ if (!args.tag) fail('缺少 --tag，例如 --tag v0.1.5')
 if (args.files.length === 0) fail('至少通过 --file 指定一个安装包')
 
 const version = args.tag.replace(/^[vV]/, '')
-const notes = args.notesFile ? readFileSync(resolve(args.notesFile), 'utf8') : `CPilot ${version}`
+const notes = args.notesFile ? readFileSync(resolve(args.notesFile), 'utf8') : `Onekit ${version}`
 
 console.log(`→ 创建 Release ${args.tag}（${owner}/${repo}）`)
 const release = await callApi(`/repos/${owner}/${repo}/releases`, {
@@ -103,7 +103,7 @@ const release = await callApi(`/repos/${owner}/${repo}/releases`, {
   body: JSON.stringify({
     access_token: token,
     tag_name: args.tag,
-    name: args.name ?? `CPilot ${version}`,
+    name: args.name ?? `Onekit ${version}`,
     body: notes,
     target_commitish: process.env['GITEE_BRANCH'] ?? 'main',
     prerelease: Boolean(args.prerelease),
@@ -138,7 +138,7 @@ if (args.manifest) {
   const manifest = {
     version,
     tag: args.tag,
-    title: args.name ?? `CPilot ${version}`,
+    title: args.name ?? `Onekit ${version}`,
     notes,
     publishedAt: new Date().toISOString(),
     pageUrl: release.html_url,

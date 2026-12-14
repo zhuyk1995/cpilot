@@ -26,7 +26,7 @@ import { readAccess } from '../src/main/local/access.ts'
 
 const home = homedir()
 const appData = process.env['APPDATA'] ?? join(home, 'AppData', 'Roaming')
-const vaultPath = join(appData, 'CPilot', 'vault.bin')
+const vaultPath = join(appData, 'Onekit', 'vault.bin')
 const PLATFORM_GATEWAY = process.env['CPILOT_GATEWAY_URL'] ?? 'https://api.callfansai.com'
 
 function readJson(path) {
@@ -55,7 +55,7 @@ function mtimeOf(path) {
 
 
 const { hint, updatedAt } = vaultHint()
-console.log(`CPilot vault      ${vaultPath}`)
+console.log(`Onekit vault      ${vaultPath}`)
 console.log(`                  尾号 ${hint ?? '(未保存密钥：未登录，或已退出登录)'}`)
 console.log(`                  更新于 ${updatedAt ?? '-'}\n`)
 
@@ -89,7 +89,7 @@ for (const row of rows) {
   }
 }
 
-console.log('\n自管理应用（CPilot 按设计不写配置）：')
+console.log('\n自管理应用（Onekit 按设计不写配置）：')
 console.log('  aigc-studio 用平台账号登录、云端网关计费，没有可验证的用户密钥')
 
 const problems = []
@@ -138,5 +138,5 @@ if (problems.length > 0) {
 
 console.log(
   '\n配套证据：应用日志里每次写入都有一行 `[ipc] local:access:write <应用> ok`，' +
-    `\n路径 ${join(appData, 'CPilot', 'logs')}。`
+    `\n路径 ${join(appData, 'Onekit', 'logs')}。`
 )

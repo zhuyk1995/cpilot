@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0.."
 
 echo ==========================================
-echo   CPilot - build Windows installer
+echo   Onekit - build Windows installer
 echo ==========================================
 echo.
 REM usage: package-win.bat [release]
@@ -35,9 +35,9 @@ if exist "release\win-unpacked.tmp" echo   NOTE: release\win-unpacked.tmp is loc
 if exist "release\win-unpacked" echo   NOTE: release\win-unpacked is locked, ignoring it.
 if exist "release\win-unpacked.tmp" echo         stale handles clear on reboot; output does not use this dir.
 
-tasklist /fi "imagename eq CPilot.exe" 2>nul | find /i "CPilot.exe" >nul
+tasklist /fi "imagename eq Onekit.exe" 2>nul | find /i "Onekit.exe" >nul
 if not errorlevel 1 (
-  echo   WARN: CPilot.exe is running. Harmless for this build,
+  echo   WARN: Onekit.exe is running. Harmless for this build,
   echo         but close it if the installer complains about the target folder.
 )
 

@@ -1,7 +1,7 @@
 # macOS 支持：平台分流与预演结论
 
 > 记录时间：2026-12-02
-> 背景：CPilot 与它管理的 Loop、AIGC Studio 都同时支持 Windows 与 macOS，
+> 背景：Onekit 与它管理的 Loop、AIGC Studio 都同时支持 Windows 与 macOS，
 > 但开发与联调一直在 Windows 上做，macOS 分支从来没跑过。
 > 这份文档记录「代码层做了哪些平台分流」「哪些已经在 Windows 上预演过」
 > 「哪些必须等 mac 真机才能确认」。
@@ -127,7 +127,7 @@ Intel Mac      → 只接受 x64，拿到 arm64 包等于装上打不开
    开着终端时桌面 Claude 可能被判成「运行中」。后果只是多一条「重启才生效」提示，
    不会误操作；彻底区分需要按 `.app/Contents/MacOS/` 路径判断，见「后续」。
 4. **未签名 / 未公证**：`electron-builder.yml` 里 `identity: null`，
-   首次打开需要右键 →「打开」，或 `sudo xattr -cr /Applications/CPilot.app`。
+   首次打开需要右键 →「打开」，或 `sudo xattr -cr /Applications/Onekit.app`。
    正式对外发布前必须补 Developer ID 签名与公证，否则用户会被 Gatekeeper 拦住。
 5. **dmg 不做静默安装**：只挂载并提示拖拽。自动拷贝到 `/Applications` 在无 mac 的
    情况下无法验证权限与同名覆盖行为，宁可交给 Finder。
@@ -189,21 +189,21 @@ npm ci
 npm run ci:version -- --set 0.1.2      # 或 --release
 npm run build
 npx electron-builder --mac --publish never
-# 产物：release/CPilot-0.1.2-arm64.dmg、release/CPilot-0.1.2-x64.dmg
+# 产物：release/Onekit-0.1.2-arm64.dmg、release/Onekit-0.1.2-x64.dmg
 ```
 
 | # | 操作 | 预期 |
 | --- | --- | --- |
-| 1 | 双击 dmg，拖 CPilot 到「应用程序」，首次打开 | 若被 Gatekeeper 拦，右键「打开」可进 |
+| 1 | 双击 dmg，拖 Onekit 到「应用程序」，首次打开 | 若被 Gatekeeper 拦，右键「打开」可进 |
 | 2 | 打开后看概览 | Claude/ChatGPT **不能**停在「检测中…」（本次修的就是这个） |
 | 3 | 装一个 AIGC Studio | 下载的是 `.dmg`（不是 exe），约 144/156MB；sha 与清单一致 |
 | 4 | 应用详情页看 Loop | 显示「暂无本平台安装包（现有：Windows）」，按钮禁用 |
-| 5 | 打开 Claude，回 CPilot 看概览 | 出现「运行中 · 配置改动需重启」，状态点是绿的 |
+| 5 | 打开 Claude，回 Onekit 看概览 | 出现「运行中 · 配置改动需重启」，状态点是绿的 |
 | 6 | 详情页点「重启应用」 | Claude 先退出，约 1.2s 后重新弹出；`ps` 里 PID 变了 |
 | 7 | 详情页点「卸载」 | AIGC Studio 进废纸篓（可恢复），不是直接消失 |
 | 8 | 设置 → 版本 | 版本号与 CFBundleShortVersionString 一致 |
 | 9 | 托盘图标 / Dock 图标 / 任务栏 | 都是钥匙孔（不是字母 C，也不是旧图标） |
-| 10 | 从系统卸载 CPilot | 各应用配置被还原（走的是另一套 NSIS 钩子，mac 上没有对应实现，见下） |
+| 10 | 从系统卸载 Onekit | 各应用配置被还原（走的是另一套 NSIS 钩子，mac 上没有对应实现，见下） |
 
 第 10 条要特别说明：**系统级卸载的还原钩子是 NSIS 的，mac 上没有等价机制**。
 mac 上删除 `.app` 不会触发任何清理，`~/.claude/settings.json` 等会残留。
@@ -212,7 +212,7 @@ mac 上删除 `.app` 不会触发任何清理，`~/.claude/settings.json` 等会
 ## 七、后续可做（按性价比排序）
 
 1. **签名与公证**：不解决就发不出去，优先级最高。需要 Apple Developer 账号。
-2. **mac 卸载前还原**：在应用内加「卸载 CPilot」入口，先把配置还原再提示删 `.app`。
+2. **mac 卸载前还原**：在应用内加「卸载 Onekit」入口，先把配置还原再提示删 `.app`。
 3. **`claude` 精确判据**：进程集合里保留完整路径，按 `.app/Contents/MacOS/` 过滤。
 4. **dmg 自动安装**：`hdiutil attach` → 找 `.app` → 拷贝 → `detach`，
    需要真机确认权限与同名覆盖。

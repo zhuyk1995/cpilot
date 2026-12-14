@@ -10,7 +10,7 @@
  *
  * 2) 正式版：`--release`（沿用 package.json 里手写的版本）
  *    或 `--set 0.1.1`（直接改成一个正式版本号）。
- *    正式版不追加快照后缀，安装包就是 CPilot-Setup-0.1.1-x64.exe。
+ *    正式版不追加快照后缀，安装包就是 Onekit-Setup-0.1.1-x64.exe。
  *
  * 用法：
  *   node scripts/ci-version.mjs              # 快照

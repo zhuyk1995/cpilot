@@ -19,7 +19,7 @@ function entry(backupId: string, targetId: string, createdAt: string): unknown {
 }
 
 async function sandbox(entries?: unknown[], raw?: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-uninstall-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-uninstall-'))
   const layout = layoutFor(root)
   await mkdir(join(root), { recursive: true })
 

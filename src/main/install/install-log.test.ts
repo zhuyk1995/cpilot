@@ -12,7 +12,7 @@ import {
 } from './install-log.ts'
 
 async function tempDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-install-log-'))
+  return mkdtemp(join(tmpdir(), 'onekit-install-log-'))
 }
 
 const entry = (overrides: Partial<InstallLogEntry> = {}): InstallLogEntry => ({

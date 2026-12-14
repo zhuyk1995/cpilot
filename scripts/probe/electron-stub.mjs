@@ -2,8 +2,8 @@
 import { spawn } from 'node:child_process'
 
 export const app = {
-  getPath: () => `${process.env.APPDATA}/cpilot`,
-  getAppPath: () => 'D:/cpilot',
+  getPath: () => `${process.env.APPDATA}/onekit`,
+  getAppPath: () => process.cwd(),
   getVersion: () => '0.1.1',
   isPackaged: false
 }

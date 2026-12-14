@@ -19,7 +19,7 @@ function ensureSubscription(): void {
   if (subscribed) return
   subscribed = true
 
-  const api = window.cpilot?.local
+  const api = window.onekit?.local
   if (!api) return
 
   api.onInstallProgress((progress) => {

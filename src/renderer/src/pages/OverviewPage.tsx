@@ -101,7 +101,7 @@ export function OverviewPage() {
     id,
     installed: appState.installed,
     connected: Boolean(appState.connected),
-    // AIGC Studio 在应用内自己设置，CPilot 不代写配置
+    // AIGC Studio 在应用内自己设置，Onekit 不代写配置
     selfManaged: id === 'aigc-studio',
     disabled: hiddenApps.includes(id)
   }))
@@ -140,7 +140,7 @@ export function OverviewPage() {
 
   // 主进程配完会回推（登录成功 / 安装完成 / 启动补齐），就地刷新接入状态
   useEffect(() => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api?.onProvisioned) return
     return api.onProvisioned((result) => {
       if (result.okCount > 0) setAutoMessage(result.message)

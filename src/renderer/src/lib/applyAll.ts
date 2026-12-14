@@ -13,8 +13,8 @@ export interface ApplyAllResult {
  * 新版本登录回调已自动签发；这里为「已登录但 vault 为空」的老会话补签一次。
  */
 export async function ensureProvisionedKey(): Promise<boolean> {
-  const auth = window.cpilot?.auth
-  const vault = window.cpilot?.vault
+  const auth = window.onekit?.auth
+  const vault = window.onekit?.vault
   if (!auth || !vault) return false
 
   const status = await vault.status().catch(() => null)
@@ -30,7 +30,7 @@ export async function ensureProvisionedKey(): Promise<boolean> {
  * 新建的有登记，卸载时都能还原。force=true 时连已接入的也重写。
  */
 export async function applyToInstalledAgents(force = false): Promise<ApplyAllResult> {
-  const localApi = window.cpilot?.local
+  const localApi = window.onekit?.local
   if (!localApi?.autoProvision) {
     return { total: 0, okCount: 0, applied: [], failed: [], message: '当前环境不支持自动配置' }
   }

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { downloadToFile } from './download.ts'
 
-const payload = Buffer.from('x'.repeat(64 * 1024) + 'cpilot-installer')
+const payload = Buffer.from('x'.repeat(64 * 1024) + 'onekit-installer')
 
 async function withServer(
   handler: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void,
@@ -25,7 +25,7 @@ async function withServer(
 }
 
 test('正常下载：写满字节、校验 sha256、进度回调有终值', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   const sha = createHash('sha256').update(payload).digest('hex')
   try {
     await withServer(
@@ -36,8 +36,8 @@ test('正常下载：写满字节、校验 sha256、进度回调有终值', asyn
       async (baseUrl) => {
         let last = 0
         const outcome = await downloadToFile({
-          url: `${baseUrl}/CPilot-Setup.exe`,
-          destPath: join(dir, 'CPilot-Setup.exe'),
+          url: `${baseUrl}/Onekit-Setup.exe`,
+          destPath: join(dir, 'Onekit-Setup.exe'),
           expectedSize: payload.length,
           expectedSha256: sha,
           onProgress: (received) => {
@@ -47,7 +47,7 @@ test('正常下载：写满字节、校验 sha256、进度回调有终值', asyn
         assert.equal(outcome.ok, true)
         assert.equal(outcome.sha256, sha)
         assert.equal(last, payload.length)
-        const written = await readFile(join(dir, 'CPilot-Setup.exe'))
+        const written = await readFile(join(dir, 'Onekit-Setup.exe'))
         assert.equal(written.length, payload.length)
       }
     )
@@ -57,7 +57,7 @@ test('正常下载：写满字节、校验 sha256、进度回调有终值', asyn
 })
 
 test('内容被截断：判失败且不留下 .part 文件', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   try {
     await withServer(
       (_req, res) => {
@@ -66,9 +66,9 @@ test('内容被截断：判失败且不留下 .part 文件', async () => {
         res.end(payload.subarray(0, 100))
       },
       async (baseUrl) => {
-        const dest = join(dir, 'CPilot-Setup.exe')
+        const dest = join(dir, 'Onekit-Setup.exe')
         const outcome = await downloadToFile({
-          url: `${baseUrl}/CPilot-Setup.exe`,
+          url: `${baseUrl}/Onekit-Setup.exe`,
           destPath: dest,
           expectedSize: payload.length
         })
@@ -83,7 +83,7 @@ test('内容被截断：判失败且不留下 .part 文件', async () => {
 })
 
 test('sha256 不匹配：判失败并清理临时文件', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   try {
     await withServer(
       (_req, res) => {
@@ -108,7 +108,7 @@ test('sha256 不匹配：判失败并清理临时文件', async () => {
 })
 
 test('404 映射为 not_found', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   try {
     await withServer(
       (_req, res) => {
@@ -130,7 +130,7 @@ test('404 映射为 not_found', async () => {
 })
 
 test('慢速但持续出数据：不会被超时打断（自家 HFS 带宽很低时是常态）', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   const chunk = Buffer.alloc(1024, 's')
   const rounds = 6
   try {
@@ -164,7 +164,7 @@ test('慢速但持续出数据：不会被超时打断（自家 HFS 带宽很低
 })
 
 test('连上后长时间没有新字节：按停滞失败，且不留残余文件', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   try {
     await withServer(
       (_req, res) => {
@@ -197,7 +197,7 @@ test('连上后长时间没有新字节：按停滞失败，且不留残余文�
  * 冒成未捕获异常，主进程弹出「A JavaScript error occurred in the main process」。
  */
 test('写盘失败：返回失败结果，不抛未捕获异常', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-dl-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-dl-'))
   // 把目标路径指向一个已存在的目录：createWriteStream 会 EISDIR
   const blocked = join(dir, 'blocked')
   await mkdir(blocked, { recursive: true })
@@ -210,7 +210,7 @@ test('写盘失败：返回失败结果，不抛未捕获异常', async () => {
       },
       async (baseUrl) => {
         const result = await downloadToFile({
-          url: `${baseUrl}/CPilot-Setup.exe`,
+          url: `${baseUrl}/Onekit-Setup.exe`,
           destPath: blocked
         })
         assert.equal(result.ok, false)

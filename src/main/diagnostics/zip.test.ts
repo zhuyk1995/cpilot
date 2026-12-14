@@ -34,11 +34,11 @@ function readZip(buffer: Buffer): Array<{ path: string; body: Buffer }> {
 }
 
 test('zip：单文件写入后能读回原文', () => {
-  const zip = createZip([{ path: 'a.txt', data: 'hello cpilot' }])
+  const zip = createZip([{ path: 'a.txt', data: 'hello onekit' }])
   const items = readZip(zip)
   assert.equal(items.length, 1)
   assert.equal(items[0]?.path, 'a.txt')
-  assert.equal(items[0]?.body.toString('utf8'), 'hello cpilot')
+  assert.equal(items[0]?.body.toString('utf8'), 'hello onekit')
 })
 
 test('zip：多文件写入，目录由解压方按路径创建', () => {

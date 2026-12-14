@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { clearAgentState } from './agent-state.ts'
 
 test('清掉密钥、会话、网关默认值与应用档案，保留日志', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-state-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-state-'))
   for (const file of ['vault.bin', 'auth.bin', 'gateway.json', 'prefs.json']) {
     await writeFile(join(root, file), '{}')
   }
@@ -28,7 +28,7 @@ test('清掉密钥、会话、网关默认值与应用档案，保留日志', as
 })
 
 test('重复清理幂等，不报错', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-state-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-state-'))
 
   const first = await clearAgentState(root)
   const second = await clearAgentState(root)

@@ -6,8 +6,8 @@
  * 反过来的话，用户会先看到一个下不到的新版本。
  *
  * 用法（在项目根目录）：
- *   npm run push:share                                  # release/CPilot-Setup-<版本>-x64.exe + release/latest.json
- *   npm run push:share -- release/CPilot-Setup-0.1.11-arm64.exe
+ *   npm run push:share                                  # release/Onekit-Setup-<版本>-x64.exe + release/latest.json
+ *   npm run push:share -- release/Onekit-Setup-0.1.11-arm64.exe
  *   npm run push:share -- --dry-run                     # 只打印将上传什么，不发请求
  *
  * 账号从环境变量读，避免进命令行历史：
@@ -53,7 +53,7 @@ baseUrl = baseUrl.replace(/\/+$/, '')
 
 if (files.length === 0) {
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-  files.push(join(root, 'release', `CPilot-Setup-${pkg.version}-x64.exe`))
+  files.push(join(root, 'release', `Onekit-Setup-${pkg.version}-x64.exe`))
 }
 const manifestPath = join(root, 'release', 'latest.json')
 if (files.some((file) => basename(file) === 'latest.json')) {

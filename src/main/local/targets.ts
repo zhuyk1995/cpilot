@@ -61,7 +61,7 @@ export function isOfficialDownloadFor(targetId: LocalTargetId, raw: string | und
 
 /**
  * DeepSeek 专用入口（保留旧签名）：官网 harness 页只提供 npx 与 GitHub 源码，
- * 网上那些「Windows 客户端下载」是社区/第三方打包，不能进 CPilot 的下载链路。
+ * 网上那些「Windows 客户端下载」是社区/第三方打包，不能进 Onekit 的下载链路。
  */
 export function isOfficialDownloadUrl(raw: string | undefined): boolean {
   return isOfficialDownloadFor('deepseek', raw)

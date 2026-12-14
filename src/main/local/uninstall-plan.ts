@@ -5,9 +5,9 @@ import { revertBackup } from './revert.ts'
 import { findTarget } from './targets.ts'
 
 /**
- * 卸载 CPilot 前的还原清单。
+ * 卸载 Onekit 前的还原清单。
  *
- * 取每个目标**最早一次**记录：那才是「接入 CPilot 之前」的状态。
+ * 取每个目标**最早一次**记录：那才是「接入 Onekit 之前」的状态。
  * 取最近一次是错的——第二次接入产生的备份里已经带着上一把密钥，
  * 卸载后配置仍指向一个即将被删除的 key。
  *

@@ -21,7 +21,7 @@ function stateOf(patch: Partial<LocalAppState> & Pick<LocalAppState, 'id'>): Loc
 }
 
 test('安装位置提示：记录落点、版本与 mtime，卸载后删条目', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-hints-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-hints-'))
   const binary = join(root, 'bin', 'claude.exe')
   try {
     await mkdir(join(root, 'bin'), { recursive: true })
@@ -56,7 +56,7 @@ test('安装位置提示：记录落点、版本与 mtime，卸载后删条目',
 })
 
 test('提示文件损坏时按空表处理，不让探测失败', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-hints-bad-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-hints-bad-'))
   try {
     await writeFile(installHintsPath(root), '{ not json')
     assert.deepEqual(readInstallHints(root), {})

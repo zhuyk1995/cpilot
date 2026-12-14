@@ -16,7 +16,7 @@ import {
 } from './prefs.ts'
 
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-prefs-'))
+  return mkdtemp(join(tmpdir(), 'onekit-prefs-'))
 }
 
 test('文件不存在时返回默认偏好', async () => {

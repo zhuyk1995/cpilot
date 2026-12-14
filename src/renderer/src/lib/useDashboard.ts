@@ -24,7 +24,7 @@ export function useDashboard(sourceApp?: string): {
   const refresh = useCallback(() => setNonce((value) => value + 1), [])
 
   useEffect(() => {
-    const api = window.cpilot?.api
+    const api = window.onekit?.api
     if (!api) {
       setState({ status: 'preview' })
       return

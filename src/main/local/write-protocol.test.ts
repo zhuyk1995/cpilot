@@ -10,7 +10,7 @@ import { layoutFor } from './paths.ts'
 
 /** 每个用例一个独立影子目录，绝不触碰真实 ~/.claude（风险 R2） */
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-test-'))
+  return mkdtemp(join(tmpdir(), 'onekit-test-'))
 }
 
 async function seedSource(userDataDir: string, content: string): Promise<string> {

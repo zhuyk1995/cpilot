@@ -8,14 +8,14 @@
 | 环节 | 谁来做 | 触发方式 | 产物 |
 | --- | --- | --- | --- |
 | 类型检查 + 编译 | Gitee 托管 Linux 节点 | 合并 main 自动 | `out/` → 制品库 `cpilot-out` |
-| Windows 安装包 | 本地双击 `scripts\package-win.bat` | 手动 | `release\CPilot-Setup-*.exe` |
+| Windows 安装包 | 本地双击 `scripts\package-win.bat` | 手动 | `release\Onekit-Setup-*.exe` |
 | macOS 安装包 | 暂无 Mac | — | — |
 
 为什么这么切：Gitee 托管节点是 Linux，出不了 NSIS 安装器和 dmg；而自建主机组的 agent 注册被平台按网卡 MAC 去重挡住（详见第 4 节）。所以把「能自动的」和「必须本地/特定平台的」拆开，各走最可靠的路径。
 
 ## 1. 流水线（自动，编译校验 + 制品库）
 
-文件：`.workflow/cpilot-ci.yml`，流水线名 `CPilot 编译校验`。
+文件：`.workflow/cpilot-ci.yml`，流水线名 `Onekit 编译校验`。
 触发：push 到 `main`（PR 合入 main 会产生一次 push）。
 
 ```yaml
@@ -129,8 +129,8 @@ Artifact cpilot-out uploaded successfully!
 
 | 用法 | 版本号 | 产物 | 用途 |
 | --- | --- | --- | --- |
-| 双击 `package-win.bat` | `0.1.0-dev.<提交时间>.<短哈希>` | `CPilot-Setup-0.1.0-dev.202611251147.abcec51-x64.exe` | 内部验证，看得出对应哪个提交 |
-| `package-win.bat release` | `package.json` 里写的 `0.1.0` | `CPilot-Setup-0.1.0-x64.exe` | **对外发布**，不带时间戳与哈希 |
+| 双击 `package-win.bat` | `0.1.0-dev.<提交时间>.<短哈希>` | `Onekit-Setup-0.1.0-dev.202611251147.abcec51-x64.exe` | 内部验证，看得出对应哪个提交 |
+| `package-win.bat release` | `package.json` 里写的 `0.1.0` | `Onekit-Setup-0.1.0-x64.exe` | **对外发布**，不带时间戳与哈希 |
 
 发布正式版：先把 `package.json` 的 `version` 改成正式号（如 `0.1.1`），
 在 `CHANGELOG.md` 顶部加一条同版本号的说明，然后跑 `package-win.bat release`。
@@ -139,7 +139,7 @@ Artifact cpilot-out uploaded successfully!
 完成后自动打开 `release\`，一次产出**可直接上传的两个文件**：
 
 ```
-CPilot-Setup-0.1.0-x64.exe
+Onekit-Setup-0.1.0-x64.exe
 latest.json
 ```
 
@@ -152,7 +152,7 @@ latest.json
 
 必须有 Mac。三条路：借一台 Mac 跑 `npm run dist:mac`、租云 Mac、或等能访问 GitHub 用 `macos-latest`。
 
-dmg 未签名时首次打开需右键「打开」→「仍要打开」，或 `sudo xattr -cr /Applications/CPilot.app`。
+dmg 未签名时首次打开需右键「打开」→「仍要打开」，或 `sudo xattr -cr /Applications/Onekit.app`。
 
 ## 4. 想恢复「合并即出安装包」时
 
@@ -214,7 +214,7 @@ agent 必须是独立常驻进程。用脚本或会话临时拉起，父进程�
 
 ```bash
 set GITEE_TOKEN=xxxx
-node scripts/publish-release.mjs --tag v0.1.1 --file release/CPilot-Setup-0.1.1-x64.exe
+node scripts/publish-release.mjs --tag v0.1.1 --file release/Onekit-Setup-0.1.1-x64.exe
 ```
 
 完整链路、版本比较规则、私有库取版本的两种方案见 [10-update-detection.md](./10-update-detection.md)。
@@ -283,7 +283,7 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
   -c.directories.output=release-pkg-3
 ```
 
-产物：`release-pkg-3/CPilot-Setup-<version>-x64.exe`（约 108MB，未签名）。
+产物：`release-pkg-3/Onekit-Setup-<version>-x64.exe`（约 108MB，未签名）。
 
 > ⚠ `-c.electronDist=node_modules/electron/dist` **只能用于单架构出包**。
 > 那个目录只含宿主架构（本机 x64）的运行时；同时出 ia32 / arm64 时会被塞进一个跑不起来的
@@ -309,7 +309,7 @@ npm run release:win -- --arch x64,ia32   # 指定组合
 ```
 
 `release:win` 的终检按「本次要出的架构」逐个核对：每个架构都要有对应的
-`CPilot-Setup-<版本>-<arch>.exe`，且 latest.json 里每条 size/sha256 与磁盘现算一致。
+`Onekit-Setup-<版本>-<arch>.exe`，且 latest.json 里每条 size/sha256 与磁盘现算一致。
 
 **ia32 是硬约束**：Electron 44 起移除了 32 位 Windows 运行时，所以 `electron` 停在
 `43.9.2`（最后一个支持 ia32 的大版本，仍在官方支持窗口内）。升级 Electron 前先确认
@@ -352,7 +352,7 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 ## 8. 安装包体积（2026-12-02 实测）
 
 **结论：`< 80MB` 在 Electron 45 上做不到。** 不是配置问题，是运行时体积地板（降到 43 只为支持 ia32，体积同量级）：
-`CPilot.exe` 本身 238.4MB，用与 NSIS 相同的 LZMA 实测压缩后仍有 **71.1MB**，
+`Onekit.exe` 本身 238.4MB，用与 NSIS 相同的 LZMA 实测压缩后仍有 **71.1MB**，
 再加上 Chromium 必需资源（`resources.pak` 12.8MB 且**完全不可压缩**、`icudtl.dat` 3.2MB），
 任何功能完整的包都在 100MB 上下。
 
@@ -406,8 +406,8 @@ NODE_OPTIONS="" npx electron-builder --win --publish never \
 
 | 任务 | 运行器 | 产物 |
 | --- | --- | --- |
-| `win` | windows-latest | `CPilot-Setup-<版本>-x64.exe` / `-ia32.exe` / `-arm64.exe` |
-| `mac` | macos-latest | `CPilot-<版本>-x64.dmg` / `-arm64.dmg` |
+| `win` | windows-latest | `Onekit-Setup-<版本>-x64.exe` / `-ia32.exe` / `-arm64.exe` |
+| `mac` | macos-latest | `Onekit-<版本>-x64.dmg` / `-arm64.dmg` |
 | `publish` | ubuntu-latest | 汇总 `latest.json` + 建 GitHub Release |
 
 ```bash

@@ -7,7 +7,7 @@ let cached: Promise<UserProfile> | null = null
 
 function load(): Promise<UserProfile> {
   if (!cached) {
-    const request = window.cpilot?.auth.profile()
+    const request = window.onekit?.auth.profile()
     cached = request ? request.then((result) => result.profile).catch(() => ({})) : Promise.resolve({})
   }
   return cached
@@ -23,7 +23,7 @@ export function refreshProfileCache(): void {
  * 任何来源都拿不到时返回空 profile，由调用方隐藏字段，不回退假数据。
  */
 export function useProfile(): { profile: UserProfile | null; preview: boolean } {
-  const [preview] = useState(() => !window.cpilot?.auth)
+  const [preview] = useState(() => !window.onekit?.auth)
   const [profile, setProfile] = useState<UserProfile | null>(null)
 
   useEffect(() => {

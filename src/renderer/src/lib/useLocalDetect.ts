@@ -41,7 +41,7 @@ export function useLocalDetect(): LocalDetectResult {
 
   const redetect = useCallback(
     (force = false) => {
-      const api = window.cpilot?.local
+      const api = window.onekit?.local
       if (!api) {
         setApps({})
         return
@@ -62,7 +62,7 @@ export function useLocalDetect(): LocalDetectResult {
     redetect()
 
     // 后台完整探测晚一步到达，直接合并，不打断当前交互
-    const unsubscribe = window.cpilot?.local?.onDetectUpdate?.(apply)
+    const unsubscribe = window.onekit?.local?.onDetectUpdate?.(apply)
     return () => {
       mounted.current = false
       unsubscribe?.()

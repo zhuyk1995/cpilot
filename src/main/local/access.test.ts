@@ -14,7 +14,7 @@ import { layoutFor } from './paths.ts'
  * 绝不在真实 ~ 下写任何东西（风险 R2）。
  */
 async function shadowHome(): Promise<{ root: string; restore: () => void }> {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-access-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-access-'))
   const prev = { USERPROFILE: process.env['USERPROFILE'], HOME: process.env['HOME'] }
 
   process.env['USERPROFILE'] = root

@@ -18,7 +18,7 @@ const ORIGINAL = `${JSON.stringify(
 )}\n`
 
 test('自管理应用不写入：AIGC Studio 不碰 Claude 桌面端配置', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-self-managed-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-self-managed-'))
   const prev = {
     USERPROFILE: process.env['USERPROFILE'],
     HOME: process.env['HOME'],
@@ -58,7 +58,7 @@ test('自管理应用不写入：AIGC Studio 不碰 Claude 桌面端配置', asy
 })
 
 test('DeepSeek Harness：先有 cordis.patch.yml 才写，凭据与端点一起落盘并可回读', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-deepseek-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-deepseek-'))
   const dsh = join(root, '.dsh')
   const patchPath = join(dsh, 'cordis.patch.yml')
   const credPath = join(dsh, '.credentials.yaml')
@@ -116,7 +116,7 @@ test('DeepSeek Harness：先有 cordis.patch.yml 才写，凭据与端点一起�
 })
 
 test('DeepSeek Harness：已有自定义 llm-deepseek 行时保持原样', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-deepseek-user-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-deepseek-user-'))
   const dsh = join(root, '.dsh')
   const patchPath = join(dsh, 'cordis.patch.yml')
   const original = '- id: llm-deepseek\n  config:\n    baseURL: https://my-gateway.example\n'

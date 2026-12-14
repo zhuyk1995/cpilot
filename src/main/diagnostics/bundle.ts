@@ -111,7 +111,7 @@ export async function buildDiagnosticsBundle(input: BundleInput): Promise<Bundle
     const pad = (value: number): string => String(value).padStart(2, '0')
     return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
   })()
-  const fileName = `cpilot-diag-${stamp}.zip`
+  const fileName = `onekit-diag-${stamp}.zip`
 
   const summary = {
     导出时间: now.toISOString(),
@@ -137,7 +137,7 @@ export async function buildDiagnosticsBundle(input: BundleInput): Promise<Bundle
   }
 
   const readme = [
-    'CPilot 诊断包',
+    'Onekit 诊断包',
     '',
     '这个包用于排查安装或配置问题，包含：应用日志、本机应用探测结果、环境摘要、备份索引。',
     '不包含：应用配置文件正文、密钥明文、登录凭证、对话记录。',

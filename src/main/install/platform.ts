@@ -49,7 +49,7 @@ const PLATFORMS: AppPlatform[] = ['win32', 'darwin', 'linux']
 /**
  * 当前进程所在平台与架构；未知平台按 linux 处理（不冒充 Windows）。
  *
- * ia32 必须认出来：Windows 32 位包（`CPilot-Setup-<版本>-ia32.exe`）装在 32 位系统上时
+ * ia32 必须认出来：Windows 32 位包（`Onekit-Setup-<版本>-ia32.exe`）装在 32 位系统上时
  * `process.arch` 是 `ia32`，以前一律当成 x64，结果会去下 x64 的安装包 —— 装了也跑不起来。
  */
 export function currentEnv(): TargetEnv {

@@ -1,4 +1,4 @@
-# CPilot 桌面客户端 · 一期静态 UI 复刻
+# Onekit 桌面客户端 · 一期静态 UI 复刻
 
 ## 1. 需求范围
 
@@ -26,7 +26,7 @@
 
 ```
 src/main/index.ts           BrowserWindow、窗口控制 IPC、[main]/[ipc] 日志
-src/preload/index.ts        contextBridge 暴露 window.cpilot.{platform, win}
+src/preload/index.ts        contextBridge 暴露 window.onekit.{platform, win}
 src/renderer/src/
   App.tsx                   路由表：/login /overview /apps/:id /settings
   brand.ts                  产品名、平台名/域名、版本（改名只动这里）
@@ -88,7 +88,7 @@ src/renderer/src/
 
 | 场景 | 操作 | 预期指标 |
 | --- | --- | --- |
-| 启动 | `npm run dev` | 窗口 1200×820 打开，落在 `/login`，标题 `CPilot | Claude + GPT` |
+| 启动 | `npm run dev` | 窗口 1200×820 打开，落在 `/login`，标题 `Onekit | Claude + GPT` |
 | 登录跳转 | 输入任意邮箱/密码，点「登录」 | 路由变为 `#/overview`，概览完整渲染 |
 | 侧栏导航 | 依次点击 5 个导航项 | 激活胶囊切换，应用项显示青绿点，`/apps/:id` 与 `/settings` 可达 |
 | 分段控件 | 在概览切换「此电脑 / 整个账号」 | 余额不变、费用/Token/图表两套数值切换 |

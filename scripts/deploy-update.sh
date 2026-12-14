@@ -5,7 +5,7 @@
 #   CPILOT_DL_HOST=root@1.2.3.4 \
 #   CPILOT_DL_DIR=/var/www/share/cpilot \
 #   CPILOT_DL_BASE_URL=https://share.callfansai.com/cpilot \
-#   bash scripts/deploy-update.sh release/CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe
+#   bash scripts/deploy-update.sh release/Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe
 #
 # 可选：
 #   CPILOT_DL_USER_HOME  远端 home，用来先上传再 sudo mv（默认 /home/<user>，给了就用）

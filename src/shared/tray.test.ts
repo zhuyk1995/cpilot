@@ -62,11 +62,11 @@ test('固定动作始终存在且顺序稳定', () => {
 })
 
 test('悬停提示按需拼接，不出现 undefined', () => {
-  assert.equal(tooltipFor(base), 'CPilot')
-  assert.equal(tooltipFor({ ...base, stats: { requests: 7, cost: 2 } }), 'CPilot · 今日 7 次')
-  assert.equal(tooltipFor({ ...base, updateVersion: '0.1.5' }), 'CPilot · 可更新至 0.1.5')
+  assert.equal(tooltipFor(base), 'Onekit')
+  assert.equal(tooltipFor({ ...base, stats: { requests: 7, cost: 2 } }), 'Onekit · 今日 7 次')
+  assert.equal(tooltipFor({ ...base, updateVersion: '0.1.5' }), 'Onekit · 可更新至 0.1.5')
   assert.equal(
     tooltipFor({ stats: { requests: 7, cost: 2 }, apps: [], updateVersion: '0.1.5' }),
-    'CPilot · 可更新至 0.1.5 · 今日 7 次'
+    'Onekit · 可更新至 0.1.5 · 今日 7 次'
   )
 })

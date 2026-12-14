@@ -37,7 +37,7 @@
       "targetId": "claude-code",
       "pageUrl": "https://code.claude.com/docs/en/setup",
       "latestVersion": "2.1.337",
-      "notes": "CLI 工具，通过 npm 或官方安装脚本安装；CPilot 只做检测与接入配置，不代下载"
+      "notes": "CLI 工具，通过 npm 或官方安装脚本安装；Onekit 只做检测与接入配置，不代下载"
     },
     {
       "targetId": "deepseek",

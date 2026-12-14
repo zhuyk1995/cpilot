@@ -65,7 +65,7 @@ export function RequestsPage() {
 
   /** 首屏与筛选变化：从 0 重新取 */
   useEffect(() => {
-    const api = window.cpilot?.api
+    const api = window.onekit?.api
     if (!api?.logs) {
       setPreview(true)
       setLoading(false)
@@ -108,7 +108,7 @@ export function RequestsPage() {
   }, [sourceApp, model, status])
 
   const loadMore = (): void => {
-    const api = window.cpilot?.api
+    const api = window.onekit?.api
     if (!api?.logs || loadingMore) return
     setLoadingMore(true)
     void api
@@ -144,7 +144,7 @@ export function RequestsPage() {
    * 列出别的应用用过的模型，选中就是空表。
    */
   useEffect(() => {
-    const api = window.cpilot?.api
+    const api = window.onekit?.api
     if (!api?.logModels) {
       setModelsLoading(false)
       return

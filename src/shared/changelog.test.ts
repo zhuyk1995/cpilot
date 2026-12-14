@@ -8,7 +8,7 @@ import {
   type ChangelogEntry
 } from './changelog.ts'
 
-const SAMPLE = `# CPilot 更新日志
+const SAMPLE = `# Onekit 更新日志
 
 <!-- 出包脚本读第一条作为 latest.json 的 notes -->
 

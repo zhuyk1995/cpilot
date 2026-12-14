@@ -83,7 +83,7 @@ function updateLabel(version: string | undefined): string {
 }
 
 export function TitleBar() {
-  const platform = window.cpilot?.platform ?? 'win32'
+  const platform = window.onekit?.platform ?? 'win32'
   const isMac = platform === 'darwin'
   const [maximized, setMaximized] = useState(false)
   /** 后台检查到的更新：放到标题栏，用户不会错过 */
@@ -91,10 +91,10 @@ export function TitleBar() {
   const [dialogOpen, setDialogOpen] = useState(false)
 
   // win 也要判空：preload 缺失或能力不全时不能让整个界面白屏
-  useEffect(() => window.cpilot?.win?.onMaximizedChange(setMaximized), [])
+  useEffect(() => window.onekit?.win?.onMaximizedChange(setMaximized), [])
 
   useEffect(() => {
-    const api = window.cpilot?.update
+    const api = window.onekit?.update
     if (!api) return
 
     // 启动时的检查可能早于窗口就绪：先取一次存档，再订阅后续检查
@@ -110,7 +110,7 @@ export function TitleBar() {
 
   // 托盘菜单里的「更新至 x.y.z」：数据可能还没到，先取一次再打开弹窗
   useEffect(() => {
-    const api = window.cpilot?.update
+    const api = window.onekit?.update
     if (!api?.onOpen) return
     return api.onOpen(() => {
       void (async () => {
@@ -133,7 +133,7 @@ export function TitleBar() {
     })
   }, [])
 
-  const win = window.cpilot?.win
+  const win = window.onekit?.win
 
   return (
     <header className="drag relative z-40 flex h-10 shrink-0 items-center bg-canvas">

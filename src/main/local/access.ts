@@ -102,7 +102,7 @@ function tailOf(token: string | undefined): string | undefined {
 }
 
 /**
- * DeepSeek / AIGC Studio 的模型与密钥在应用内填写，CPilot 不代写。
+ * DeepSeek / AIGC Studio 的模型与密钥在应用内填写，Onekit 不代写。
  * （Loop / CallFans Lite 已支持写入，见下方各自的适配器。）
  */
 function readSelfManaged(label: string): AccessSnapshot {
@@ -559,7 +559,7 @@ async function writeDeepseek(
     return {
       ok: false,
       code: 'not_configurable',
-      message: 'DeepSeek 已有自定义端点配置，CPilot 不覆盖；请在应用内手动选择平台模型'
+      message: 'DeepSeek 已有自定义端点配置，Onekit 不覆盖；请在应用内手动选择平台模型'
     }
   }
 
@@ -653,7 +653,7 @@ export async function writeAccess(
     return { ok: false, code: 'app_not_found', message: errorText('app_not_found') }
   }
 
-  // 自管理应用（DeepSeek / Loop / AIGC Studio）的模型与密钥在应用内填写，CPilot 不改写它的配置文件
+  // 自管理应用（DeepSeek / Loop / AIGC Studio）的模型与密钥在应用内填写，Onekit 不改写它的配置文件
   if (SELF_MANAGED_TARGETS.includes(input.targetId)) {
     return { ok: false, code: 'not_configurable', message: errorText('not_configurable') }
   }

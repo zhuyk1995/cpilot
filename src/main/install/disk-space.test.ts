@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { availableBytes } from './disk-space.ts'
 
 test('目录还不存在时向上找卷，不再返回 undefined', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-disk-missing-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-disk-missing-'))
   const missing = join(root, 'downloads')
   try {
     // 前提：裸 statfs 对不存在的路径确实失败（这正是首装漏检的成因）
@@ -21,7 +21,7 @@ test('目录还不存在时向上找卷，不再返回 undefined', async () => {
 })
 
 test('存在的目录直接返回可用空间', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'cpilot-disk-'))
+  const dir = await mkdtemp(join(tmpdir(), 'onekit-disk-'))
   try {
     const bytes = await availableBytes(dir)
     assert.ok((bytes ?? 0) > 0)

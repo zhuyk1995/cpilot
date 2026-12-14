@@ -1,7 +1,7 @@
 export const BRAND = {
-  product: 'CPilot',
+  product: 'Onekit',
   tagline: 'Onekit',
-  windowTitle: 'CPilot | Onekit',
+  windowTitle: 'Onekit',
   /** 平台名称统一用 Onekit；正式域名确定后只改这一处 */
   platformName: 'Onekit',
   platformDomain: 'onekit.app',

@@ -66,7 +66,7 @@ export function SetupChecklist({
 
   // 走完过一次就不再显示。等主进程答复前什么都不渲染，避免「闪一下又消失」。
   useEffect(() => {
-    const api = window.cpilot?.onboarding
+    const api = window.onekit?.onboarding
     if (!api) {
       setVisibility('show')
       return
@@ -87,7 +87,7 @@ export function SetupChecklist({
 
   // 用户可能在清单里点登录：授权结束（成功或取消）都要把按钮恢复
   useEffect(() => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api?.onResult) return
     return api.onResult(() => setPending(false))
   }, [])
@@ -116,7 +116,7 @@ export function SetupChecklist({
     const fade = window.setTimeout(() => setLeaving(true), LEAVE_AFTER_DONE_MS)
     const hide = window.setTimeout(() => {
       setVisibility('hidden')
-      void window.cpilot?.onboarding?.complete().catch(() => undefined)
+      void window.onekit?.onboarding?.complete().catch(() => undefined)
     }, LEAVE_AFTER_DONE_MS + LEAVE_ANIMATION_MS)
     return () => {
       window.clearTimeout(fade)
@@ -127,7 +127,7 @@ export function SetupChecklist({
   if (visibility !== 'show') return null
 
   const handleLogin = (): void => {
-    const api = window.cpilot?.auth
+    const api = window.onekit?.auth
     if (!api) {
       navigate('/login')
       return

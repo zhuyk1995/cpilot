@@ -9,7 +9,7 @@ export function useModelCatalog(): ModelCatalog | null {
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null)
 
   useEffect(() => {
-    const api = window.cpilot?.api
+    const api = window.onekit?.api
     if (!api) return
 
     void api

@@ -1,4 +1,4 @@
-# CPilot 交付追踪
+# Onekit 交付追踪
 
 > 本文是唯一的任务与进度台账。设计依据见 `docs/02-local-capability-design.md`，
 > 一期范围见 `docs/01-static-ui-replica.md`。状态变更请直接改本表，并在文末「变更记录」留一行。
@@ -104,7 +104,7 @@
 | E-02 | 结构化错误码（IPC 不抛异常穿越） | `已完成` | `ApiError{code,status,retryAfterMs}` + IPC 统一返回 `{ok,code,message}`，异常不穿越 IPC |
 | E-03 | 打包签名（Windows 证书 / macOS 公证） | `待做` | 影响真实转化，别拖到发布前 |
 | E-04 | CI 编译校验：合并 main 自动跑 typecheck + build，产物推制品库 | `已完成` | Gitee Go 托管节点；首次约 2 分钟，缓存命中 38 秒。配置见 `docs/04` |
-| E-05 | 本地一键出 Windows 安装包 | `已完成` | 双击 `scripts/package-win.bat`，产出 `release/CPilot-Setup-*.exe`（未签名） |
+| E-05 | 本地一键出 Windows 安装包 | `已完成` | 双击 `scripts/package-win.bat`，产出 `release/Onekit-Setup-*.exe`（未签名） |
 | E-06 | macOS 安装包 | `阻塞` | 无 Mac 硬件；dmg 必须在 macOS 上构建，见 `docs/04` §3 |
 | E-07 | 托盘常驻 + 开机自启（F-25/F-26） | `待验收` | 关闭窗口隐藏到托盘；单实例锁；仅两处退出入口 |
 | E-08 | 日志体系 + 打开日志文件夹（F-27 前置） | `待验收` | 日志可按天归档、可从设置页直接打开目录 |
@@ -152,22 +152,22 @@
 | ID | 问题 | 影响 | 建议 |
 | --- | --- | --- | --- |
 | D11 | Claude 桌面端接入会覆盖现有 `configLibrary` provider（本机是 magpie `127.0.0.1:3425`） | 可能打断用户当前可用的 Claude | 写入前弹二次确认并展示「将被替换的地址」，已有备份可恢复 |
-| D12 | DeepSeek 客户端不接受自定义网关，接入档案只存在 CPilot 侧 | 该卡片容易被误读为「已接入平台」 | 改名「本机默认参数」，并标注「不写入 DeepSeek」 |
+| D12 | DeepSeek 客户端不接受自定义网关，接入档案只存在 Onekit 侧 | 该卡片容易被误读为「已接入平台」 | 改名「本机默认参数」，并标注「不写入 DeepSeek」 |
 | D13 | `apps.json` 的 `downloadUrl` / `latestVersion` 由谁维护 | 决定更新提示是否可信 | 由平台发版流程产出远端清单（CI 生成 + HFS 托管），客户端只读 |
 | D14 | ChatGPT 写 `env_key=OPENAI_API_KEY`，但配置里 `requires_openai_auth=true` 仍走 `auth.json` | 密钥可能写而不生效 | 干净环境实测一次：临时移除 auth.json 看是否用 env 里的 key |**已落地（2026-11-27）**
 
-- 「通过 CPilot 写入的 agent 配置」统一入账：改过的文件走备份（含哈希校验），接入时**新建的文件**登记 `created`；`writeAccess` 是唯一的写入路径。
+- 「通过 Onekit 写入的 agent 配置」统一入账：改过的文件走备份（含哈希校验），接入时**新建的文件**登记 `created`；`writeAccess` 是唯一的写入路径。
 - 卸载流程：还原清单（每目标取**最早一次**）→ 逐项还原 → 任一失败中止 → `clearAgentState` 清 `vault.bin` / `auth.bin` / `gateway.json` / `apps/`（DeepSeek 档案）→ 拉起卸载器 → 自身退出。
 - 单应用「恢复」同步改口径：取该目标最早一次记录；若为 `created` 则整份删除，按钮提示「接入时新建，恢复将删除该文件」。
 
 **已落地（2026-11-27）**
 
-- M2-15 卸载 CPilot 主流程：设置页「卸载」→ 列出将还原的目标 → 二次确认 → 主进程 `main/uninstall.ts` 执行「确认卸载器存在 → 逐目标还原 → 任一失败即中止 → 清密钥/会话 → 拉起 NSIS 卸载器 → 自身退出」。
+- M2-15 卸载 Onekit 主流程：设置页「卸载」→ 列出将还原的目标 → 二次确认 → 主进程 `main/uninstall.ts` 执行「确认卸载器存在 → 逐目标还原 → 任一失败即中止 → 清密钥/会话 → 拉起 NSIS 卸载器 → 自身退出」。
 - 还原语义修正：清单改为取每个目标**最早一次**记录（原来取最近一次，二次接入后的备份里仍带上一把 key）；新增 `created` 记录，**接入时新建的配置文件在卸载时整份删除**；退出登录复用同一套 `revertForUninstall`。
 
 - D9：侧边栏停用应用改为灰字 + 「已停用」标签（不再显示绿点），入口保留；概览过滤与侧边栏共用 `lib/usePrefs.ts`，详情页改完派发 `cpilot:prefs-changed` 即时同步。
 - D11：Claude 桌面端写入前二次确认，明确列出「当前网关 → 本次改写为 → 并替换其中密钥」，原配置仍先备份、可恢复。
-- D12：DeepSeek 接入卡片改名「本机默认参数」，加「不写入客户端」角标，并说明只保存在 CPilot 本地。
+- D12：DeepSeek 接入卡片改名「本机默认参数」，加「不写入客户端」角标，并说明只保存在 Onekit 本地。
 
 ## 4. 风险登记
 

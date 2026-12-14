@@ -15,7 +15,7 @@ function hash(text: string): string {
 }
 
 async function sandbox(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'cpilot-revert-'))
+  return mkdtemp(join(tmpdir(), 'onekit-revert-'))
 }
 
 test('撤销后文件内容与备份哈希一致', async () => {

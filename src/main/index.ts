@@ -75,6 +75,7 @@ import { autoProvisionInstalled, type AutoProvisionResult } from './local/autopr
 import { rotatePrimaryKey, type RotateOutcome } from './local/rotate'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal, detectLocalFast } from './local/detect'
+import { migrateLegacyUserData } from './userdata-migration'
 import { forgetInstallHint } from './local/install-hints'
 import { invalidateInventoryCache, setInventoryCacheDir } from './local/inspect'
 import { gatewaySettings, readGateway, writeGateway } from './local/gateway'
@@ -666,7 +667,7 @@ async function launchInstaller(installerPath: string): Promise<InstallResult> {
     return { ok: false, code: 'open_failed', message: errorText('open_failed'), detail: error }
   }
   return process.platform === 'darwin'
-    ? { ok: true, message: '已打开 dmg，请把 CPilot 拖入「应用程序」完成替换' }
+    ? { ok: true, message: '已打开 dmg，请把 Onekit 拖入「应用程序」完成替换' }
     : { ok: true, message: '已打开安装包' }
 }
 
@@ -1173,10 +1174,10 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  /** 卸载 CPilot 前先给渲染层看要还原哪些目标 */
+  /** 卸载 Onekit 前先给渲染层看要还原哪些目标 */
   handle('app:uninstall:plan', async () => planUninstall(userDataDir))
 
-  /** 卸载 CPilot：还原配置 → 校验 → 清密钥 → 拉起卸载器 → 自身退出 */
+  /** 卸载 Onekit：还原配置 → 校验 → 清密钥 → 拉起卸载器 → 自身退出 */
   handle('app:uninstall', async () => {
     const result = await uninstallCpilot({ userDataDir })
     log('ipc', 'app:uninstall', result.ok ? 'ok' : (result.message ?? 'failed'), result.reverted.join(','))
@@ -1461,12 +1462,12 @@ async function registerIpc(): Promise<void> {
       response.setHeader('content-type', 'text/html; charset=utf-8')
 
       if (parsed.error) {
-        response.end('<h3>登录未完成，请回到 CPilot 重试。</h3>')
+        response.end('<h3>登录未完成，请回到 Onekit 重试。</h3>')
         finish({ ok: false, code: parsed.error, message: parsed.errorDescription })
         return
       }
       if (parsed.state !== state) {
-        response.end('<h3>状态校验失败，请回到 CPilot 重新登录。</h3>')
+        response.end('<h3>状态校验失败，请回到 Onekit 重新登录。</h3>')
         finish({ ok: false, code: 'state_mismatch', message: 'state 与请求不一致' })
         return
       }
@@ -1487,7 +1488,7 @@ async function registerIpc(): Promise<void> {
         .then(async (tokens) => {
           // nonce 对不上说明这份 id_token 不是回应本次授权请求，不能落盘当登录态
           if (!nonceMatches(tokens.idToken, nonce)) {
-            response.end('<h3>登录校验失败，请回到 CPilot 重新登录。</h3>')
+            response.end('<h3>登录校验失败，请回到 Onekit 重新登录。</h3>')
             finish({ ok: false, code: 'state_mismatch', message: 'id_token 的 nonce 与请求不一致' })
             return
           }
@@ -1497,13 +1498,13 @@ async function registerIpc(): Promise<void> {
             clientId: SSO_CLIENT_ID
           })
           const provisioned = (await provisionApiKey(tokens.accessToken)).ok
-          response.end('<h3>登录成功，可以关闭此页面回到 CPilot。</h3>')
+          response.end('<h3>登录成功，可以关闭此页面回到 Onekit。</h3>')
           finish({ ok: true })
           // 只把密钥存进本地 vault；写进应用配置要等用户在「打开」时确认
           log('ipc', 'auth:login', provisioned ? 'key signed in' : 'no key yet')
         })
         .catch((error: unknown) => {
-          response.end('<h3>换取令牌失败，请回到 CPilot 查看提示。</h3>')
+          response.end('<h3>换取令牌失败，请回到 Onekit 查看提示。</h3>')
           finish({ ok: false, code: 'token_exchange_failed', message: String(error) })
         })
     })
@@ -1686,11 +1687,11 @@ async function registerIpc(): Promise<void> {
 /**
  * NSIS 从「设置 → 应用 → 卸载」进来时调用的无窗口分支。
  *
- * 只在删文件之前跑：备份清单与 %APPDATA%\cpilot 都还在，能真正还原。
- * 结果写 %TEMP%/cpilot-uninstall.log —— 卸载后 userData 目录可能被删，日志得留在外面。
+ * 只在删文件之前跑：备份清单与 %APPDATA%\onekit 都还在，能真正还原。
+ * 结果写 %TEMP%/onekit-uninstall.log —— 卸载后 userData 目录可能被删，日志得留在外面。
  * 失败也返回，但不能把卸载卡死：NSIS 侧不依赖退出码是否成功。
  */
-const CLEANUP_FLAG = '--cpilot-cleanup'
+const CLEANUP_FLAG = '--onekit-cleanup'
 
 async function runUninstallCleanup(): Promise<number> {
   const startedAt = Date.now()
@@ -1717,7 +1718,7 @@ async function runUninstallCleanup(): Promise<number> {
   lines.push(`done in ${Date.now() - startedAt}ms`)
   const text = `${lines.join('\n')}\n`
   try {
-    appendFileSync(join(tmpdir(), 'cpilot-uninstall.log'), text)
+    appendFileSync(join(tmpdir(), 'onekit-uninstall.log'), text)
   } catch {
     // 临时目录写不了也不能影响卸载
   }
@@ -1730,7 +1731,7 @@ async function runUninstallCleanup(): Promise<number> {
  *
  * Electron 默认弹「A JavaScript error occurred in the main process」并附原始堆栈，
  * 对用户只是惊吓，对排查也没有额外信息。这里统一记账：
- *   - 写一份到 %TEMP%/cpilot-crash.log（同步写，进程随后崩溃也不丢）；
+ *   - 写一份到 %TEMP%/onekit-crash.log（同步写，进程随后崩溃也不丢）；
  *   - 同时进常规日志；
  *   - 不退出进程——这类错误通常只影响单个任务，功能自己会走失败分支。
  *
@@ -1744,7 +1745,7 @@ function recordCrash(kind: string, detail: unknown): void {
   const line = `[${kind}] ${new Date().toISOString()}\n${text}\n\n`
   log('app', kind, text.split('\n')[0] ?? '')
   try {
-    appendFileSync(join(tmpdir(), 'cpilot-crash.log'), line)
+    appendFileSync(join(tmpdir(), 'onekit-crash.log'), line)
   } catch {
     // 临时目录也写不进去时只能放弃，不能因为记日志再抛一次
   }
@@ -1752,6 +1753,9 @@ function recordCrash(kind: string, detail: unknown): void {
 
 process.on('uncaughtException', (error) => recordCrash('uncaughtException', error))
 process.on('unhandledRejection', (reason) => recordCrash('unhandledRejection', reason))
+
+migrateLegacyUserData(app.getPath('appData'), (message, detail) => log('app', message, detail))
+
 
 const cleanupMode = process.argv.includes(CLEANUP_FLAG)
 if (cleanupMode) {
@@ -1805,7 +1809,7 @@ if (cleanupMode) {
     }
 
     // Windows toast 需要应用标识与安装快捷方式一致（NSIS 里写入的就是这个 appId）
-    app.setAppUserModelId('com.cpilot.desktop')
+    app.setAppUserModelId('com.onekit.desktop')
 
     await registerIpc()
     createWindow()

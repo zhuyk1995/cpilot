@@ -1,4 +1,4 @@
-# CPilot 更新日志
+# Onekit 更新日志
 
 > 每次出包前在这里加一条，**最新的一条永远放在最上面**。
 > `scripts/make-update-manifest.mjs` 会取第一条写进 `latest.json` 的 `notes`（更新弹窗里显示的就是它）；
@@ -9,9 +9,15 @@
 >
 > 正式版与快照版：
 > - 正式版：`package.json` 里写 `0.1.0`，用 `scripts\package-win.bat release` 出包，
->   产物直接是 `CPilot-Setup-0.1.0-x64.exe`，不追加快照后缀；
+>   产物直接是 `Onekit-Setup-0.1.0-x64.exe`，不追加快照后缀；
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
+
+## 0.2.0 · 2026-12-14 · 更名为 Onekit
+
+- 客户端、窗口标题、托盘、安装包与快捷方式统一改名 Onekit；应用 ID 改为 `com.onekit.desktop`，安装包名变为 `Onekit-Setup-<版本>-<架构>.exe` / `Onekit-<版本>-<架构>.dmg`
+- 首次启动自动把旧 `CPilot` 用户数据目录整体复制到 `Onekit`（登录态、密钥、备份清单、偏好都在），旧目录保留，确认新版可用后可自行删除
+- 主题缓存与渲染层 API 命名空间同步改名，旧主题缓存自动迁移；下载站与更新清单地址保持 `share.callfansai.com/cpilot` 不变，老版本仍能收到这次更新
 
 ## 0.1.12 · 2026-12-14 · 记住安装位置，应用检测不再每次重扫
 
@@ -22,7 +28,7 @@
 ## 0.1.11 · 2026-12-14 · DeepSeek Harness 也能写入平台密钥
 
 - DeepSeek Harness 接入：确认后写 `<DSH_HOME>/.credentials.yaml` 的 `DEEPSEEK_API_KEY`（`version: 1` + `refs`），同时给 `<DSH_HOME>/cordis.patch.yml` 追加 `llm-deepseek` 行，把 `baseURL` 指到平台网关（网关已实测提供 Anthropic Messages：`/v1/messages` 无 key 返回 401）；两个文件一起写、一起回滚，写入后需重启 DeepSeek 生效
-- 应用还没生成过 `cordis.patch.yml`、或用户已经手写过 `id: llm-deepseek` 行时，CPilot 不猜、不覆盖，直接给出「在应用内手动设置」的说明
+- 应用还没生成过 `cordis.patch.yml`、或用户已经手写过 `id: llm-deepseek` 行时，Onekit 不猜、不覆盖，直接给出「在应用内手动设置」的说明
 - AIGC Studio 保持「应用内设置」：它用平台账号登录、云端网关按点数计费，没有可写入的用户密钥
 - 应用列表、详情页与首次检查清单里的「应用内设置」判定同步收窄到 AIGC Studio
 
@@ -30,7 +36,7 @@
 
 - 统一「打开前检测」：点打开时先看目标应用里有没有本机密钥，已写入就直接启动；没写入则弹一次确认，确认后写入（备份 + 原子写 + 回读校验，失败自动还原）再启动
 - 登录与启动不再静默改其它应用的配置：只在本地保管密钥，写入改由打开时的确认触发
-- Loop 支持由 CPilot 写入：写 `~/.loop/settings.json` 里当前模型引用的 provider 的 `apiKey` 与 `baseUrl`
+- Loop 支持由 Onekit 写入：写 `~/.loop/settings.json` 里当前模型引用的 provider 的 `apiKey` 与 `baseUrl`
 - 新增 CallFans Lite（`lei-q/callfans-lite`）：安装检测、版本感知、GitHub Releases 安包与更新；AI 机器人密钥写入 `~/.callfans/config/ai-models.json`
 - 新增 `npm run verify:access`：核对平台密钥尾号与各应用配置文件里的尾号，说明「写了没有、写的是不是同一把」
 

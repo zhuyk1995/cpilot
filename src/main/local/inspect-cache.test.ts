@@ -18,7 +18,7 @@ const writeCache = (dir: string, at: number) =>
   )
 
 test('冷启动读磁盘快照：新鲜时不标记 stale', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cpilot-inv-'))
+  const dir = mkdtempSync(join(tmpdir(), 'onekit-inv-'))
   try {
     writeCache(dir, Date.now())
     setInventoryCacheDir(dir)
@@ -36,7 +36,7 @@ test('冷启动读磁盘快照：新鲜时不标记 stale', () => {
 })
 
 test('超过 5 分钟的快照仍然可用，但要标记 stale 让上层补刷', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cpilot-inv-'))
+  const dir = mkdtempSync(join(tmpdir(), 'onekit-inv-'))
   try {
     writeCache(dir, Date.now() - 6 * 60_000)
     setInventoryCacheDir(dir)
@@ -53,7 +53,7 @@ test('超过 5 分钟的快照仍然可用，但要标记 stale 让上层补刷'
 })
 
 test('没有缓存文件时返回空清单并标记 stale', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cpilot-inv-'))
+  const dir = mkdtempSync(join(tmpdir(), 'onekit-inv-'))
   try {
     setInventoryCacheDir(dir)
     resetInventoryCache()

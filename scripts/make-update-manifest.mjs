@@ -8,7 +8,7 @@
  *
  * 也可以显式指定文件：
  *   node scripts/make-update-manifest.mjs \
- *     --file release/CPilot-Setup-0.1.0-dev.202611260937.b75d920-x64.exe \
+ *     --file release/Onekit-Setup-0.1.0-dev.202611260937.b75d920-x64.exe \
  *     --base-url https://share.callfansai.com/cpilot \
  *     --out dist/latest.json
  *
@@ -28,7 +28,7 @@
  *   1. --notes <文本>          直接给多行文本（命令行里可用 \n 换行，或用 @文件 读文件）
  *   2. --notes-file <路径>     读文件（旧参数，继续支持）
  *   3. CHANGELOG.md            默认：取第一条（最新一次发布）的正文
- * 三者都没有时退回「CPilot <版本>」，并打印警告——更新弹窗里就没内容可看了。
+ * 三者都没有时退回「Onekit <版本>」，并打印警告——更新弹窗里就没内容可看了。
  *
  * 不管来源如何，进 latest.json 之前都会过一遍 condense()：最多 3 条、单行超长自动截断。
  * 更新弹窗只有那么点高度，把整段 CHANGELOG 原样塞进去，用户看到的就是一坨文字。
@@ -225,7 +225,7 @@ async function pickNotes(options, version) {
   const fromChangelog = await notesFromChangelog(version)
   if (fromChangelog) return fromChangelog
   console.warn('⚠ 没有可用的发布说明，已退回版本号；建议在 CHANGELOG.md 里补一条本次改动')
-  return `CPilot ${version}`
+  return `Onekit ${version}`
 }
 
 const args = parseArgs(process.argv.slice(2))
@@ -255,7 +255,7 @@ if (notes.split('\n').filter((line) => line.trim()).length < 2) {
 if (args.notesOut) {
   const target = resolve(args.notesOut)
   mkdirSync(dirname(target), { recursive: true })
-  writeFileSync(target, `${fullNotes || `CPilot ${version}`}\n`)
+  writeFileSync(target, `${fullNotes || `Onekit ${version}`}\n`)
   console.log(`→ Release 正文：${target}（${fullNotes.split('\n').length} 行，未截断）`)
 }
 
@@ -276,7 +276,7 @@ const assets = files.map((file) => {
 const manifest = {
   version,
   tag: args.tag ?? `v${version}`,
-  title: `CPilot ${version}`,
+  title: `Onekit ${version}`,
   notes,
   publishedAt: new Date().toISOString(),
   pageUrl: args.pageUrl ?? '',

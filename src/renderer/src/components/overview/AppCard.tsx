@@ -34,7 +34,7 @@ export function AppCard({
 
   /** 打开按钮：一律启动本机安装的应用 */
   const handleOpen = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) {
       setMessage('浏览器预览不支持启动本机应用')
       return
@@ -55,7 +55,7 @@ export function AppCard({
 
   /** 用户确认：写入密钥后立即打开（写入失败则不启动，原样报错） */
   const confirmProvision = async (): Promise<void> => {
-    const api = window.cpilot?.local
+    const api = window.onekit?.local
     if (!api) return
     setProvisioning(true)
     try {
@@ -71,7 +71,7 @@ export function AppCard({
     }
   }
 
-  // AIGC Studio 在应用内自己设置；DeepSeek / Loop / CallFans Lite 由 CPilot 写入
+  // AIGC Studio 在应用内自己设置；DeepSeek / Loop / CallFans Lite 由 Onekit 写入
   const selfManaged = app.id === 'aigc-studio'
 
   const status = (() => {

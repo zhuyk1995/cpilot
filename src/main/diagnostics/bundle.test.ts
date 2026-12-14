@@ -42,14 +42,14 @@ function sampleLog(): string {
     `2026-12-08T07:00:02.000Z [api] reveal ok token=${SECRETS.anthropicKey}`,
     `2026-12-08T07:00:03.000Z [http] POST /v1/models 401 header="Authorization: ${SECRETS.bearer}"`,
     `2026-12-08T07:00:04.000Z [auth] profile {"email":"${SECRETS.email}","phone":"${SECRETS.phone}"}`,
-    `2026-12-08T07:00:05.000Z [ipc] gateway:save C:/Users/${USER}/AppData/Roaming/CPilot/gateway.json`,
-    `2026-12-08T07:00:06.000Z [ipc] gateway:save C:\\Users\\${USER}\\AppData\\Roaming\\CPilot\\gateway.json`,
+    `2026-12-08T07:00:05.000Z [ipc] gateway:save C:/Users/${USER}/AppData/Roaming/Onekit/gateway.json`,
+    `2026-12-08T07:00:06.000Z [ipc] gateway:save C:\\Users\\${USER}\\AppData\\Roaming\\Onekit\\gateway.json`,
     `2026-12-08T07:00:07.000Z [ipc] mac probe /Users/${USER}/.claude/settings.json`,
-    `2026-12-08T07:00:08.000Z [ipc] linux probe /home/${USER}/.config/CPilot/gateway.json`,
+    `2026-12-08T07:00:08.000Z [ipc] linux probe /home/${USER}/.config/Onekit/gateway.json`,
     `2026-12-08T07:00:09.000Z [install] download sha256=${SECRETS.hexKey}`,
     `2026-12-08T07:00:10.000Z [error] Error: connect failed`,
-    `    at reveal (/Users/${USER}/cpilot/out/main/index.js:120:9)`,
-    `    at async autoProvision (C:\\Users\\${USER}\\cpilot\\src\\main\\local\\autoprovision.ts:63:5)`,
+    `    at reveal (/Users/${USER}/onekit/out/main/index.js:120:9)`,
+    `    at async autoProvision (C:\\Users\\${USER}\\onekit\\src\\main\\local\\autoprovision.ts:63:5)`,
     `2026-12-08T07:00:11.000Z [auth] refresh refresh_token: ${SECRETS.openaiKey}`,
     `2026-12-08T07:00:12.000Z [auth] jwt ${SECRETS.jwt}`,
     `2026-12-08T07:00:13.000Z [auth] sms sent to ${SECRETS.phoneWithPrefix}`,
@@ -109,7 +109,7 @@ function sampleBackups(): BackupSummary[] {
 }
 
 async function buildWith(files: Record<string, string>, patch: Partial<BundleInput> = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-bundle-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-bundle-'))
   const logDir = join(root, 'logs')
   await mkdir(logDir, { recursive: true })
   for (const [name, body] of Object.entries(files)) {
@@ -211,7 +211,7 @@ test('日志文件超过上限时截断并写明，未超限时不写误导文�
 })
 
 test('没有日志目录时仍能出包，不抛错', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cpilot-bundle-empty-'))
+  const root = await mkdtemp(join(tmpdir(), 'onekit-bundle-empty-'))
   try {
     const bundle = await buildDiagnosticsBundle({
       appVersion: '0.1.6',

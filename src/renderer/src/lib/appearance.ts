@@ -12,7 +12,9 @@ import { failureText } from './error-copy'
  * 偏好本身落在主进程 prefs.json（跨重启），localStorage 只做首帧缓存，避免启动闪白。
  */
 
-const STORAGE_KEY = 'cpilot.theme'
+const STORAGE_KEY = 'onekit.theme'
+/** 改名前的键；只读一次做迁移，之后按新键写 */
+const LEGACY_STORAGE_KEY = 'cpilot.theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 export interface AppearanceState extends AppearanceSnapshot {
@@ -28,8 +30,13 @@ const listeners = new Set<Listener>()
 
 function readCache(): ThemePreference {
   try {
-    const value = localStorage.getItem(STORAGE_KEY)
-    return value === 'light' || value === 'dark' || value === 'system' ? value : 'system'
+    const value = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (value === 'light' || value === 'dark' || value === 'system') {
+      localStorage.setItem(STORAGE_KEY, value)
+      localStorage.removeItem(LEGACY_STORAGE_KEY)
+      return value
+    }
+    return 'system'
   } catch {
     return 'system'
   }
@@ -87,7 +94,7 @@ export function initAppearance(): void {
     if (state.preference === 'system') commit({ resolved: resolve('system') })
   })
 
-  const api = window.cpilot?.appearance
+  const api = window.onekit?.appearance
   if (!api) {
     // 浏览器预览：只用 localStorage，够用
     commit({ ready: true })
@@ -111,7 +118,7 @@ export async function setPreference(next: ThemePreference): Promise<void> {
   writeCache(next)
   commit({ preference: next, resolved: optimistic, error: '', ready: true })
 
-  const api = window.cpilot?.appearance
+  const api = window.onekit?.appearance
   if (!api) return
 
   try {

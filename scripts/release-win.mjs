@@ -180,7 +180,7 @@ if (dryRun) {
   rmSync(outPath, { recursive: true, force: true })
 }
 // 每个架构单独跑一次 electron-builder：一次传多个 `nsis:<arch>` 时，
-// builder 会额外产出一个「合并所有架构」的安装包（`CPilot-Setup-<版本>.exe`，
+// builder 会额外产出一个「合并所有架构」的安装包（`Onekit-Setup-<版本>.exe`，
 // 两个运行时都塞进去，187MB），终检会发现多了一个包。
 // 单架构一次调用只会产出该架构的包，产物名稳定带 `-<arch>`。
 for (const arch of arches) {

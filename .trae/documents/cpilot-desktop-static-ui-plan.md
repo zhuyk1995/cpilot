@@ -1,10 +1,10 @@
 > **已过期（2026-11-25）**：本文是最初的原始方案，仅作历史参考。现行范围见 `docs/01-static-ui-replica.md`，需求见 `docs/05`，任务见 `docs/03`。
 
-# CPilot 桌面客户端 · 一期「静态 UI 复刻」实施方案
+# Onekit 桌面客户端 · 一期「静态 UI 复刻」实施方案
 
 ## 1. 概述（Summary）
 
-复刻参考产品（AI Pilot）桌面客户端的界面，产出一个可在 Windows / macOS 安装运行的桌面应用骨架，名称暂定 **CPilot**。
+复刻参考产品（AI Pilot）桌面客户端的界面，产出一个可在 Windows / macOS 安装运行的桌面应用骨架，名称暂定 **Onekit**。
 
 一期范围（已与你确认）：**仅静态 UI 复刻** —— 像素级还原「登录页」与「概览页」，含窗口外框、侧边栏、卡片、图表；所有数据来自本地 mock 模块，**不接后台接口、不做登录态持久化、不下载/安装本机应用、不创建专用密钥**。同时把 Win/macOS 打包链路准备好，后续替换真实接口时只改数据层。
 
@@ -34,20 +34,20 @@
 - 右侧白色圆角登录卡（约 452px 宽）：标题「登录 claude-gpt 账号」、副标题、邮箱（已填 `kun.li@calfansai.com`）、密码（带眼睛切换，聚焦橙色描边）、黑色「登录」胶囊按钮、`使用 API 密钥登录`、`没有账号或忘记密码？前往平台官网`。
 
 **概览页**
-- 侧边栏（约 248px）：顶部 logo + `CPilot | Claude + GPT`；导航 概览 / Claude / ChatGPT / Claude Code（后三项带青绿状态点）/ 设置；底部用户邮箱。
+- 侧边栏（约 248px）：顶部 logo + `Onekit | Claude + GPT`；导航 概览 / Claude / ChatGPT / Claude Code（后三项带青绿状态点）/ 设置；底部用户邮箱。
 - 内容区：页面标题「概览」；两张应用卡（图标、名称、`已就绪 · 版本号`、`管理` 描边按钮、`打开` 黑底按钮带 ↗）。
 - 余额区：`李坤 · CLAUDE-GPT` 小标 → 大号金额 `$3,826.12`（46px 左右，tabular 数字）；右上角胶囊分段控件 `此电脑 / 整个账号`；其下右对齐「更新于 16:12」+ 刷新图标。
 - 四宫格统计卡（一个白卡内竖线分隔）：今日费用 $73.89 / 866 次请求；本月费用 $1,173.88 / 按本月日均估算，余额约可用 78 天；今日 Token 用量 2.41 亿 / 含输入、输出和缓存；累计费用 $1,173.88 / 33.3 亿 Token · 11,865 次请求。
-- 灰色脚注：`整个账号：包括所有电脑上的 CPilot 专用密钥，以及您在平台官网创建的其他 API 密钥。`
+- 灰色脚注：`整个账号：包括所有电脑上的 Onekit 专用密钥，以及您在平台官网创建的其他 API 密钥。`
 - 底部两栏：左「近 30 天费用」折线/面积图（合计 $1,173.88，Y 轴 $1000 / $500 两条细网格）；右「模型费用分布 · 近 30 天」横向条形列表（Claude Opus 5.5 $751.61 橙、Claude Sonnet 5.5 $421.99 青、GPT-6.1 Sol $0.17 黑/灰）。
 
 ## 3. 命名与品牌（暂定，后续可替换）
 
 | 项 | 取值 |
 | --- | --- |
-| 产品展示名 | **CPilot**（窗口标题 `CPilot | Claude + GPT`，与参考一致的结构） |
+| 产品展示名 | **Onekit**（窗口标题 `Onekit | Claude + GPT`，与参考一致的结构） |
 | npm 包名 / 目录 | `cpilot`（脚手架直接建在 `d:\temp_20261124_01` 根目录） |
-| appId | `com.cpilot.desktop` |
+| appId | `com.onekit.desktop` |
 | 品牌色 | 橙 `#C25A31`（logo、图表、聚焦描边） |
 | 平台账号域 | 一期文案沿用参考的 `claude-gpt.cc` 占位，接口提供后统一改为你的平台域（集中在一处常量，便于替换） |
 
@@ -79,7 +79,7 @@ d:\temp_20261124_01\
 ├─ docs/01-static-ui-replica.md     # 设计说明 + 测试方案与观察指标
 └─ src/
    ├─ main/index.ts                 # BrowserWindow（frame:false）、窗口控制 IPC、日志
-   ├─ preload/index.ts              # contextBridge 暴露 window.cpilot.win / platform
+   ├─ preload/index.ts              # contextBridge 暴露 window.onekit.win / platform
    └─ renderer/
       ├─ index.html
       └─ src/
@@ -130,13 +130,13 @@ d:\temp_20261124_01\
   - `BrowserWindow`：`width:1200, height:820, minWidth:1040, minHeight:700`，`frame:false`，`titleBarStyle:'hiddenInset'`（mac），`backgroundColor:'#F6F3EE'`，`contextIsolation:true`、`nodeIntegration:false`。
   - `ipcMain.on('win:minimize'|'win:maximize'|'win:close')`；最大化状态变化时 `webContents.send('win:maximized', bool)`。
   - 启动/关闭/IPC 打印带前缀日志：`[main]`、`[ipc]`。
-- `src/preload/index.ts`：`contextBridge.exposeInMainWorld('cpilot', { platform, win: { minimize, maximize, close, onMaximizedChange } })`。
-- `components/layout/TitleBar.tsx`：高 40px，左侧 logo + `CPilot | Claude + GPT`（`|` 后文字灰色），右侧最小化/最大化/关闭三个 12px 线性图标按钮（hover 浅色底）；`drag` 区域铺满，按钮 `no-drag`。
+- `src/preload/index.ts`：`contextBridge.exposeInMainWorld('onekit', { platform, win: { minimize, maximize, close, onMaximizedChange } })`。
+- `components/layout/TitleBar.tsx`：高 40px，左侧 logo + `Onekit | Claude + GPT`（`|` 后文字灰色），右侧最小化/最大化/关闭三个 12px 线性图标按钮（hover 浅色底）；`drag` 区域铺满，按钮 `no-drag`。
   - Windows：按钮在右侧；macOS（`platform === 'darwin'`）：隐藏自绘按钮，改用系统红绿灯（`trafficLightPosition` 已配置），标题左移避让。
 - 为什么：参考是无边框窗口；没有窗口控制按钮会直接影响可安装/可用的验收。
 
 ### Step 4 侧边栏外壳
-- `Sidebar.tsx`：宽 248px，米色底，右侧 1px 分隔线；结构：顶部品牌区（橙色方块 logo + `CPilot | Claude + GPT`，与标题栏不重复：标题栏是窗口级，侧边栏只放 logo+产品名，避免双写）→ 导航组 → 底部邮箱。
+- `Sidebar.tsx`：宽 248px，米色底，右侧 1px 分隔线；结构：顶部品牌区（橙色方块 logo + `Onekit | Claude + GPT`，与标题栏不重复：标题栏是窗口级，侧边栏只放 logo+产品名，避免双写）→ 导航组 → 底部邮箱。
   - 导航项：`概览 / Claude / ChatGPT / Claude Code / 设置`，左图标（`LayoutDashboard`、`Sparkles`、`MessageCircle`、`SquareTerminal`、`Settings`）。
   - 激活态：白底胶囊 + 细阴影 + 深色文字；未激活：灰字，hover 加浅底。
   - 应用项右侧：青绿小圆点（`#2E9E7E`）。
@@ -186,7 +186,7 @@ d:\temp_20261124_01\
 - 为什么：二期后端就绪时，仅把 `mock.ts` 替换为 API client（同签名 Promise 化），页面无需改动。
 
 ### Step 10 打包与图标
-- `electron-builder.yml`：`appId: com.cpilot.desktop`、`productName: CPilot`、`directories.output: release`、`files: [out/**]`、`win.target: nsis`（`x64`，可选 `arm64`）、`nsis.oneClick:false` + 允许改安装目录、`mac.target: [{target: dmg, arch: [x64, arm64]}]`、`mac.category: public.app-category.developer-tools`。
+- `electron-builder.yml`：`appId: com.onekit.desktop`、`productName: Onekit`、`directories.output: release`、`files: [out/**]`、`win.target: nsis`（`x64`，可选 `arm64`）、`nsis.oneClick:false` + 允许改安装目录、`mac.target: [{target: dmg, arch: [x64, arm64]}]`、`mac.category: public.app-category.developer-tools`。
 - `scripts/gen-icon.mjs`：用 `sharp` 把内联 SVG（橙色圆角方块 + 白色 C 形/航向图形）渲染为 `build/icon.png`（1024×1024）；electron-builder 自动用它生成 `.ico` / `.icns`。
 - `package.json` 增加 `build.icon: build/icon.png`。
 - 说明：mac 安装包必须在 macOS 上执行 `npm run dist:mac`（或无签名 CI）；Windows 上只产 Win 包。
@@ -213,7 +213,7 @@ d:\temp_20261124_01\
 
 ## 8. 假设与决策（Assumptions & Decisions）
 
-1. **名称 CPilot 为暂定**，集中定义在 `src/renderer/src/brand.ts`（产品名、副标题、平台域名、版权），后续改名只动一处。
+1. **名称 Onekit 为暂定**，集中定义在 `src/renderer/src/brand.ts`（产品名、副标题、平台域名、版权），后续改名只动一处。
 2. **一期不做登录态**：启动固定落在 `/login`，点「登录」仅路由跳转，不存 token、不校验。
 3. **不接后台**：所有数值来自 `data/mock.ts`；真实接口就绪后新增 `api/client.ts`，页面改为异步取数（本期不预埋 fetch 代码，避免无用抽象）。
 4. **不下载/安装本机应用、不写任何系统配置**；「打开/管理」仅路由或日志。

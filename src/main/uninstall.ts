@@ -7,12 +7,12 @@ import { planUninstall, revertForUninstall } from './local/uninstall-plan'
 import { log } from './logger'
 
 /**
- * 卸载 CPilot 自身：**先还原 agent 配置，再删密钥，最后拉起卸载程序**。
+ * 卸载 Onekit 自身：**先还原 agent 配置，再删密钥，最后拉起卸载程序**。
  *
  * 顺序是硬约束（见 docs/03 §4）：先删应用文件会让备份与 manifest 一起消失，
  * 用户配置里就会残留指向死密钥的 env，重装后串号或直接起不来。
  *
- * 任一目标还原失败即中止：宁可留着 CPilot 让用户重试，也不带着半截配置卸载。
+ * 任一目标还原失败即中止：宁可留着 Onekit 让用户重试，也不带着半截配置卸载。
  */
 export type { UninstallPlan, UninstallPlanItem } from './local/uninstall-plan'
 export { planUninstall } from './local/uninstall-plan'
@@ -40,7 +40,7 @@ export function locateUninstaller(): string | undefined {
   const candidates = [
     join(exeDir, `Uninstall ${productName}.exe`),
     join(exeDir, 'Uninstall.exe'),
-    join(exeDir, 'Uninstall CPilot.exe')
+    join(exeDir, 'Uninstall Onekit.exe')
   ]
   return candidates.find((path) => existsSync(path))
 }
@@ -86,7 +86,7 @@ export async function uninstallCpilot(options: { userDataDir: string }): Promise
     }
   }
 
-  // 清 CPilot 自己的 agent 参数：密钥、会话、网关默认值、旧版接入档案
+  // 清 Onekit 自己的 agent 参数：密钥、会话、网关默认值、旧版接入档案
   const cleaned = await clearAgentState(options.userDataDir)
   log('uninstall', 'state cleared', cleaned.removed.join(',') || 'none')
 

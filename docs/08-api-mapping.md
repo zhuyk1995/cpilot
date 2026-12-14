@@ -123,7 +123,7 @@ GET /api/v1/consumer/usage/total
 
 ### reveal 的返回字段：已核实为 `key`（2026-12-02）
 
-真实账号调用验证完成。日志证据（`%APPDATA%\CPilot\logs\app-2026-12-02.log`）：
+真实账号调用验证完成。日志证据（`%APPDATA%\Onekit\logs\app-2026-12-02.log`）：
 
 ```
 2026-12-02T09:49:37.925Z [ipc] auth:provision-key ok field=key
