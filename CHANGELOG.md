@@ -13,6 +13,12 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.1.12 · 2026-12-14 · 记住安装位置，应用检测不再每次重扫
+
+- 安装完成或完整探测后记录每个应用的安装位置、版本与二进制 mtime（`local-install-hints.json`），下次检测先走这份记录：路径还在就直接认，mtime 没变就连 CLI 的 `--version` 都不再启动
+- 记录不成立（被卸载、移动、商店包升级）时自动退回原来的清单/注册表探测；卸载成功后同步删掉记录
+- 商店包（Claude / ChatGPT）升级后仍从系统清单读版本，不会拿安装目录去问 ProductVersion
+
 ## 0.1.11 · 2026-12-14 · DeepSeek Harness 也能写入平台密钥
 
 - DeepSeek Harness 接入：确认后写 `<DSH_HOME>/.credentials.yaml` 的 `DEEPSEEK_API_KEY`（`version: 1` + `refs`），同时给 `<DSH_HOME>/cordis.patch.yml` 追加 `llm-deepseek` 行，把 `baseURL` 指到平台网关（网关已实测提供 Anthropic Messages：`/v1/messages` 无 key 返回 401）；两个文件一起写、一起回滚，写入后需重启 DeepSeek 生效

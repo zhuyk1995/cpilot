@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import type { LocalAppState, LocalReport } from '../../shared/local'
 import { isNewerVersion } from '../../shared/update.ts'
 import { loadInstallers, peekInstallers, type InstallerEntry } from '../install/manifest.ts'
 import { matchesInstalledChannel } from '../install/claude-feed.ts'
 import { currentEnv } from '../install/platform.ts'
 import { readAccess } from './access.ts'
+import { readInstallHints, recordInstallHints, type InstallHint } from './install-hints.ts'
 import { resolveFromRegistry } from './install-locate.ts'
 import { readRunningState } from './process.ts'
 import { readAppIcon } from './app-icon.ts'
@@ -69,12 +70,59 @@ async function detectTarget(
   target: LocalTarget,
   inventory: WindowsInventory,
   userDataDir: string | undefined,
-  installer: InstallerEntry | undefined
+  installer: InstallerEntry | undefined,
+  hint: InstallHint | undefined
 ): Promise<LocalAppState> {
   const access = await readAccess(target.id, { userDataDir })
   const latestVersion = installer?.latestVersion?.trim() || undefined
 
-  // 0) 首屏还没有系统清单（首次启动 / 缓存为空）：商店包类应用无从判断，
+  // 0) 上次完整探测记下的安装位置还在：直接认，不再查清单/注册表/PATH。
+  //    exe 的 mtime 没变时连版本号都复用，省掉 CLI 目标一次真实的 `--version` 启动。
+  if (hint?.binaryPath && existsSync(hint.binaryPath)) {
+    let mtimeMs: number | undefined
+    try {
+      mtimeMs = statSync(hint.binaryPath).mtimeMs
+    } catch {
+      mtimeMs = undefined
+    }
+    const reusableVersion =
+      hint.version !== undefined &&
+      hint.binaryMtimeMs !== undefined &&
+      mtimeMs !== undefined &&
+      Math.abs(mtimeMs - hint.binaryMtimeMs) < 1
+    // 商店包的版本只能从清单读；目录 mtime 变了（升级/重装）就退回正常探测，
+    // 不要拿目录去问 ProductVersion——那会白等一次 PowerShell 超时
+    if (hint.installSource !== 'appx' || reusableVersion) {
+      let version = reusableVersion ? hint.version : undefined
+      if (!version) {
+        version =
+          target.versionArgs.length > 0
+            ? await readVersion(hint.binaryPath, target.versionArgs, target.versionPattern)
+            : await readDesktopVersion(hint.binaryPath)
+      }
+      return {
+        id: target.id,
+        label: target.label,
+        installed: true,
+        version: normalizeVersion(version),
+        binaryPath: hint.binaryPath,
+        installSource: hint.installSource === 'appx' ? 'appx' : 'path',
+        launchId: hint.launchId ?? hint.binaryPath,
+        configPath: access.configPath,
+        configExists: Boolean(access.configPath && existsSync(access.configPath)),
+        connected: access.configured,
+        keyFingerprint: access.tokenTail,
+        baseUrl: access.baseUrl,
+        model: access.model,
+        accessPath: access.configPath,
+        accessMethod: access.method,
+        latestVersion,
+        error: access.note
+      }
+    }
+  }
+
+  // 首屏还没有系统清单（首次启动 / 缓存为空）：商店包类应用无从判断，
   //    标成 pending 让界面显示「检测中…」，等后台查询回来再定，不能先报「未安装」。
   //
   //    只在 Windows 成立：macOS 没有 MSIX，清单查询本来就不跑（永远是空的），
@@ -267,17 +315,21 @@ async function buildReport(
   // fast 探测会被窗口聚焦反复触发，在那里预热等于每次聚焦都发一轮请求
   if (blocking && !live) void loadInstallers().catch(() => undefined)
 
+  const hints = readInstallHints(userDataDir)
   const detected = await Promise.all(
     TARGETS.map(async (target) => {
       const state = await detectTarget(
         target,
         inventory,
         userDataDir,
-        installers.find((item) => item.targetId === target.id)
+        installers.find((item) => item.targetId === target.id),
+        hints[target.id]
       )
       return withUpdate(state)
     })
   )
+  // 完整探测是唯一可信来源：顺手把落点与版本记下来，下次 fast 直接用
+  if (blocking) recordInstallHints(userDataDir, detected)
   // 一次 tasklist 补全运行状态：配置写完后界面要提示「重启才生效」
   const apps = await readRunningState(detected, { blocking })
 

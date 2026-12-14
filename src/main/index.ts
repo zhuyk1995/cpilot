@@ -75,6 +75,7 @@ import { autoProvisionInstalled, type AutoProvisionResult } from './local/autopr
 import { rotatePrimaryKey, type RotateOutcome } from './local/rotate'
 import { getOrCreateDeviceId } from './local/device'
 import { detectLocal, detectLocalFast } from './local/detect'
+import { forgetInstallHint } from './local/install-hints'
 import { invalidateInventoryCache, setInventoryCacheDir } from './local/inspect'
 import { gatewaySettings, readGateway, writeGateway } from './local/gateway'
 import { SELF_MANAGED_TARGETS } from '../shared/provision'
@@ -855,7 +856,11 @@ async function registerIpc(): Promise<void> {
       durationMs: Date.now() - startedAt
     })
     // 装完不静默写配置：打开前的统一检测会在用户确认后写入（见 local:open）
-    if (result.ok) invalidateInventoryCache()
+    if (result.ok) {
+      invalidateInventoryCache()
+      // 立刻完整探测一次：把真实安装位置与版本写进提示表，之后的检测不用再重新扫
+      void detectLocal(false, userDataDir).catch(() => undefined)
+    }
     return result
   })
 
@@ -873,6 +878,7 @@ async function registerIpc(): Promise<void> {
       binaryPath: state.binaryPath ?? state.launchId
     })
     log('ipc', 'local:uninstall', id, result.ok ? 'ok' : (result.message ?? 'failed'))
+    if (result.ok) forgetInstallHint(userDataDir, id)
     return result
   })
 

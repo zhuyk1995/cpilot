@@ -213,7 +213,11 @@ async function putFile(item) {
   }
   const response = await fetch(url, {
     method: 'PUT',
-    headers: { authorization: auth, 'content-type': 'application/octet-stream' },
+    headers: {
+      authorization: auth,
+      'content-type': 'application/octet-stream',
+      'content-length': String(item.size)
+    },
     body: Readable.from(body()),
     duplex: 'half'
   })
@@ -238,7 +242,11 @@ console.log('-> 发布 latest.json')
 const manifestBody = await readFile(manifestPath)
 const manifestResponse = await fetch(targetOf(manifestName), {
   method: 'PUT',
-  headers: { authorization: auth, 'content-type': 'application/json' },
+  headers: {
+    authorization: auth,
+    'content-type': 'application/json',
+    'content-length': String(manifestBody.length)
+  },
   body: manifestBody
 })
 if (!manifestResponse.ok) {
@@ -246,9 +254,21 @@ if (!manifestResponse.ok) {
 }
 
 console.log('-> 回读 latest.json')
-const back = await fetch(targetOf(manifestName), { headers: { 'user-agent': UA }, redirect: 'follow' })
-if (!back.ok) fail(`回读 latest.json 失败：HTTP ${back.status}`)
-const published = await back.json()
+let published
+for (let attempt = 0; attempt < 5; attempt++) {
+  const back = await fetch(targetOf(manifestName), {
+    headers: { 'user-agent': UA, 'cache-control': 'no-cache' },
+    redirect: 'follow'
+  })
+  if (!back.ok) fail(`回读 latest.json 失败：HTTP ${back.status}`)
+  published = await back.json()
+  const complete = uploaded.every((item) =>
+    (published.assets ?? []).some((entry) => entry.name === item.name && entry.size === item.size)
+  )
+  if (published.version === manifest.version && complete) break
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+}
+if (!published) fail('回读 latest.json 没有拿到内容')
 if (published.version !== manifest.version) {
   fail(`回读的版本是 ${published.version}，期望 ${manifest.version}`)
 }
