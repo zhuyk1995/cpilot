@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, RefreshCw } from 'lucide-react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { AccessSnapshot, AppInstallProgress, InstallerInfo, LocalAppState } from '@shared/local'
 import { modelDisplayName } from '@shared/model-name'
+import { needsRestartFor } from '@shared/restart'
 import { PageBody } from '../components/layout/PageBody'
 import { PageShell } from '../components/layout/PageShell'
 import { AppGlyph } from '../components/ui/AppGlyph'
@@ -220,8 +221,17 @@ export function AppDetailPage() {
   const targetName = isCli ? 'Claude Code' : `${app.name} 桌面版`
   const model = access?.model ?? state?.model
   const cliCommand = isCli ? 'claude' : undefined
-  /** 应用正在运行：配置改动要重启才会被读到 */
+  /** 应用正在运行（只用于文案，例如「配置已写入，点上方…」） */
   const running = Boolean(state?.running)
+  /**
+   * 要不要提示重启：比的是「我们上次写配置的时间」与「当前实例启动的时间」。
+   * 只看 running 会永远提示——重启之后进程照样在跑，用户就会看到「重启了还让我重启」。
+   */
+  const restartNeeded = needsRestartFor({
+    running: state?.running,
+    runningSince: state?.runningSince,
+    lastWriteAt: state?.lastWriteAt
+  })
 
   const pending = Boolean(state?.pending)
   const statusText = loading || pending
@@ -305,9 +315,11 @@ export function AppDetailPage() {
         result.ok
           ? isCli
             ? '配置已写入，新开一个终端再运行 claude 即可'
-            : running
-              ? '配置已写入，点上方「重启应用」后生效'
-              : '已完成配置，下次打开应用直接生效'
+            : result.changed === false
+              ? '配置本来就是最新的，不需要重启。'
+              : running
+                ? '配置已写入，点上方「重启应用」后生效'
+                : '已完成配置，下次打开应用直接生效'
           : failureText(result)
       )
       if (result.ok) {
@@ -570,7 +582,7 @@ export function AppDetailPage() {
         </Banner>
       )}
 
-      {installed && running && !selfManaged && (
+      {installed && restartNeeded && !selfManaged && (
         <Banner
           className="mt-4"
           action={
@@ -584,7 +596,7 @@ export function AppDetailPage() {
             </Button>
           }
         >
-          {app.name} 正在运行。配置改动要重启后才会生效。
+          {app.name} 正在运行，且这次运行启动后配置被改过。重启后才能读到新配置。
         </Banner>
       )}
 

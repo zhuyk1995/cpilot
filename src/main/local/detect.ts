@@ -6,6 +6,8 @@ import { loadInstallers, peekInstallers, type InstallerEntry } from '../install/
 import { matchesInstalledChannel } from '../install/claude-feed.ts'
 import { currentEnv } from '../install/platform.ts'
 import { readAccess } from './access.ts'
+import { readAccessWrites } from './access-writes.ts'
+import { timeOf } from '../../shared/restart.ts'
 import { readInstallHints, recordInstallHints, type InstallHint } from './install-hints.ts'
 import { resolveFromRegistry } from './install-locate.ts'
 import { readRunningState } from './process.ts'
@@ -330,8 +332,8 @@ async function buildReport(
   )
   // 完整探测是唯一可信来源：顺手把落点与版本记下来，下次 fast 直接用
   if (blocking) recordInstallHints(userDataDir, detected)
-  // 一次 tasklist 补全运行状态：配置写完后界面要提示「重启才生效」
-  const apps = await readRunningState(detected, { blocking })
+  // 补全运行状态与「我们上次写入的时间」：界面据此判断要不要提示重启
+  const apps = withWriteTimes(await readRunningState(detected, { blocking }), userDataDir)
 
   // 图标只对已安装的应用有意义；读的是本机安装包里的官方资源，走内存缓存，
   // 命中后几乎零成本，未命中也就几毫秒（一个 PNG 解码）
@@ -345,6 +347,21 @@ async function buildReport(
     stale,
     apps: withIcons
   }
+}
+
+/**
+ * 把「我们最后一次写入这个应用配置的时间」贴到探测结果上。
+ *
+ * 界面不能只看 `running`：重启之后进程照样在跑，只看它就会一直提示「重启后才生效」。
+ * 真正要比的是 `lastWriteAt` 与 `runningSince` 的先后，见 shared/restart.ts。
+ */
+function withWriteTimes(states: LocalAppState[], userDataDir: string | undefined): LocalAppState[] {
+  const writes = readAccessWrites(userDataDir)
+  if (Object.keys(writes).length === 0) return states
+  return states.map((state) => {
+    const lastWriteAt = timeOf(writes[state.id])
+    return lastWriteAt === undefined ? state : { ...state, lastWriteAt }
+  })
 }
 
 /** 只读探测（完整）：重新查询系统清单，2–3 秒 */

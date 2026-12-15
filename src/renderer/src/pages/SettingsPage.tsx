@@ -597,12 +597,16 @@ export function SettingsPage() {
       }
 
       const result = await applyToInstalledAgents(true)
+      const restartHint =
+        result.needsRestart.length > 0
+          ? ` 需要重启才生效：${result.needsRestart.join('、')}（在应用详情页点「重启应用」）。`
+          : ''
       setApplyMessage(
-        result.failed.length === 0
+        (result.failed.length === 0
           ? result.message
           : `${result.message}：${result.failed
               .map((item) => `${item.label}（${failureText(item)}）`)
-              .join('；')}`
+              .join('；')}`) + restartHint
       )
     } catch (error) {
       console.warn('[renderer] apply to agents failed', error)

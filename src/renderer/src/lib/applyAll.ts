@@ -6,6 +6,8 @@ export interface ApplyAllResult {
   applied: string[]
   failed: Array<{ label: string; code?: string; message: string }>
   message: string
+  /** 运行中、配置确实改了：这些应用要重启才读得到 */
+  needsRestart: string[]
 }
 
 /**
@@ -32,7 +34,14 @@ export async function ensureProvisionedKey(): Promise<boolean> {
 export async function applyToInstalledAgents(force = false): Promise<ApplyAllResult> {
   const localApi = window.onekit?.local
   if (!localApi?.autoProvision) {
-    return { total: 0, okCount: 0, applied: [], failed: [], message: '当前环境不支持自动配置' }
+    return {
+      total: 0,
+      okCount: 0,
+      applied: [],
+      failed: [],
+      message: '当前环境不支持自动配置',
+      needsRestart: []
+    }
   }
 
   const result = await localApi.autoProvision({ force })
@@ -41,7 +50,8 @@ export async function applyToInstalledAgents(force = false): Promise<ApplyAllRes
     okCount: result.okCount,
     applied: result.applied,
     failed: result.failed.map((item) => ({ label: item.label, code: item.code, message: item.message })),
-    message: result.message || (force ? '没有检测到需要配置的应用' : '')
+    message: result.message || (force ? '没有检测到需要配置的应用' : ''),
+    needsRestart: result.needsRestart ?? []
   }
 }
 

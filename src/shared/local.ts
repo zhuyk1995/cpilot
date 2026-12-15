@@ -41,6 +41,16 @@ export interface LocalAppState {
   pending?: boolean
   /** 应用当前是否在运行（配置改动需要重启才生效） */
   running?: boolean
+  /**
+   * 当前实例最早那个进程的启动时间（毫秒时间戳）；拿不到时为空。
+   * 与 `lastWriteAt` 一起决定「要不要提示重启」，见 shared/restart.ts。
+   */
+  runningSince?: number
+  /**
+   * 我们最后一次把接入配置写进这个应用的时间（毫秒时间戳）；从没写过时为空。
+   * 只记我们自己写的：应用自己也会重写配置文件，用文件 mtime 会把它的写入误判成用户的改动。
+   */
+  lastWriteAt?: number
   /** 版本号；无法探测时为空（例如桌面端不提供 --version） */
   version?: string
   /** 实际命中的可执行文件绝对路径 */
@@ -189,6 +199,11 @@ export interface AccessWriteOutcome {
   backupId?: string
   /** 写入后回读到的接入态，UI 可直接替换展示 */
   state?: AccessSnapshot
+  /**
+   * 这次写入是否真的改动了配置（幂等命中时 false）。
+   * 值没变就不该提示「重启后才生效」——磁盘上本来就是同一份内容。
+   */
+  changed?: boolean
 }
 
 /** 网关模型目录：只取 id 与归属方，供接入表单下拉选择 */

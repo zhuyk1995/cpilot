@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { callfansModelsPath, loopSettingsPath, readAccess, writeAccess } from './access.ts'
+import { readAccessWrites } from './access-writes.ts'
 import { revertForUninstall } from './uninstall-plan.ts'
 import { readManifest } from './manifest.ts'
 import { layoutFor } from './paths.ts'
@@ -230,6 +231,29 @@ test('CallFans Lite：既没有模型也没有默认模型时明确报缺设置'
     )
     assert.equal(result.ok, false)
     assert.equal(result.code, 'missing_settings')
+  } finally {
+    shadow.restore()
+    await rm(shadow.root, { recursive: true, force: true })
+  }
+})
+
+test('写入时间只在配置真的变了时记录：幂等重写不刷新时间', async () => {
+  const shadow = await shadowHome()
+  try {
+    const userDataDir = join(shadow.root, 'userdata')
+    await writeAccess(VALUES, { userDataDir })
+    const first = readAccessWrites(userDataDir)['claude-code']
+    assert.ok(first, '首次写入要记时间')
+
+    // 同一份内容再写一次：磁盘没变，时间不能前移，否则已在运行的实例会被误提示重启
+    const again = await writeAccess(VALUES, { userDataDir })
+    assert.equal(again.ok, true)
+    assert.equal(again.changed, false)
+    assert.equal(readAccessWrites(userDataDir)['claude-code'], first)
+
+    const changed = await writeAccess({ ...VALUES, baseUrl: 'https://gw2.example' }, { userDataDir })
+    assert.equal(changed.changed, true)
+    assert.notEqual(readAccessWrites(userDataDir)['claude-code'], first)
   } finally {
     shadow.restore()
     await rm(shadow.root, { recursive: true, force: true })

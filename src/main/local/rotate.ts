@@ -177,13 +177,4 @@ export async function rotatePrimaryKey(deps: RotateDeps): Promise<RotateOutcome>
   }
 }
 
-/** 供 IPC 层复用的「哪些应用在跑」判定：只取需要重启的 */
-export function pickNeedsRestart(
-  apps: Array<{ label: string; running?: boolean }>,
-  appliedLabels: string[]
-): string[] {
-  const applied = new Set(appliedLabels)
-  return apps.filter((app) => app.running && applied.has(app.label)).map((app) => app.label)
-}
-
 export type { LocalTargetId }

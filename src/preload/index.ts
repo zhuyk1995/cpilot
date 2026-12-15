@@ -91,6 +91,10 @@ const api = {
       applied: string[]
       failed: Array<{ label: string; code?: string; message: string }>
       message: string
+      /** 运行中、配置确实改了：这些应用要重启才读得到 */
+      needsRestart?: string[]
+      /** 配置本来就是最新的：界面上不该再提重启 */
+      unchanged?: string[]
     }> => ipcRenderer.invoke('local:auto-provision', options ?? {}),
     /** 主进程自动配置完成后回推，界面据此刷新接入状态 */
     onProvisioned: (

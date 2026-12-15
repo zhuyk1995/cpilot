@@ -31,6 +31,8 @@ export interface AutoProvisionResult {
    * 密钥轮换后必须告诉用户「哪些要重启」，笼统说「部分应用」等于没说。
    */
   needsRestart?: string[]
+  /** 配置本来就是最新、没有任何字节变化的那些应用（界面上不该再提重启） */
+  unchanged?: string[]
   /** 跳过原因，仅用于日志 */
   skipped?: 'no-base-url' | 'no-key' | 'nothing-to-do'
 }
@@ -77,6 +79,7 @@ export async function autoProvisionInstalled(
   const applied: string[] = []
   const failed: Array<{ label: string; code: ErrorCode; message: string }> = []
   const needsRestart: string[] = []
+  const unchanged: string[] = []
 
   const prefs = await readPrefs(userDataDir)
   const catalog = options.catalog ?? null
@@ -103,8 +106,10 @@ export async function autoProvisionInstalled(
       )
       if (result.ok) {
         applied.push(target.label)
-        // 配置改了但进程在跑：新配置要重启才读到
-        if (target.running) needsRestart.push(target.label)
+        // 配置真的改了、而进程在跑：新配置要重启才读到。
+        // 幂等命中（changed=false）不算改动，不必让用户为一次空写重启应用。
+        if (result.changed === false) unchanged.push(target.label)
+        else if (target.running) needsRestart.push(target.label)
         if (model) await recordModelWrite(userDataDir, target.id, model, at)
       } else {
         const code = result.code ?? 'write_failed'
@@ -131,9 +136,14 @@ export async function autoProvisionInstalled(
     }
   }
 
+  // 全部命中「值没变」时说清是「本来就是最新」：否则用户会以为是刚写的，
+  // 回头看到应用里没变化，又以为是没生效
+  const allUnchanged = applied.length > 0 && unchanged.length === applied.length
   const message =
     failed.length === 0
-      ? `已自动配置好 ${applied.length} 个应用，可以直接打开使用`
+      ? allUnchanged
+        ? `${applied.length} 个应用的配置本来就是最新的，不需要重启`
+        : `已自动配置好 ${applied.length} 个应用，可以直接打开使用`
       : `已配置好 ${applied.length} 个，${failed
           .map((item) => item.label)
           .join('、')} 暂时没配置成功，请稍后重试`
@@ -144,6 +154,7 @@ export async function autoProvisionInstalled(
     applied,
     failed,
     message,
-    ...(needsRestart.length > 0 ? { needsRestart } : {})
+    ...(needsRestart.length > 0 ? { needsRestart } : {}),
+    ...(unchanged.length > 0 ? { unchanged } : {})
   }
 }

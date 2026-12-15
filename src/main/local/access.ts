@@ -12,6 +12,7 @@ import type {
 import { writeFileAtomic } from './atomic.ts'
 import { errorText } from '../../shared/errors.ts'
 import { SELF_MANAGED_TARGETS } from '../../shared/provision.ts'
+import { recordAccessWrite } from './access-writes.ts'
 import { createBackup, recordCreatedFile } from './backup.ts'
 import {
   applyJsonString,
@@ -544,7 +545,7 @@ async function writeDeepseek(
   const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
   const current = readDeepseek()
   if (current.configured && current.baseUrl === baseUrl && current.tokenTail === tailOf(input.token)) {
-    return { ok: true, configPath: current.configPath, state: current }
+    return { ok: true, configPath: current.configPath, state: current, changed: false }
   }
   if (!existsSync(patchPath)) {
     return {
@@ -635,14 +636,14 @@ async function writeDeepseek(
       detail: error instanceof Error ? error.message : String(error)
     }
   }
-  return { ok: true, configPath: patchPath, backupId, state: await readAccess('deepseek') }
+  return { ok: true, configPath: patchPath, backupId, state: await readAccess('deepseek'), changed: true }
 }
 
 /**
  * 写入接入配置：算新内容 → 备份 → 原子写 → 回读校验 → 失败回滚。
  * 值未变化时不写盘、不产生新备份（幂等）。
  */
-export async function writeAccess(
+async function writeAccessInner(
   input: AccessWriteInput,
   options: { userDataDir: string }
 ): Promise<AccessWriteOutcome> {
@@ -700,7 +701,7 @@ export async function writeAccess(
   }
 
   if (plan.after === plan.before) {
-    return { ok: true, configPath: plan.path, state: await readAccess(input.targetId) }
+    return { ok: true, configPath: plan.path, state: await readAccess(input.targetId), changed: false }
   }
 
   const existed = existsSync(plan.path)
@@ -756,6 +757,25 @@ export async function writeAccess(
     ok: true,
     configPath: plan.path,
     backupId,
-    state: await readAccess(input.targetId)
+    state: await readAccess(input.targetId),
+    changed: true
   }
+}
+
+/**
+ * 写入接入配置（对外唯一入口）。
+ *
+ * 除写入本身，还记下「我们什么时候写过这个目标」——详情页要靠它和进程启动时间比，
+ * 才能回答「这次运行到底读到新配置没有」。只有真正改动了配置才记：
+ * 幂等命中时磁盘上本来就是同一份内容，再记时间会让一个早已运行的实例被误提示重启。
+ */
+export async function writeAccess(
+  input: AccessWriteInput,
+  options: { userDataDir: string }
+): Promise<AccessWriteOutcome> {
+  const result = await writeAccessInner(input, options)
+  if (result.ok && result.changed) {
+    await recordAccessWrite(options.userDataDir, input.targetId, new Date().toISOString())
+  }
+  return result
 }

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { matchRunning, parsePsComm, parseTasklistCsv } from './process-names.ts'
+import {
+  matchRunning,
+  parseProcessSnapshot,
+  parsePsComm,
+  parsePsElapsed,
+  parseTasklistCsv,
+  targetStartTime
+} from './process-names.ts'
 
 test('解析 tasklist CSV：小写、去掉 .exe、跳过表头', () => {
   const output = [
@@ -65,4 +72,54 @@ test('macOS：从 ps comm 输出里取进程名，去掉路径与后缀噪声', 
 test('macOS：comm 带 (deleted) 之类的后缀也能认出来', () => {
   const names = parsePsComm('/usr/local/bin/claude (deleted)\n')
   assert.ok(names.has('claude'))
+})
+
+test('启动时间表：同名多进程取最早那个，helper 不算运行起点', () => {
+  const output = [
+    'ChatGPT|1797313321619',
+    'chatgpt|1797313329591',
+    'ChatGPT|1797313320362',
+    'echo-hand|1797314195911',
+    ''
+  ].join('\r\n')
+
+  const { starts } = parseProcessSnapshot(output)
+  assert.equal(starts.get('chatgpt'), 1797313320362, '同名进程取最早，且大小写归一')
+  assert.equal(starts.get('echo-hand'), 1797314195911)
+  assert.equal(starts.get('claude'), undefined)
+})
+
+test('启动时间表：坏行丢弃；时间戳读不到但名字有效仍算在跑', () => {
+  const { names, starts } = parseProcessSnapshot(
+    ['', 'no-separator', 'Claude|', '|123', 'Claude|abc', 'Claude|0', 'ChatGPT|1797313320362'].join('\n')
+  )
+  assert.deepEqual([...names], ['claude', 'chatgpt'], '提权进程读不到 StartTime 也不能当成没在跑')
+  assert.equal(starts.size, 1)
+  assert.equal(starts.get('chatgpt'), 1797313320362)
+})
+
+test('macOS 启动时间：etimes 秒数换算成毫秒，带空格的路径取最后一段', () => {
+  const now = 1_800_000_000_000
+  const output = [
+    '/Applications/Claude.app/Contents/MacOS/Claude 120',
+    '/Applications/AIGC Studio.app/Contents/MacOS/AIGC Studio 5',
+    'garbage',
+    ''
+  ].join('\n')
+
+  const { names, starts } = parsePsElapsed(output, now)
+  assert.equal(starts.get('claude'), now - 120_000)
+  assert.equal(starts.get('aigc studio'), now - 5_000)
+  assert.equal(starts.size, 2)
+  assert.deepEqual([...names].sort(), ['aigc studio', 'claude'])
+})
+
+test('目标启动时间取声明名里最早的一个；一个都没在跑时为空', () => {
+  const starts = new Map([
+    ['chatgpt', 2000],
+    ['codex', 1000]
+  ])
+  assert.equal(targetStartTime(['ChatGPT', 'Codex'], starts), 1000)
+  assert.equal(targetStartTime(['ChatGPT'], starts), 2000)
+  assert.equal(targetStartTime(['echo-hand'], starts), undefined)
 })

@@ -237,6 +237,27 @@ test('运行中的应用进 needsRestart；AIGC Studio 永不代写', async () =
   })
 })
 
+test('配置本来就没变：不把运行中的应用算进 needsRestart', async () => {
+  await withShadow(async ({ userDataDir }) => {
+    await writeGateway(userDataDir, { baseUrl: 'https://gw.example' })
+    await writeApiKey(userDataDir, cipher, KEY)
+    // 第一次写入：确实改了配置，运行中 → 要重启
+    const first = await autoProvisionInstalled(userDataDir, cipher, {
+      report: fakeReport(['claude-code'], ['claude-code'])
+    })
+    assert.deepEqual(first.needsRestart, ['claude-code'])
+
+    // 第二次同样的值：磁盘内容没变，再要求重启就是让用户白重启一次
+    const again = await autoProvisionInstalled(userDataDir, cipher, {
+      report: fakeReport(['claude-code'], ['claude-code'])
+    })
+    assert.equal(again.okCount, 1)
+    assert.deepEqual(again.unchanged, ['claude-code'])
+    assert.equal(again.needsRestart, undefined)
+    assert.match(again.message, /本来就是最新/)
+  })
+})
+
 test('force：已接入的应用也重写（「应用生效」路径）', async () => {
   await withShadow(async ({ shadow, userDataDir }) => {
     await writeGateway(userDataDir, { baseUrl: 'https://gw.example' })
