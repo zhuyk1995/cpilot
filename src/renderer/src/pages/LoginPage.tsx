@@ -1,16 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArchDiagram } from '../components/login/ArchDiagram'
 import { TitleBar } from '../components/layout/TitleBar'
+import { AppGlyph } from '../components/ui/AppGlyph'
 import { Button, TextButton } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { ProductMark } from '../components/ui/ProductMark'
 import { Toast } from '../components/ui/Toast'
 import { BRAND } from '../brand'
+import { apps as APP_LIST } from '../data/mock'
 import { failureText } from '../lib/error-copy'
+import { useLocalDetect } from '../lib/useLocalDetect'
 
 interface LoginLocationState {
   toast?: string
 }
+
+/** 图标行最多显示几个：再多就换成一个「+N」，否则在 470px 里会挤成一条色带 */
+const MAX_GLYPHS = 4
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -22,6 +28,20 @@ export function LoginPage() {
   /** 提示对应的错误码：端口占用的补充说明靠它判断，不靠匹配文案 */
   const [noticeCode, setNoticeCode] = useState<string | undefined>()
   const [toastVisible, setToastVisible] = useState(Boolean(toastMessage))
+
+  /**
+   * 登录页要回答的第一个问题是「这东西要对我电脑做什么」。
+   * 所以图标行不是装饰：显示的就是本机真实检测到的应用，一个都没检测到时整行不出现，
+   * 不能摆一排「看起来支持」的图标骗人。
+   */
+  const { apps: localApps, loading: detecting } = useLocalDetect()
+
+  const installed = useMemo(
+    () => APP_LIST.filter((app) => localApps?.[app.id]?.installed),
+    [localApps]
+  )
+  const shown = installed.slice(0, MAX_GLYPHS)
+  const remaining = installed.length - shown.length
 
   useEffect(() => {
     if (!toastVisible) return
@@ -111,42 +131,56 @@ export function LoginPage() {
       <TitleBar />
       {toastVisible && toastMessage ? <Toast message={toastMessage} /> : null}
 
-      <div className="flex min-h-0 flex-1 items-center gap-12 px-14 pb-10">
-        <section className="flex min-w-0 flex-1 flex-col justify-center">
-          <ArchDiagram />
+      {/*
+        居中单列：登录页只做一件事，把它放在视口正中，视线不用左右找。
+        内容可能超出矮窗口（最小高度 700），所以整列可滚动，而不是被裁掉。
+      */}
+      <div className="login-backdrop flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pt-6 pb-10">
+        <div className="my-auto w-full max-w-[470px]">
+          <div className="flex items-center justify-center gap-2.5">
+            <ProductMark size={19} />
+            <span className="text-[15px] font-semibold tracking-tight text-ink">
+              {BRAND.product}
+            </span>
+          </div>
 
-          <p className="mt-7 text-[11px] font-medium tracking-[0.2em] text-muted-2">
-            LOOP · AIGC STUDIO · CHATGPT · LITE
-          </p>
-
-          <h1 className="mt-5 text-[40px] font-bold leading-[1.14] tracking-[-0.02em] text-ink">
-            一次登录，
+          <h1 className="mt-7 text-center text-[38px] leading-[1.16] font-bold tracking-[-0.028em] text-ink">
+            登录一次
             <br />
-            全部应用
-            <br />
-            直接可用
+            <span className="text-orange">本机应用全部就绪</span>
           </h1>
 
-          <p className="mt-6 max-w-[420px] text-[13px] leading-[1.85] text-muted">
-            本机已安装的应用，登录后自动完成全部配置。不需要改文件、不需要填密钥，打开就能用。
+          {/*
+            两句话各自成行：中文没有空格可断，交给浏览器自动折行会把「密钥」拆到两行
+            （实测在 420px 下断成「…写入网关地址与密 / 钥。」）。分行是排版，不是语义。
+          */}
+          <p className="mx-auto mt-4 max-w-[440px] text-center text-[13px] leading-[1.75] text-muted">
+            <span className="block">自动识别已安装的 Claude、ChatGPT、Claude Code</span>
+            <span className="block">写入网关地址与密钥，不需要改文件，也不需要自己填</span>
           </p>
-        </section>
 
-        <section className="w-[400px] shrink-0">
-          <Card className="rounded-panel px-7 py-8 shadow-float">
-            <h2 className="text-[16px] font-semibold tracking-tight">
+          {shown.length > 0 && (
+            <div className="mt-8 flex items-center justify-center gap-3">
+              {shown.map((app) => (
+                <AppGlyph key={app.id} id={app.id} size={44} icon={localApps?.[app.id]?.icon} />
+              ))}
+              {remaining > 0 && (
+                <span className="grid h-[44px] place-items-center rounded-[11px] bg-soft px-2.5 text-[12px] font-medium text-muted-2">
+                  +{remaining}
+                </span>
+              )}
+            </div>
+          )}
+
+          <Card className="mt-9 rounded-panel border-line-soft px-7 py-6 shadow-float">
+            <h2 className="text-[15px] font-semibold tracking-tight text-ink">
               登录 {BRAND.platformName} 账号
             </h2>
-            <p className="mt-1.5 text-[12px] leading-[1.7] text-muted">
-              将打开浏览器跳转到平台账号中心完成登录。
+            <p className="mt-1.5 text-[12.5px] leading-[1.7] text-muted">
+              将在浏览器中打开平台账号中心，授权完成后自动返回。
             </p>
 
-            <Button
-              type="button"
-              className="mt-6 w-full"
-              onClick={handleLogin}
-              disabled={pending}
-            >
+            <Button type="button" className="mt-5 w-full" onClick={handleLogin} disabled={pending}>
               {pending ? '等待浏览器完成授权…' : notice ? '重试登录' : '在浏览器中登录'}
             </Button>
 
@@ -176,11 +210,29 @@ export function LoginPage() {
               </div>
             )}
 
-            <p className="mt-4 text-[12px] leading-[1.7] text-muted-2">
-              登录由 {BRAND.platformName} 账号中心完成，本应用不接触您的密码。没有账号请联系管理员开通。
+            <p className="mt-4 text-[11.5px] leading-[1.7] text-muted-2">
+              <span className="block">登录由 {BRAND.platformName} 账号中心完成，本应用不接触您的密码。</span>
+              <span className="block">没有账号请联系管理员开通。</span>
             </p>
           </Card>
-        </section>
+
+          {/*
+            状态行只在有内容时出现：检测中不写「0 个应用」——那既像失败，又会被当成
+            「一个都没装」；真的没装时给一句可执行的说明。
+          */}
+          <div className="mt-6 flex items-center justify-center gap-1.5 text-[11.5px] text-muted-2">
+            {detecting && !localApps ? (
+              <span>正在检测本机已安装的应用…</span>
+            ) : installed.length > 0 ? (
+              <>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                <span>本机已检测到 {installed.length} 个应用</span>
+              </>
+            ) : (
+              <span>本机暂未检测到已安装的应用，登录后可在概览里安装</span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )

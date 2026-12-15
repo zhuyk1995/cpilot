@@ -53,12 +53,15 @@
   --color-warn-line: #e8c4b8;
   --color-done-soft: #e7f3ef;
 
-  /* 登录页示意图：暗面在深色下不能再用近黑，否则图形直接消失在背景里 */
-  --color-figure: #14120f;
-  --color-figure-ink: #f7f3ec;
-  --color-figure-base: #f1e5db;
   /* 橙色块上的文字：浅色用米白，深色用近黑，保证橙色块里也够对比 */
   --color-on-orange: #fff8f4;
+
+  /*
+   * 登录页背景的两团光晕。浅色下只是极淡的暖色晕染（看得见层次，又不脏），
+   * 深色下才允许明显发光——深底上低透明度等于看不见。
+   */
+  --color-glow-warm: rgb(194 90 49 / 0.1);
+  --color-glow-cool: rgb(46 158 126 / 0.05);
 
   --radius-card: 18px;
   --radius-panel: 20px;
@@ -117,11 +120,9 @@
   --color-warn-line: #5c3427;
   --color-done-soft: #1b2e29;
 
-  /* 深色下用中灰扇形 + 浅色文字，比整块反白柔和，也不会和画布糊在一起 */
-  --color-figure: #35302a;
-  --color-figure-ink: #f4efe6;
-  --color-figure-base: #1f1b15;
   --color-on-orange: #1b1410;
+  --color-glow-warm: rgb(232 131 90 / 0.3);
+  --color-glow-cool: rgb(70 183 149 / 0.12);
 }
 
 /*
@@ -202,6 +203,16 @@
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+}
+
+/**
+ * 登录页背景：两团径向光晕叠在画布上。
+ * 写成类而不是内联 style，是因为渐变里引用了主题 token，深浅两套要一起换。
+ */
+.login-backdrop {
+  background-image:
+    radial-gradient(900px 520px at 50% -12%, var(--color-glow-warm), transparent 62%),
+    radial-gradient(700px 420px at 50% 108%, var(--color-glow-cool), transparent 68%);
 }
 
 @layer utilities {
