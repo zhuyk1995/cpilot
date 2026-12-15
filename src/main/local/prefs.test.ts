@@ -8,6 +8,7 @@ import {
   readPrefs,
   setAlertsEnabled,
   setChecklistDone,
+  setWizardDone,
   setDisabled,
   setLastSeenVersion,
   setOption,
@@ -128,6 +129,25 @@ test('首次设置清单完成标记可持久化', async () => {
   // 空串/非字符串视为没完成，避免坏数据把清单永久藏起来
   await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, checklistDoneAt: '' }))
   assert.equal((await readPrefs(dir)).checklistDoneAt, undefined)
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('向导完成标记与概览清单分开：清单自动完成不该让向导消失', async () => {
+  const dir = await sandbox()
+  // 老用户升级上来：概览清单早就自动写过了
+  await setChecklistDone(dir, '2026-12-02T06:14:35.242Z')
+  assert.equal((await readPrefs(dir)).wizardDoneAt, undefined, '清单完成不代表走过向导')
+
+  await setWizardDone(dir, '2026-12-15T07:30:00.000Z')
+  const prefs = await readPrefs(dir)
+  assert.equal(prefs.wizardDoneAt, '2026-12-15T07:30:00.000Z')
+  // 两个标记互不覆盖
+  assert.equal(prefs.checklistDoneAt, '2026-12-02T06:14:35.242Z')
+
+  // 空串/非字符串视为没走过，避免坏数据把向导永久藏起来
+  await writeFile(join(dir, 'prefs.json'), JSON.stringify({ version: 1, wizardDoneAt: '' }))
+  assert.equal((await readPrefs(dir)).wizardDoneAt, undefined)
 
   await rm(dir, { recursive: true, force: true })
 })

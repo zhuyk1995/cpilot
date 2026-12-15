@@ -180,7 +180,14 @@ export interface CpilotPrefsApi {
   logModelPref: (payload: { event: 'exposed' | 'skipped' }) => Promise<{ ok: boolean }>
 }
 
+/** 首启向导：走完或跳过后记下，之后启动直接进主界面 */
 export interface CpilotOnboardingApi {
+  get: () => Promise<{ done: boolean }>
+  complete: () => Promise<{ done: boolean }>
+}
+
+/** 概览顶部三步清单：自动完成，与向导各自记各自的标记 */
+export interface CpilotChecklistApi {
   get: () => Promise<{ done: boolean }>
   complete: () => Promise<{ done: boolean }>
 }
@@ -274,6 +281,7 @@ export interface OnekitApi {
   app: CpilotAppApi
   prefs: CpilotPrefsApi
   onboarding: CpilotOnboardingApi
+  checklist: CpilotChecklistApi
   alerts: CpilotAlertsApi
   changelog: CpilotChangelogApi
   appearance: CpilotAppearanceApi

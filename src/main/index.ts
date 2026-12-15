@@ -101,6 +101,7 @@ import {
   setModelPreference,
   setOption,
   setTheme,
+  setWizardDone,
   dismissModelPreferencePrompt,
   recordModelWrite,
   writeAlertLog,
@@ -1396,16 +1397,47 @@ async function registerIpc(): Promise<void> {
   }
   alertRunner = runAlerts
 
-  /** 首次设置清单：走完一次就不再显示（用户不必反复看同样的三步） */
+  /**
+   * 首启向导：走完一次就不再进。
+   *
+   * 读 `wizardDoneAt` 而不是 `checklistDoneAt`：后者是概览三步清单的标记，
+   * 清单是自动完成的，老用户升级上来时它早就写过了，共用会让向导永远不出现。
+   */
   handle('onboarding:get', async () => {
     const prefs = await readPrefs(userDataDir)
-    return { done: Boolean(prefs.checklistDoneAt) }
+    if (prefs.wizardDoneAt) return { done: true }
+    /*
+     * 升级迁移：0.2.0–0.2.2 的向导不记自己的标记，只在「你主要用 AI 做什么」那一屏
+     * 写一条 source=onboarding 的偏好。这条记录就是「他走过向导」的硬证据，
+     * 补上标记，免得给已经走过的人再看一遍。
+     * 没有这条记录的（比如从 CPilot 升上来、偏好由配置推断）才重新走一次向导。
+     */
+    if (prefs.modelPreference?.source === 'onboarding') {
+      const at = new Date().toISOString()
+      await setWizardDone(userDataDir, at)
+      log('onboarding', 'wizard done (migrated)', at)
+      return { done: true }
+    }
+    return { done: false }
   })
 
   handle('onboarding:complete', async () => {
     const at = new Date().toISOString()
+    await setWizardDone(userDataDir, at)
+    log('onboarding', 'wizard done', at)
+    return { done: true }
+  })
+
+  /** 概览三步清单：与向导分开，各自记各自的完成时间 */
+  handle('checklist:get', async () => {
+    const prefs = await readPrefs(userDataDir)
+    return { done: Boolean(prefs.checklistDoneAt) }
+  })
+
+  handle('checklist:complete', async () => {
+    const at = new Date().toISOString()
     await setChecklistDone(userDataDir, at)
-    log('onboarding', 'done', at)
+    log('onboarding', 'checklist done', at)
     return { done: true }
   })
 

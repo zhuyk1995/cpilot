@@ -229,10 +229,15 @@ const api = {
     logModelPref: (payload: { event: 'exposed' | 'skipped' }): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke('prefs:log-model-pref', payload)
   },
-  /** 首次设置清单：是否已走完 / 标记走完 */
+  /** 首启向导：是否已走完 / 标记走完（走完或跳过都算） */
   onboarding: {
     get: (): Promise<{ done: boolean }> => ipcRenderer.invoke('onboarding:get'),
     complete: (): Promise<{ done: boolean }> => ipcRenderer.invoke('onboarding:complete')
+  },
+  /** 概览顶部三步清单：与向导分开记，清单是自动完成的 */
+  checklist: {
+    get: (): Promise<{ done: boolean }> => ipcRenderer.invoke('checklist:get'),
+    complete: (): Promise<{ done: boolean }> => ipcRenderer.invoke('checklist:complete')
   },
   /** 余额 / 预算提醒开关（系统通知） */
   alerts: {

@@ -30,8 +30,16 @@ export interface Prefs {
   disabled: string[]
   /** 余额 / 预算提醒：enabled 默认开；log 记录每个状态最近一次提醒的日期 */
   alerts?: { enabled: boolean; log: AlertLog }
-  /** 首次设置清单走完后记下时间：以后不再显示 */
+  /** 概览顶部三步清单走完后记下时间：以后不再显示 */
   checklistDoneAt?: string
+  /**
+   * 首启向导走完 / 跳过后记下时间：以后不再进入向导。
+   *
+   * 不能和 `checklistDoneAt` 共用一个字段：清单是**自动**完成的（检测、登录、配置三步
+   * 走完就写），老用户升级上来时清单早就写过了，于是向导被永久判定为「已走过」——
+   * 装完之后再也看不到「选择要用的应用」这一步，只剩一张空概览。
+   */
+  wizardDoneAt?: string
   /**
    * 最近一次导出诊断包：时间 + 保存路径。
    * 只记「导出」，不记「上传」——本工具不上传任何诊断信息（见设置页隐私文案）。
@@ -133,6 +141,10 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       typeof parsed.checklistDoneAt === 'string' && parsed.checklistDoneAt.trim()
         ? parsed.checklistDoneAt
         : undefined
+    const wizardDoneAt =
+      typeof parsed.wizardDoneAt === 'string' && parsed.wizardDoneAt.trim()
+        ? parsed.wizardDoneAt
+        : undefined
     const lastSeenVersion =
       typeof parsed.lastSeenVersion === 'string' && parsed.lastSeenVersion.trim()
         ? parsed.lastSeenVersion
@@ -163,6 +175,7 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       ...(lastSeenVersion ? { lastSeenVersion } : {}),
       ...(alerts ? { alerts } : {}),
       ...(checklistDoneAt ? { checklistDoneAt } : {}),
+      ...(wizardDoneAt ? { wizardDoneAt } : {}),
       ...(diagnostics ? { diagnostics } : {}),
       ...(modelPreference ? { modelPreference } : {}),
       ...(modelWrites ? { modelWrites } : {}),
@@ -242,6 +255,12 @@ export async function writeAlertLog(userDataDir: string, log: AlertLog): Promise
 export async function setChecklistDone(userDataDir: string, at: string): Promise<Prefs> {
   const prefs = await readPrefs(userDataDir)
   return writePrefs(userDataDir, { ...prefs, checklistDoneAt: at })
+}
+
+/** 首启向导走完 / 跳过：记下时间，之后启动直接进主界面 */
+export async function setWizardDone(userDataDir: string, at: string): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, wizardDoneAt: at })
 }
 
 /** 用途偏好：向导或设置页选一次，写入路径据此解析模型 */

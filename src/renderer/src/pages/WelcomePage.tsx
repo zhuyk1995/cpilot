@@ -21,6 +21,7 @@ import { failureText } from '../lib/error-copy'
 import { useAuthStatus } from '../lib/useAuthStatus'
 import { useBatchInstall } from '../lib/useBatchInstall'
 import { useLocalDetect } from '../lib/useLocalDetect'
+import { usePrefs } from '../lib/usePrefs'
 
 /**
  * 首次启动向导：检查本机 → 勾选应用 → 真下载安装 → 选用途偏好 → 登录。
@@ -130,6 +131,7 @@ export function WelcomePage() {
   const navigate = useNavigate()
   const { apps, loading, redetect } = useLocalDetect()
   const auth = useAuthStatus()
+  const { modelPreference, ready: prefsReady } = usePrefs()
 
   const [step, setStep] = useState<Step>('scan')
   const [installers, setInstallers] = useState<Record<string, InstallerInfo | null>>({})
@@ -138,6 +140,8 @@ export function WelcomePage() {
   const [loginPending, setLoginPending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [preference, setPreference] = useState<ModelPreferenceId>(DEFAULT_MODEL_PREFERENCE)
+  /** 已有偏好时不要用默认值把它顶掉：预选必须是用户上次选的那个 */
+  const prefSynced = useRef(false)
   const [savingPreference, setSavingPreference] = useState(false)
   /** 偏好屏只该记一次「看到了」：重渲染不该重复追加日志 */
   const exposedRef = useRef(false)
@@ -201,14 +205,34 @@ export function WelcomePage() {
     [apps]
   )
 
+  /**
+   * 只在该问的时候问：已经选过偏好（含老用户由配置推断出来的）就不再展示，
+   * 否则向导会把一个用户早就定好的选择重置成默认值。
+   */
+  const needsPreferenceStep = writableInstalled > 0 && prefsReady && !modelPreference
+
+  // 已有偏好：把选择同步成他原来的那个，万一后面又走到这一屏也不会被改掉
+  useEffect(() => {
+    if (prefSynced.current || !prefsReady || !modelPreference) return
+    prefSynced.current = true
+    setPreference(modelPreference.id)
+  }, [prefsReady, modelPreference])
+
+  const nextAfterInstall = needsPreferenceStep ? 'preference' : 'login'
+
   const install = useBatchInstall(() => {
     redetect(true)
-    setStep(writableInstalled > 0 ? 'preference' : 'login')
+    setStep(nextAfterInstall)
   })
 
   const finish = useCallback(
     (to: string) => {
       void window.onekit?.onboarding?.complete().catch(() => undefined)
+      // 向导一路走到主界面：概览那三步清单已经没东西可指了，一并记完，
+      // 免得刚走完向导又弹一张「首次设置」清单
+      if (to === '/overview') {
+        void window.onekit?.checklist?.complete().catch(() => undefined)
+      }
       navigate(to)
     },
     [navigate]
@@ -380,7 +404,7 @@ export function WelcomePage() {
                 className="flex-1"
                 onClick={() => {
                   if (picked.length === 0) {
-                    setStep(writableInstalled > 0 ? 'preference' : 'login')
+                    setStep(nextAfterInstall)
                     return
                   }
                   setStep('install')
@@ -418,7 +442,7 @@ export function WelcomePage() {
               ) : (
                 <Button
                   className="flex-1"
-                  onClick={() => setStep(writableInstalled > 0 ? 'preference' : 'login')}
+                  onClick={() => setStep(nextAfterInstall)}
                 >
                   继续
                   <ArrowRight size={15} />

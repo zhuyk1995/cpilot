@@ -66,7 +66,7 @@ export function SetupChecklist({
 
   // 走完过一次就不再显示。等主进程答复前什么都不渲染，避免「闪一下又消失」。
   useEffect(() => {
-    const api = window.onekit?.onboarding
+    const api = window.onekit?.checklist
     if (!api) {
       setVisibility('show')
       return
@@ -116,7 +116,7 @@ export function SetupChecklist({
     const fade = window.setTimeout(() => setLeaving(true), LEAVE_AFTER_DONE_MS)
     const hide = window.setTimeout(() => {
       setVisibility('hidden')
-      void window.onekit?.onboarding?.complete().catch(() => undefined)
+      void window.onekit?.checklist?.complete().catch(() => undefined)
     }, LEAVE_AFTER_DONE_MS + LEAVE_ANIMATION_MS)
     return () => {
       window.clearTimeout(fade)
