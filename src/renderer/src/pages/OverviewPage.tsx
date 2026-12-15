@@ -18,9 +18,18 @@ import { appLabel, FALLBACK_FILTER_IDS } from '../lib/app-label'
 import { CREDIT_UNIT, formatClock } from '../lib/format'
 import { useDashboard } from '../lib/useDashboard'
 import { useLocalDetect } from '../lib/useLocalDetect'
-import { usePrefs } from '../lib/usePrefs'
+import { notifyPrefsChanged, usePrefs } from '../lib/usePrefs'
 import { useProfile } from '../lib/useProfile'
+import { WRITABLE_MODEL_TARGETS } from '@shared/model-preset'
 import type { LocalTargetId } from '@shared/local'
+
+/** 时间在 N 天以内：没有时间戳一律当作「不在窗口内」 */
+function withinDays(at: string | undefined, days: number): boolean {
+  if (!at) return false
+  const time = new Date(at).getTime()
+  if (!Number.isFinite(time)) return false
+  return Date.now() - time < days * 24 * 60 * 60 * 1000
+}
 
 /** 接口不支持 groupBy=app 时的兜底：保持最早支持的那三个 */
 const FALLBACK_FILTERS = FALLBACK_FILTER_IDS.map((id) => ({ value: id, label: appLabel(id) }))
@@ -91,8 +100,27 @@ export function OverviewPage() {
   const [filter, setFilter] = useState<string>('all')
   const { apps: localApps, loading: localLoading, redetect } = useLocalDetect()
   const { state, refresh } = useDashboard(filter === 'all' ? undefined : filter)
-  const { disabled: hiddenApps } = usePrefs()
+  const { disabled: hiddenApps, modelPreference, modelPreferencePromptDismissedAt } = usePrefs()
   const { profile } = useProfile()
+
+  /**
+   * 「还没选默认模型」提示条：只有装了会消费模型的应用才有意义，
+   * 用户点过「不用了」的 90 天内不再提。
+   */
+  const writableInstalledCount = WRITABLE_MODEL_TARGETS.filter(
+    (id) => localApps?.[id]?.installed
+  ).length
+  const needsPreference =
+    !modelPreference &&
+    !withinDays(modelPreferencePromptDismissedAt, 90) &&
+    writableInstalledCount > 0
+
+  const handleDismissPreference = (): void => {
+    void window.onekit?.prefs
+      ?.dismissModelPreferencePrompt()
+      .then(() => notifyPrefsChanged())
+      .catch(() => undefined)
+  }
 
   const visibleApps = dashboardApps.filter((app) => !hiddenApps.includes(app.id))
 
@@ -188,6 +216,24 @@ export function OverviewPage() {
         <SetupChecklist apps={checklistApps} detected={localApps !== null} redetect={redetect} />
 
         {autoMessage && <Banner className="mt-3">{autoMessage}</Banner>}
+
+        {needsPreference && (
+          <Banner
+            className="mt-3"
+            action={
+              <div className="flex items-center gap-1.5">
+                <Button size="xs" onClick={() => navigate('/settings')}>
+                  去选择
+                </Button>
+                <TextButton variant="quiet" onClick={handleDismissPreference}>
+                  不用了
+                </TextButton>
+              </div>
+            }
+          >
+            还没选默认模型，帮你按用途选一个？
+          </Banner>
+        )}
 
         {/* 应用状态：三张卡片一行铺满，不留 2+1 的空档 */}
         <div className="mt-4 grid grid-cols-3 gap-4">

@@ -12,6 +12,9 @@ import {
   setLastSeenVersion,
   setOption,
   setTheme,
+  setModelPreference,
+  recordModelWrite,
+  dismissModelPreferencePrompt,
   writeAlertLog
 } from './prefs.ts'
 
@@ -135,6 +138,69 @@ test('偏好文件损坏时按默认值继续，不阻塞主流程', async () =>
 
   const prefs = await readPrefs(dir)
   assert.deepEqual(prefs, { version: 1, theme: 'system', options: {}, disabled: [] })
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('用途偏好可持久化，并带上来源与预设版本', async () => {
+  const dir = await sandbox()
+  assert.equal((await readPrefs(dir)).modelPreference, undefined)
+
+  await setModelPreference(dir, 'coding', 'onboarding', '2026-12-15T00:00:00.000Z')
+  const prefs = await readPrefs(dir)
+  assert.equal(prefs.modelPreference?.id, 'coding')
+  assert.equal(prefs.modelPreference?.source, 'onboarding')
+  assert.equal(prefs.modelPreference?.chosenAt, '2026-12-15T00:00:00.000Z')
+  assert.ok(prefs.modelPreference?.presetVersion)
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('偏好 id 不认识或缺时间：整段丢弃', async () => {
+  const dir = await sandbox()
+  await writeFile(
+    join(dir, 'prefs.json'),
+    JSON.stringify({ version: 1, modelPreference: { id: 'nope', chosenAt: '2026-12-15T00:00:00Z' } })
+  )
+  assert.equal((await readPrefs(dir)).modelPreference, undefined)
+
+  // 有 id 没时间：半截记录比没有更糟，写入路径会以为用户选过
+  await writeFile(
+    join(dir, 'prefs.json'),
+    JSON.stringify({ version: 1, modelPreference: { id: 'coding', chosenAt: '' } })
+  )
+  assert.equal((await readPrefs(dir)).modelPreference, undefined)
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('写入记录里模型名为空的项被丢弃，其它项保留', async () => {
+  const dir = await sandbox()
+  await writeFile(
+    join(dir, 'prefs.json'),
+    JSON.stringify({
+      version: 1,
+      modelWrites: {
+        'claude-code': { model: '', at: '2026-12-15T00:00:00Z' },
+        chatgpt: { model: 'gpt-5.6-sol', at: '2026-12-15T00:00:00Z' }
+      }
+    })
+  )
+  const prefs = await readPrefs(dir)
+  assert.equal(prefs.modelWrites?.['claude-code'], undefined)
+  assert.equal(prefs.modelWrites?.chatgpt?.model, 'gpt-5.6-sol')
+
+  await rm(dir, { recursive: true, force: true })
+})
+
+test('记录写入与「不用了」互不覆盖', async () => {
+  const dir = await sandbox()
+  await recordModelWrite(dir, 'claude-code', 'claude-opus-5-5', '2026-12-15T00:00:00Z')
+  await dismissModelPreferencePrompt(dir, '2026-12-16T00:00:00Z')
+
+  const prefs = await readPrefs(dir)
+  assert.equal(prefs.modelWrites?.['claude-code']?.model, 'claude-opus-5-5')
+  assert.equal(prefs.modelPreferencePromptDismissedAt, '2026-12-16T00:00:00Z')
 
   await rm(dir, { recursive: true, force: true })
 })

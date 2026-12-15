@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ModelPreferenceId } from '../shared/model-preset'
 import type { DashboardResult, ModelCatalogResult } from '../shared/api'
 import type {
   RequestLogModelOptions,
@@ -59,8 +60,15 @@ const api = {
     open: (
       id: LocalTargetId,
       options?: { provision?: boolean }
-    ): Promise<{ ok: boolean; code?: string; message?: string; label?: string }> =>
-      ipcRenderer.invoke('local:open', id, options),
+    ): Promise<{
+      ok: boolean
+      code?: string
+      message?: string
+      label?: string
+      /** 确认弹窗要说清「会写成哪个模型」 */
+      model?: string
+      preference?: string
+    }> => ipcRenderer.invoke('local:open', id, options),
     /** 重启应用：先结束进程再启动，配置改动才会生效 */
     restart: (id: LocalTargetId): Promise<{ ok: boolean; code?: string; message?: string }> =>
       ipcRenderer.invoke('local:restart', id),
@@ -171,8 +179,11 @@ const api = {
       /** 密钥已轮换但本地没存下新 Key：旧 Key 已失效，必须重新登录 */
       keyLost?: boolean
     }> => ipcRenderer.invoke('auth:rotate-key'),
-    start: (): Promise<{ ok: boolean; code?: string; message?: string }> =>
+    start: (): Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }> =>
       ipcRenderer.invoke('auth:start'),
+    /** 浏览器被关掉后重开：有进行中的流程就重开同一个授权页 */
+    reopen: (): Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }> =>
+      ipcRenderer.invoke('auth:reopen'),
     cancel: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('auth:cancel'),
     onResult: (
       callback: (result: { ok: boolean; code?: string; message?: string }) => void
@@ -201,7 +212,18 @@ const api = {
       value: boolean
     }): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:set-option', payload),
     setDisabled: (payload: { appId: string; disabled: boolean }): Promise<PrefsSnapshot> =>
-      ipcRenderer.invoke('prefs:set-disabled', payload)
+      ipcRenderer.invoke('prefs:set-disabled', payload),
+    /** 用途偏好：向导与设置页共用 */
+    setModelPreference: (payload: {
+      id: ModelPreferenceId
+      source: 'onboarding' | 'settings'
+    }): Promise<PrefsSnapshot> => ipcRenderer.invoke('prefs:set-model-preference', payload),
+    /** 概览提示条点「不用了」 */
+    dismissModelPreferencePrompt: (): Promise<PrefsSnapshot> =>
+      ipcRenderer.invoke('prefs:dismiss-model-preference'),
+    /** 向导里记「看到了 / 稍后设置」：只记事件，不改偏好 */
+    logModelPref: (payload: { event: 'exposed' | 'skipped' }): Promise<{ ok: boolean }> =>
+      ipcRenderer.invoke('prefs:log-model-pref', payload)
   },
   /** 首次设置清单：是否已走完 / 标记走完 */
   onboarding: {

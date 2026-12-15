@@ -3,6 +3,7 @@
  * 只放纯类型，不放运行时代码，避免两侧构建产物互相牵连。
  */
 
+import type { ModelPreferenceId } from './model-preset'
 import type { ErrorCode } from './errors'
 
 export type LocalTargetId =
@@ -129,10 +130,14 @@ export interface RevertOutcome {
   message?: string
 }
 
-/** 界面偏好快照：可选项开关与停用列表 */
+/** 界面偏好快照：可选项开关、停用列表与用途偏好 */
 export interface PrefsSnapshot {
   options: Record<string, Record<string, boolean>>
   disabled: string[]
+  /** 用户选过的用途偏好；缺失即视为没选过 */
+  modelPreference?: { id: ModelPreferenceId; source: string; chosenAt: string }
+  /** 概览提示条点过「不用了」的时间 */
+  modelPreferencePromptDismissedAt?: string
 }
 
 /** 本地密钥保管状态：只暴露后 4 位，永不回传完整密钥 */

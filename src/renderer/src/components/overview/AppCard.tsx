@@ -22,6 +22,8 @@ export function AppCard({
   const [message, setMessage] = useState<string | null>(null)
   /** 打开前检测到还没写入密钥：挂起一个待确认的打开动作 */
   const [pendingOpen, setPendingOpen] = useState(false)
+  /** 确认弹窗要显示将写入的模型，否则用户不知道点下去还改了模型 */
+  const [pendingModel, setPendingModel] = useState<string | undefined>()
   const [provisioning, setProvisioning] = useState(false)
 
   /**
@@ -42,6 +44,7 @@ export function AppCard({
     try {
       const result = await api.open(app.id)
       if (!result.ok && result.code === 'needs_provision') {
+        setPendingModel(result.model)
         setPendingOpen(true)
         return
       }
@@ -143,6 +146,7 @@ export function AppCard({
     {pendingOpen && (
       <ProvisionDialog
         label={app.name}
+        model={pendingModel}
         busy={provisioning}
         onCancel={() => setPendingOpen(false)}
         onConfirm={() => void confirmProvision()}

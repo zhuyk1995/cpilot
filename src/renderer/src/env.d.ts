@@ -17,6 +17,7 @@ import type {
   UninstallOutcome,
   VaultStatus
 } from '@shared/local'
+import type { ModelPreferenceId } from '@shared/model-preset'
 import type { DashboardResult, ModelCatalogResult } from '@shared/api'
 import type {
   RequestLogModelOptions,
@@ -51,7 +52,16 @@ export interface CpilotLocalApi {
   open: (
     id: LocalTargetId,
     options?: { provision?: boolean }
-  ) => Promise<{ ok: boolean; code?: string; message?: string; label?: string }>
+  ) => Promise<{
+    ok: boolean
+    code?: string
+    message?: string
+    label?: string
+    /** 确认弹窗要说清「会写成哪个模型」 */
+    model?: string
+    preference?: string
+  }>
+
   restart: (id: LocalTargetId) => Promise<{ ok: boolean; code?: string; message?: string }>
   access: (id: LocalTargetId) => Promise<AccessSnapshot>
   writeAccess: (payload: {
@@ -157,6 +167,13 @@ export interface CpilotPrefsApi {
   read: () => Promise<PrefsSnapshot>
   setOption: (payload: { appId: string; optionId: string; value: boolean }) => Promise<PrefsSnapshot>
   setDisabled: (payload: { appId: string; disabled: boolean }) => Promise<PrefsSnapshot>
+  /** 用途偏好：向导与设置页共用 */
+  setModelPreference: (payload: {
+    id: ModelPreferenceId
+    source: 'onboarding' | 'settings'
+  }) => Promise<PrefsSnapshot>
+  dismissModelPreferencePrompt: () => Promise<PrefsSnapshot>
+  logModelPref: (payload: { event: 'exposed' | 'skipped' }) => Promise<{ ok: boolean }>
 }
 
 export interface CpilotOnboardingApi {
@@ -215,6 +232,8 @@ export interface CpilotAuthApi {
   /** 轮换主 Key：旧 Key 立即失效，并重写所有已安装应用；需二次确认 */
   rotateKey: () => Promise<CpilotRotateKeyResult>
   start: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
+  /** 浏览器被关掉后重开：有进行中的流程就重开同一个授权页 */
+  reopen: () => Promise<{ ok: boolean; code?: string; message?: string; pending?: boolean }>
   cancel: () => Promise<{ ok: boolean }>
   onResult: (
     callback: (result: { ok: boolean; code?: string; message?: string }) => void

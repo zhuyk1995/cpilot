@@ -140,6 +140,8 @@ export function AppDetailPage() {
 
   /** 打开前检测到还没写入密钥：等用户确认后再写 */
   const [pendingOpen, setPendingOpen] = useState(false)
+  /** 确认弹窗要显示将写入的模型，否则用户不知道点下去还改了模型 */
+  const [pendingModel, setPendingModel] = useState<string | undefined>()
   const [provisioning, setProvisioning] = useState(false)
 
   const app = apps.find((item) => item.id === id)
@@ -251,6 +253,7 @@ export function AppDetailPage() {
     }
     const result = await api.open(app.id)
     if (!result.ok && result.code === 'needs_provision') {
+      setPendingModel(result.model)
       setPendingOpen(true)
       return
     }
@@ -776,6 +779,7 @@ export function AppDetailPage() {
       {pendingOpen && (
         <ProvisionDialog
           label={app.name}
+          model={pendingModel}
           busy={provisioning}
           onCancel={() => setPendingOpen(false)}
           onConfirm={() => void confirmProvision()}

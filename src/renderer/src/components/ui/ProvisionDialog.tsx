@@ -11,11 +11,14 @@ import { Button, IconButton } from './Button'
  */
 export function ProvisionDialog({
   label,
+  model,
   busy,
   onCancel,
   onConfirm
 }: {
   label: string
+  /** 将要写入的模型；为空表示这次只写密钥 */
+  model?: string
   busy: boolean
   onCancel: () => void
   onConfirm: () => void
@@ -73,6 +76,15 @@ export function ProvisionDialog({
               <span className="mt-[7px] h-[3px] w-[3px] shrink-0 rounded-full bg-muted-2" />
               <span>写入前会备份原文件，失败会自动还原；已运行的实例可能需要重启才生效。</span>
             </li>
+            {model && (
+              <li className="flex gap-2">
+                <span className="mt-[7px] h-[3px] w-[3px] shrink-0 rounded-full bg-muted-2" />
+                <span>
+                  会把默认模型设为 <span className="font-mono">{model}</span>
+                  （按「写代码 / 通用对话 / 快、便宜优先」的偏好挑选）。
+                </span>
+              </li>
+            )}
           </ul>
         </div>
 

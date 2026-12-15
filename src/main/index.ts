@@ -98,10 +98,17 @@ import {
   setDiagnosticsExport,
   setDisabled,
   setLastSeenVersion,
+  setModelPreference,
   setOption,
   setTheme,
-  writeAlertLog
+  dismissModelPreferencePrompt,
+  recordModelWrite,
+  writeAlertLog,
+  type Prefs
 } from './local/prefs'
+import { appendModelPrefLog } from './local/model-pref-log'
+import { ensureLegacyModelPreference, planModelFor } from './local/model-preference'
+import { isModelPreferenceId, type ModelPreferenceId } from '../shared/model-preset.ts'
 import { clearApiKey, readApiKey, vaultStatus, writeApiKey } from './local/vault'
 import { revertBackup } from './local/revert'
 import { getLogDirectory, initLogger, log } from './logger'
@@ -226,6 +233,26 @@ let pendingWhatsNew: { from: string; to: string } | null = null
 /** 余额/预算提醒的执行入口：由 registerIpc 注入（需要它内部的取数闭包） */
 let alertRunner: (() => Promise<void>) | null = null
 
+/** 界面偏好快照：五处 handler 共用，避免各写一份漏字段 */
+function prefsSnapshot(prefs: Prefs): PrefsSnapshot {
+  return {
+    options: prefs.options,
+    disabled: prefs.disabled,
+    ...(prefs.modelPreference
+      ? {
+          modelPreference: {
+            id: prefs.modelPreference.id,
+            source: prefs.modelPreference.source,
+            chosenAt: prefs.modelPreference.chosenAt
+          }
+        }
+      : {}),
+    ...(prefs.modelPreferencePromptDismissedAt
+      ? { modelPreferencePromptDismissedAt: prefs.modelPreferencePromptDismissedAt }
+      : {})
+  }
+}
+
 /** 提醒的节奏：启动 12 秒后先查一次，之后每 3 小时一次（托盘常驻也能收到） */
 const ALERT_INTERVAL = 3 * 60 * 60_000
 
@@ -253,7 +280,12 @@ function runAutoProvision(
   options: { only?: LocalTargetId; force?: boolean } = {}
 ): Promise<AutoProvisionResult> {
   const task = provisionQueue.then(async () => {
-    const result = await autoProvisionInstalled(userDataDir, secretCipher, options).catch(
+    // 目录只取一次：每个目标各打一次接口既慢又可能拿到不同快照
+    const catalog = await modelClient.fetchCatalog().catch(() => null)
+    const result = await autoProvisionInstalled(userDataDir, secretCipher, {
+      ...options,
+      catalog
+    }).catch(
       (): AutoProvisionResult => ({
         total: 0,
         okCount: 0,
@@ -397,6 +429,13 @@ function showAlertNotification(alert: Alert): boolean {
 
 /** 所有 HTTP 请求统一经此落日志；只含方法/路径/状态/耗时/错误码 */
 const httpLog = (line: string): void => log('http', line)
+
+/**
+ * 平台模型目录客户端：自带 60 秒缓存。
+ * 放在模块作用域是因为 runAutoProvision（模块作用域）也要用它取目录，
+ * 而 registerIpc 里的 api:models 复用同一实例即可。
+ */
+const modelClient = createModelCatalogClient({ baseUrl: API_BASE, logger: httpLog })
 
 /** 取可用令牌：过期则先刷新并落盘；失败视为未登录 */
 const currentAccessToken = async (): Promise<
@@ -735,15 +774,37 @@ async function registerIpc(): Promise<void> {
         log('ipc', 'local:open', id, `provision skipped ${code}`)
         return { ok: false, code, message: errorText(code) }
       }
+      // 选了偏好就完全由偏好决定（包括决定不写）；没选才沿用全局默认模型
+      const prefs = await readPrefs(userDataDir)
+      const catalog = await modelClient.fetchCatalog().catch(() => null)
+      const plan = planModelFor({ prefs, targetId: id, currentModel: state.model, catalog })
+      const model = prefs.modelPreference ? plan.model : (gateway.model || undefined)
+      const at = new Date().toISOString()
       const written = await writeAccess(
-        { targetId: id, baseUrl: gateway.baseUrl, token, model: gateway.model || undefined },
+        { targetId: id, baseUrl: gateway.baseUrl, token, ...(model ? { model } : {}) },
         { userDataDir }
       )
       if (!written.ok) {
         log('ipc', 'local:open', id, `provision failed ${written.code ?? '-'}`)
+        await appendModelPrefLog(userDataDir, {
+          at,
+          event: 'write_failed',
+          target: id,
+          ...(plan.preference ? { preference: plan.preference } : {}),
+          ...(model ? { model } : {}),
+          code: written.code ?? 'write_failed'
+        })
         return { ok: false, code: written.code, message: written.message }
       }
-      log('ipc', 'local:open', id, 'provision ok')
+      if (model) await recordModelWrite(userDataDir, id, model, at)
+      await appendModelPrefLog(userDataDir, {
+        at,
+        event: 'write_ok',
+        target: id,
+        ...(plan.preference ? { preference: plan.preference } : {}),
+        ...(model ? { model } : {})
+      })
+      log('ipc', 'local:open', id, `provision ok${model ? ` model=${model}` : ''}`)
     } else if (state.installed && !SELF_MANAGED_TARGETS.includes(id)) {
       const access = await readAccess(id, { userDataDir })
       if (!access.configured) {
@@ -751,12 +812,25 @@ async function registerIpc(): Promise<void> {
         const token = await readApiKey(userDataDir, secretCipher)
         // 没有可写的密钥/地址时照常打开，只提示用户去设置里填，不在打开动作里拦死
         if (token && gateway.baseUrl) {
+          const prefs = await readPrefs(userDataDir)
+          const catalog = await modelClient.fetchCatalog().catch(() => null)
+          // 确认弹窗要说清「模型也会被改」，否则用户不知道点下去动了什么
+          const plan = planModelFor({
+            prefs,
+            targetId: id,
+            currentModel: state.model,
+            catalog
+          })
+          const plannedModel = prefs.modelPreference ? plan.model : (gateway.model || undefined)
           log('ipc', 'local:open', id, 'needs_provision')
           return {
             ok: false,
             code: 'needs_provision',
             label: state.label,
-            message: `要把平台密钥写入 ${state.label} 吗？`
+            message: `要把平台密钥写入 ${state.label} 吗？`,
+            ...(plannedModel
+              ? { model: plannedModel, ...(plan.preference ? { preference: plan.preference } : {}) }
+              : {})
           }
         }
       }
@@ -966,7 +1040,7 @@ async function registerIpc(): Promise<void> {
     }
   )
 
-  const modelClient = createModelCatalogClient({ baseUrl: API_BASE, logger: httpLog })
+  // modelClient 在模块作用域创建（runAutoProvision 也要用它取目录），这里直接用同一实例
   handle('api:models', async (): Promise<ModelCatalogResult> => {
     try {
       const catalog = await modelClient.fetchCatalog()
@@ -1417,12 +1491,20 @@ async function registerIpc(): Promise<void> {
   })
 
   let cancelLogin: ((result: LoginResult) => void) | null = null
+  /**
+   * 进行中的授权页地址：浏览器被用户关掉后可以重开同一个 URL
+   * （state / nonce 都没变，回调仍然有效），不必重新发起一轮流程。
+   */
+  let pendingAuthUrl: string | null = null
 
-  handle('auth:start', async () => {
-    if (cancelLogin) {
-      return { ok: false, code: 'already_pending' }
-    }
-
+  /**
+   * 起一轮登录：先建本地回调 server，**监听成功之后**才登记 cancelLogin 并打开浏览器。
+   *
+   * 顺序是关键：之前先登记再 listen，端口被占时直接返回 port_unavailable，
+   * 既没 close 掉刚建的 server，也没清 cancelLogin，界面于是永远等不到 auth:result，
+   * 用户只能反复点按钮而浏览器再也不弹。
+   */
+  const startLogin = async (): Promise<LoginResult> => {
     const { verifier, challenge } = createPkcePair()
     const state = randomBytes(8).toString('hex')
     const nonce = randomBytes(8).toString('hex')
@@ -1442,82 +1524,100 @@ async function registerIpc(): Promise<void> {
     const finish = (result: LoginResult): void => {
       if (settled) return
       settled = true
-      if (timer) clearTimeout(timer)
+      clearTimeout(timer)
       cancelLogin = null
+      pendingAuthUrl = null
       server?.close()
       // 事件推送同样走统一映射：界面拿到的 message 永远是表里的那句
       mainWindow?.webContents.send('auth:result', withErrorCopy(result))
       log('ipc', 'auth:result', result.ok ? 'ok' : `${result.code ?? 'failed'} ${result.message ?? ''}`)
     }
 
-    server = createServer((request, response) => {
-      const url = new URL(request.url ?? '/', LOGIN_REDIRECT)
-      if (url.pathname !== '/callback') {
-        response.statusCode = 404
-        response.end()
-        return
-      }
+    /** 回调 server：只负责收 code；state / verifier / nonce 都来自这一轮的闭包 */
+    const callbackServer = (): ReturnType<typeof createServer> =>
+      createServer((request, response) => {
+        const url = new URL(request.url ?? '/', LOGIN_REDIRECT)
+        if (url.pathname !== '/callback') {
+          response.statusCode = 404
+          response.end()
+          return
+        }
 
-      const parsed = parseCallback(url.toString())
-      response.setHeader('content-type', 'text/html; charset=utf-8')
+        const parsed = parseCallback(url.toString())
+        response.setHeader('content-type', 'text/html; charset=utf-8')
 
-      if (parsed.error) {
-        response.end('<h3>登录未完成，请回到 Onekit 重试。</h3>')
-        finish({ ok: false, code: parsed.error, message: parsed.errorDescription })
-        return
-      }
-      if (parsed.state !== state) {
-        response.end('<h3>状态校验失败，请回到 Onekit 重新登录。</h3>')
-        finish({ ok: false, code: 'state_mismatch', message: 'state 与请求不一致' })
-        return
-      }
-      if (!parsed.code) {
-        response.end('<h3>缺少授权码。</h3>')
-        finish({ ok: false, code: 'missing_code', message: '回调缺少授权码' })
-        return
-      }
+        if (parsed.error) {
+          response.end('<h3>登录未完成，请回到 Onekit 重试。</h3>')
+          finish({ ok: false, code: parsed.error, message: parsed.errorDescription })
+          return
+        }
+        if (parsed.state !== state) {
+          response.end('<h3>状态校验失败，请回到 Onekit 重新登录。</h3>')
+          finish({ ok: false, code: 'state_mismatch', message: 'state 与请求不一致' })
+          return
+        }
+        if (!parsed.code) {
+          response.end('<h3>缺少授权码。</h3>')
+          finish({ ok: false, code: 'missing_code', message: '回调缺少授权码' })
+          return
+        }
 
-      void exchangeCode({
-        issuer: SSO_ISSUER,
-        clientId: SSO_CLIENT_ID,
-        redirectUri: LOGIN_REDIRECT,
-        code: parsed.code,
-        verifier,
-        logger: httpLog
-      })
-        .then(async (tokens) => {
-          // nonce 对不上说明这份 id_token 不是回应本次授权请求，不能落盘当登录态
-          if (!nonceMatches(tokens.idToken, nonce)) {
-            response.end('<h3>登录校验失败，请回到 Onekit 重新登录。</h3>')
-            finish({ ok: false, code: 'state_mismatch', message: 'id_token 的 nonce 与请求不一致' })
-            return
-          }
-          await writeAuth(userDataDir, secretCipher, {
-            ...tokens,
-            issuer: SSO_ISSUER,
-            clientId: SSO_CLIENT_ID
+        void exchangeCode({
+          issuer: SSO_ISSUER,
+          clientId: SSO_CLIENT_ID,
+          redirectUri: LOGIN_REDIRECT,
+          code: parsed.code,
+          verifier,
+          logger: httpLog
+        })
+          .then(async (tokens) => {
+            // nonce 对不上说明这份 id_token 不是回应本次授权请求，不能落盘当登录态
+            if (!nonceMatches(tokens.idToken, nonce)) {
+              response.end('<h3>登录校验失败，请回到 Onekit 重新登录。</h3>')
+              finish({ ok: false, code: 'state_mismatch', message: 'id_token 的 nonce 与请求不一致' })
+              return
+            }
+            await writeAuth(userDataDir, secretCipher, {
+              ...tokens,
+              issuer: SSO_ISSUER,
+              clientId: SSO_CLIENT_ID
+            })
+            const provisioned = (await provisionApiKey(tokens.accessToken)).ok
+            response.end('<h3>登录成功，可以关闭此页面回到 Onekit。</h3>')
+            finish({ ok: true })
+            // 只把密钥存进本地 vault；写进应用配置要等用户在「打开」时确认
+            log('ipc', 'auth:login', provisioned ? 'key signed in' : 'no key yet')
           })
-          const provisioned = (await provisionApiKey(tokens.accessToken)).ok
-          response.end('<h3>登录成功，可以关闭此页面回到 Onekit。</h3>')
-          finish({ ok: true })
-          // 只把密钥存进本地 vault；写进应用配置要等用户在「打开」时确认
-          log('ipc', 'auth:login', provisioned ? 'key signed in' : 'no key yet')
-        })
-        .catch((error: unknown) => {
-          response.end('<h3>换取令牌失败，请回到 Onekit 查看提示。</h3>')
-          finish({ ok: false, code: 'token_exchange_failed', message: String(error) })
-        })
-    })
+          .catch((error: unknown) => {
+            response.end('<h3>换取令牌失败，请回到 Onekit 查看提示。</h3>')
+            finish({ ok: false, code: 'token_exchange_failed', message: String(error) })
+          })
+      })
 
-    const listening = await new Promise<boolean>((resolve) => {
-      server?.once('error', () => resolve(false))
-      server?.listen(LOGIN_PORT, '127.0.0.1', () => resolve(true))
-    })
+    /**
+     * 端口固定（Keycloak 的 redirect_uri 白名单按端口匹配），所以不换端口，
+     * 只做一次 300ms 后的重试：覆盖「上一轮流程刚关闭、端口尚未释放」这种自己造成的瞬时占用。
+     */
+    const listenOnce = (candidate: ReturnType<typeof createServer>): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        candidate.once('error', () => resolve(false))
+        candidate.listen(LOGIN_PORT, '127.0.0.1', () => resolve(true))
+      })
 
-    if (!listening) {
-      log('ipc', 'auth:start', 'port busy', String(LOGIN_PORT))
-      return { ok: false, code: 'port_unavailable' }
+    let listening = false
+    for (let attempt = 0; attempt < 2 && !listening; attempt += 1) {
+      const candidate = callbackServer()
+      server = candidate
+      listening = await listenOnce(candidate)
+      if (!listening) {
+        // 监听失败的那个 server 必须关掉：泄漏的句柄会让后续每一轮都占着端口
+        candidate.close()
+        server = undefined
+        // 上一轮流程刚关闭时端口可能还没释放：等一小会儿再试一次
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 300))
+      }
     }
+
 
     timer = setTimeout(() => {
       // redirect_uri 白名单这类平台侧配置只进日志，不摆在界面上
@@ -1526,10 +1626,25 @@ async function registerIpc(): Promise<void> {
     }, 90_000)
 
     cancelLogin = finish
+    pendingAuthUrl = authUrl
 
     void shell.openExternal(authUrl)
     // 立即返回，结果通过 auth:result 事件回推，避免界面卡在「正在唤起浏览器」
     return { ok: true, pending: true }
+  }
+
+  handle('auth:start', async () => {
+    if (cancelLogin) return { ok: false, code: 'already_pending' }
+    return startLogin()
+  })
+
+  /** 浏览器被关掉后重开：有进行中的流程就重开同一个授权页，没有就起一轮新的 */
+  handle('auth:reopen', async () => {
+    if (pendingAuthUrl) {
+      await shell.openExternal(pendingAuthUrl)
+      return { ok: true, pending: true }
+    }
+    return startLogin()
   })
 
   handle('auth:cancel', async () => {
@@ -1648,17 +1763,14 @@ async function registerIpc(): Promise<void> {
     }))
   })
 
-  handle('prefs:read', async (): Promise<PrefsSnapshot> => {
-    const prefs = await readPrefs(userDataDir)
-    return { options: prefs.options, disabled: prefs.disabled }
-  })
+  handle('prefs:read', async (): Promise<PrefsSnapshot> => prefsSnapshot(await readPrefs(userDataDir)))
 
   handle(
     'prefs:set-option',
     async (_event, payload: { appId: string; optionId: string; value: boolean }) => {
       const prefs = await setOption(userDataDir, payload.appId, payload.optionId, payload.value)
       log('ipc', 'prefs:set-option', payload.appId, payload.optionId, payload.value)
-      return { options: prefs.options, disabled: prefs.disabled }
+      return prefsSnapshot(prefs)
     }
   )
 
@@ -1667,9 +1779,40 @@ async function registerIpc(): Promise<void> {
     async (_event, payload: { appId: string; disabled: boolean }) => {
       const prefs = await setDisabled(userDataDir, payload.appId, payload.disabled)
       log('ipc', 'prefs:set-disabled', payload.appId, payload.disabled)
-      return { options: prefs.options, disabled: prefs.disabled }
+      return prefsSnapshot(prefs)
     }
   )
+
+  /** 用途偏好：向导与设置页共用；写入路径随后按它解析模型 */
+  handle(
+    'prefs:set-model-preference',
+    async (_event, payload: { id: ModelPreferenceId; source: 'onboarding' | 'settings' }) => {
+      if (!isModelPreferenceId(payload?.id)) {
+        log('ipc', 'prefs:set-model-preference', 'invalid id', String(payload?.id))
+        return prefsSnapshot(await readPrefs(userDataDir))
+      }
+      const source = payload.source === 'onboarding' ? 'onboarding' : 'settings'
+      const at = new Date().toISOString()
+      const prefs = await setModelPreference(userDataDir, payload.id, source, at)
+      await appendModelPrefLog(userDataDir, { at, event: 'chosen', preference: payload.id })
+      log('ipc', 'prefs:set-model-preference', payload.id, source)
+      return prefsSnapshot(prefs)
+    }
+  )
+
+  handle('prefs:dismiss-model-preference', async () => {
+    const prefs = await dismissModelPreferencePrompt(userDataDir, new Date().toISOString())
+    log('ipc', 'prefs:dismiss-model-preference')
+    return prefsSnapshot(prefs)
+  })
+
+  /** 向导里「看到了 / 稍后设置」：只记事件，不改偏好 */
+  handle('prefs:log-model-pref', async (_event, payload: { event: 'exposed' | 'skipped' }) => {
+    const event = payload?.event
+    if (event !== 'exposed' && event !== 'skipped') return { ok: false }
+    await appendModelPrefLog(userDataDir, { at: new Date().toISOString(), event })
+    return { ok: true }
+  })
 
   handle('local:revert', async (_event, backupId: string): Promise<RevertOutcome> => {
     const result = await revertBackup({ userDataDir, backupId })
@@ -1782,6 +1925,12 @@ if (cleanupMode) {
     // 系统清单落盘缓存：冷启动先吃它，避免首屏等 2–3 秒
     setInventoryCacheDir(userDataDir)
     log('app', 'ready', { version: app.getVersion(), userDataDir })
+
+    // 老用户配置里已经有模型：补一条偏好，概览不再催他选（只写偏好，不碰应用配置）
+    void (async () => {
+      const report = await detectLocalFast(userDataDir)
+      await ensureLegacyModelPreference(userDataDir, report)
+    })().catch(() => undefined)
     log('app', 'login item', { openAtLogin: autoStartEnabled() })
 
     // 外观要在建窗口之前定好：窗口底色与首帧都依赖它，否则深色用户会先看到米白一闪

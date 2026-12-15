@@ -6,12 +6,16 @@
  * 避免每次启动都把用户自己改过的配置覆盖回去。
  */
 import type { LocalTargetId } from '../../shared/local'
+import type { ModelCatalog } from '../../shared/api'
 import { errorText, type ErrorCode } from '../../shared/errors.ts'
 import { needsProvision } from '../../shared/provision.ts'
 import type { SecretCipher } from '../auth/store'
 import { writeAccess } from './access.ts'
 import { detectLocal } from './detect.ts'
 import { readGateway } from './gateway.ts'
+import { appendModelPrefLog } from './model-pref-log.ts'
+import { planModelFor } from './model-preference.ts'
+import { readPrefs, recordModelWrite } from './prefs.ts'
 import { readApiKey } from './vault.ts'
 
 export interface AutoProvisionResult {
@@ -38,6 +42,8 @@ export interface AutoProvisionOptions {
   force?: boolean
   /** 已探测报告可复用，省一次 PowerShell 查询 */
   report?: Awaited<ReturnType<typeof detectLocal>>
+  /** 平台模型目录：由调用方取一次传进来，避免每个目标各打一次接口 */
+  catalog?: ModelCatalog | null
 }
 
 /**
@@ -72,14 +78,26 @@ export async function autoProvisionInstalled(
   const failed: Array<{ label: string; code: ErrorCode; message: string }> = []
   const needsRestart: string[] = []
 
+  const prefs = await readPrefs(userDataDir)
+  const catalog = options.catalog ?? null
+
   for (const target of targets) {
+    // 选了偏好就完全由偏好决定（包括决定不写）；没选才沿用全局默认模型
+    const plan = planModelFor({
+      prefs,
+      targetId: target.id,
+      currentModel: target.model,
+      catalog
+    })
+    const model = prefs.modelPreference ? plan.model : (gateway.model || undefined)
+    const at = new Date().toISOString()
     try {
       const result = await writeAccess(
         {
           targetId: target.id,
           baseUrl: gateway.baseUrl,
           token,
-          model: gateway.model || undefined
+          ...(model ? { model } : {})
         },
         { userDataDir }
       )
@@ -87,12 +105,29 @@ export async function autoProvisionInstalled(
         applied.push(target.label)
         // 配置改了但进程在跑：新配置要重启才读到
         if (target.running) needsRestart.push(target.label)
+        if (model) await recordModelWrite(userDataDir, target.id, model, at)
       } else {
         const code = result.code ?? 'write_failed'
         failed.push({ label: target.label, code, message: errorText(code) })
       }
+      await appendModelPrefLog(userDataDir, {
+        at,
+        event: result.ok ? 'write_ok' : 'write_failed',
+        target: target.id,
+        ...(plan.preference ? { preference: plan.preference } : {}),
+        ...(model ? { model } : {}),
+        ...(result.ok ? {} : { code: result.code ?? 'write_failed' })
+      })
     } catch {
       failed.push({ label: target.label, code: 'write_failed', message: errorText('write_failed') })
+      await appendModelPrefLog(userDataDir, {
+        at,
+        event: 'write_failed',
+        target: target.id,
+        ...(plan.preference ? { preference: plan.preference } : {}),
+        ...(model ? { model } : {}),
+        code: 'write_failed'
+      })
     }
   }
 

@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import type { LocalReport, GatewaySettings, BackupSummary } from '../../shared/local'
 import { createZip, type ZipEntry } from './zip.ts'
 import { redact } from './redact.ts'
-
+import { readModelPrefLog } from '../local/model-pref-log.ts'
 export interface BundleInput {
   appVersion: string
   platform: string
@@ -151,6 +151,14 @@ export async function buildDiagnosticsBundle(input: BundleInput): Promise<Bundle
     { path: 'summary.json', data: `${JSON.stringify(summary, null, 2)}\n` },
     { path: 'report.json', data: `${JSON.stringify(reportSummary(input.report), null, 2)}\n` }
   ]
+
+  const prefLog = await readModelPrefLog(input.userDataDir)
+  if (prefLog.length > 0) {
+    entries.push({
+      path: 'model-pref-log.jsonl',
+      data: `${prefLog.map((entry) => JSON.stringify(entry)).join('\n')}\n`
+    })
+  }
   const logs = await collectLogs(input.logDir)
   entries.push(...logs)
 

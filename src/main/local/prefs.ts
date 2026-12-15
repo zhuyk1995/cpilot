@@ -2,7 +2,21 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AlertLog } from '../../shared/alerts.ts'
 import { DEFAULT_THEME, isThemePreference, type ThemePreference } from '../../shared/appearance.ts'
+import type { LocalTargetId } from '../../shared/local'
+import {
+  isModelPreferenceId,
+  MODEL_PRESET_VERSION,
+  type ModelPreferenceId
+} from '../../shared/model-preset.ts'
 import { writeFileAtomic } from './atomic.ts'
+
+/** 用户选过的用途偏好：id + 什么时候、在哪选的 */
+export interface ModelPreferenceRecord {
+  id: ModelPreferenceId
+  chosenAt: string
+  source: 'onboarding' | 'settings' | 'legacy-config'
+  presetVersion: string
+}
 
 export interface Prefs {
   version: 1
@@ -23,6 +37,19 @@ export interface Prefs {
    * 只记「导出」，不记「上传」——本工具不上传任何诊断信息（见设置页隐私文案）。
    */
   diagnostics?: { lastAt: string; lastPath: string }
+  /**
+   * 用途偏好（写代码 / 通用对话 / 快便宜）。缺失即视为没选过，
+   * 此时写入路径沿用全局 gateway.model 的老行为。
+   */
+  modelPreference?: ModelPreferenceRecord
+  /**
+   * targetId -> 我们上次写进这个应用的模型。
+   * 用来区分「我们写的」与「用户手填的」：配置里的 model 与这里不一致就说明用户自己改过，
+   * 之后一律不再覆盖。
+   */
+  modelWrites?: Record<string, { model: string; at: string }>
+  /** 用户在概览点了「不用了」：之后再提示就是骚扰 */
+  modelPreferencePromptDismissedAt?: string
 }
 
 const FILE_NAME = 'prefs.json'
@@ -49,12 +76,58 @@ export function alertPrefs(prefs: Prefs): { enabled: boolean; log: AlertLog } {
   return { enabled: prefs.alerts?.enabled ?? true, log: prefs.alerts?.log ?? {} }
 }
 
+/**
+ * 用途偏好：id 不认识、或没有选择时间，整段丢弃。
+ * 半截记录比没有更糟——写入路径会以为用户选过，于是不再回退到老行为。
+ */
+function normalizeModelPreference(value: unknown): ModelPreferenceRecord | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as {
+    id?: unknown
+    chosenAt?: unknown
+    source?: unknown
+    presetVersion?: unknown
+  }
+  if (!isModelPreferenceId(raw.id)) return undefined
+  if (typeof raw.chosenAt !== 'string' || !raw.chosenAt.trim()) return undefined
+  const source =
+    raw.source === 'onboarding' || raw.source === 'settings' || raw.source === 'legacy-config'
+      ? raw.source
+      : 'settings'
+  return {
+    id: raw.id,
+    chosenAt: raw.chosenAt,
+    source,
+    presetVersion:
+      typeof raw.presetVersion === 'string' && raw.presetVersion.trim()
+        ? raw.presetVersion
+        : MODEL_PRESET_VERSION
+  }
+}
+
+/** 写入记录：模型名必须非空；坏项丢弃，不影响其它目标 */
+function normalizeModelWrites(value: unknown): Record<string, { model: string; at: string }> | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const writes: Record<string, { model: string; at: string }> = {}
+  for (const [targetId, item] of Object.entries(value as Record<string, unknown>)) {
+    if (!targetId || !item || typeof item !== 'object') continue
+    const raw = item as { model?: unknown; at?: unknown }
+    if (typeof raw.model !== 'string' || !raw.model.trim()) continue
+    writes[targetId] = {
+      model: raw.model,
+      at: typeof raw.at === 'string' && raw.at.trim() ? raw.at : ''
+    }
+  }
+  return Object.keys(writes).length > 0 ? writes : undefined
+}
+
 export async function readPrefs(userDataDir: string): Promise<Prefs> {
   const filePath = join(userDataDir, FILE_NAME)
   try {
     const raw = await readFile(filePath, 'utf8')
     if (!raw.trim()) return emptyPrefs()
     const parsed = JSON.parse(raw) as Partial<Prefs>
+
     const alerts = normalizeAlerts(parsed.alerts)
     const checklistDoneAt =
       typeof parsed.checklistDoneAt === 'string' && parsed.checklistDoneAt.trim()
@@ -75,6 +148,13 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
               typeof parsed.diagnostics.lastPath === 'string' ? parsed.diagnostics.lastPath : ''
           }
         : undefined
+    const modelPreference = normalizeModelPreference(parsed.modelPreference)
+    const modelWrites = normalizeModelWrites(parsed.modelWrites)
+    const modelPreferencePromptDismissedAt =
+      typeof parsed.modelPreferencePromptDismissedAt === 'string' &&
+      parsed.modelPreferencePromptDismissedAt.trim()
+        ? parsed.modelPreferencePromptDismissedAt
+        : undefined
     return {
       version: 1,
       // 老版本没有这个字段（或值被手改坏）：退回跟随系统
@@ -84,6 +164,9 @@ export async function readPrefs(userDataDir: string): Promise<Prefs> {
       ...(alerts ? { alerts } : {}),
       ...(checklistDoneAt ? { checklistDoneAt } : {}),
       ...(diagnostics ? { diagnostics } : {}),
+      ...(modelPreference ? { modelPreference } : {}),
+      ...(modelWrites ? { modelWrites } : {}),
+      ...(modelPreferencePromptDismissedAt ? { modelPreferencePromptDismissedAt } : {}),
       options: parsed.options ?? {},
       disabled: Array.isArray(parsed.disabled) ? parsed.disabled : []
     }
@@ -159,6 +242,46 @@ export async function writeAlertLog(userDataDir: string, log: AlertLog): Promise
 export async function setChecklistDone(userDataDir: string, at: string): Promise<Prefs> {
   const prefs = await readPrefs(userDataDir)
   return writePrefs(userDataDir, { ...prefs, checklistDoneAt: at })
+}
+
+/** 用途偏好：向导或设置页选一次，写入路径据此解析模型 */
+export async function setModelPreference(
+  userDataDir: string,
+  id: ModelPreferenceId,
+  source: ModelPreferenceRecord['source'],
+  at: string
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, {
+    ...prefs,
+    modelPreference: { id, chosenAt: at, source, presetVersion: MODEL_PRESET_VERSION }
+  })
+}
+
+/**
+ * 记下「我们往这个应用写过哪个模型」。
+ * 只记成功的写入：失败也记的话，用户手填的值会被误判成「我们写的」，下次就被覆盖。
+ */
+export async function recordModelWrite(
+  userDataDir: string,
+  targetId: LocalTargetId,
+  model: string,
+  at: string
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, {
+    ...prefs,
+    modelWrites: { ...(prefs.modelWrites ?? {}), [targetId]: { model, at } }
+  })
+}
+
+/** 概览提示条点「不用了」：记下时间，90 天内不再提 */
+export async function dismissModelPreferencePrompt(
+  userDataDir: string,
+  at: string
+): Promise<Prefs> {
+  const prefs = await readPrefs(userDataDir)
+  return writePrefs(userDataDir, { ...prefs, modelPreferencePromptDismissedAt: at })
 }
 
 /** 记录最近一次导出诊断包：设置页「最近一次导出」读它 */

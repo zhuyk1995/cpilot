@@ -19,6 +19,8 @@ export function LoginPage() {
 
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  /** 提示对应的错误码：端口占用的补充说明靠它判断，不靠匹配文案 */
+  const [noticeCode, setNoticeCode] = useState<string | undefined>()
   const [toastVisible, setToastVisible] = useState(Boolean(toastMessage))
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export function LoginPage() {
         return
       }
       setNotice(failureText(result))
+      setNoticeCode(result.code)
     })
 
     return unsubscribe
@@ -54,18 +57,44 @@ export function LoginPage() {
 
     setPending(true)
     setNotice(null)
+    setNoticeCode(undefined)
     try {
       const result = await api.start()
       if (result.ok) {
         setNotice('已在浏览器打开登录页，完成授权后会自动返回。')
         return
       }
-      // 端口占用 / 已在登录中：立即回到可操作状态
+      // 端口占用 / 已在登录中：立即回到可操作状态，主按钮变成「重试登录」
       setPending(false)
       setNotice(failureText(result))
+      setNoticeCode(result.code)
     } catch (error) {
       console.warn('[renderer] login start failed', error)
       setPending(false)
+      setNotice(failureText({ ok: false }))
+    }
+  }
+
+  /**
+   * 重新唤起浏览器：有进行中的流程就重开同一个授权页（state/nonce 不变），
+   * 没有就起一轮新的——用户关掉浏览器后不必去猜「要不要先取消」。
+   */
+  const handleReopen = async (): Promise<void> => {
+    const api = window.onekit?.auth
+    if (!api) return
+    try {
+      const result = await api.reopen()
+      if (result.ok) {
+        setPending(true)
+        setNotice('已在浏览器重新打开登录页，完成授权后会自动返回。')
+        setNoticeCode(undefined)
+        return
+      }
+      setPending(false)
+      setNotice(failureText(result))
+      setNoticeCode(result.code)
+    } catch (error) {
+      console.warn('[renderer] login reopen failed', error)
       setNotice(failureText({ ok: false }))
     }
   }
@@ -74,6 +103,7 @@ export function LoginPage() {
     void window.onekit?.auth?.cancel().catch(() => undefined)
     setPending(false)
     setNotice('已取消登录。')
+    setNoticeCode(undefined)
   }
 
   return (
@@ -86,7 +116,7 @@ export function LoginPage() {
           <ArchDiagram />
 
           <p className="mt-7 text-[11px] font-medium tracking-[0.2em] text-muted-2">
-            CLAUDE · CHATGPT · CLAUDE CODE · DEEPSEEK
+            LOOP · AIGC STUDIO · CHATGPT · LITE
           </p>
 
           <h1 className="mt-5 text-[40px] font-bold leading-[1.14] tracking-[-0.02em] text-ink">
@@ -117,23 +147,33 @@ export function LoginPage() {
               onClick={handleLogin}
               disabled={pending}
             >
-              {pending ? '等待浏览器完成授权…' : '在浏览器中登录'}
+              {pending ? '等待浏览器完成授权…' : notice ? '重试登录' : '在浏览器中登录'}
             </Button>
 
+            {/*
+              浏览器被关掉后没有重开手段的话，用户只能反复点主按钮；
+              主按钮在 pending 时保持禁用（避免重复发起新流程），重开走这里。
+            */}
             {pending && (
-              <TextButton
-                variant="quiet"
-                className="mt-3 w-full justify-center"
-                onClick={handleCancel}
-              >
-                取消登录
-              </TextButton>
+              <div className="mt-3 flex items-center justify-center gap-4">
+                <TextButton variant="quiet" onClick={handleReopen}>
+                  重新唤起浏览器
+                </TextButton>
+                <TextButton variant="quiet" onClick={handleCancel}>
+                  取消登录
+                </TextButton>
+              </div>
             )}
 
             {notice && (
-              <p className="mt-4 rounded-[10px] bg-warn-soft px-3.5 py-3 text-[12px] leading-relaxed text-warn">
-                {notice}
-              </p>
+              <div className="mt-4 rounded-[10px] bg-warn-soft px-3.5 py-3">
+                <p className="text-[12px] leading-relaxed text-warn">{notice}</p>
+                {!pending && noticeCode === 'port_unavailable' && (
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-warn">
+                    如果反复失败，请关闭其它正在运行的 Onekit 窗口后再试。
+                  </p>
+                )}
+              </div>
             )}
 
             <p className="mt-4 text-[12px] leading-[1.7] text-muted-2">

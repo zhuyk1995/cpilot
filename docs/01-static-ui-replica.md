@@ -114,7 +114,7 @@ src/renderer/src/
 
 - [ ] `npm run typecheck` 无 error，`npm run build` 成功。
 - [ ] 页面无横向滚动条；1024×680 与 1200×820 下卡片、图表不变形。
-- [ ] 登录页拱形图五段完整（Claude / Cowork / 密钥 / Claude Code / ChatGPT），密钥段为橙色。
+- [ ] 登录页拱形图五段完整（Loop / AIGC Studio / 密钥 / ChatGPT / Lite），密钥段为橙色；标签与图下那行说明一致。
 - [ ] 概览仅两张应用卡，侧栏与卡片版本号一致。
 - [ ] 金额格式统一 `$x,xxx.xx`，数字使用等宽数字（tabular）。
 - [ ] 无中文缺字、无重复品牌文案（标题栏与侧栏不重复展示品牌）。

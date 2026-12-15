@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowRight, Check, ExternalLink, Loader2, LogIn } from 'lucide-react'
+import {
+  DEFAULT_MODEL_PREFERENCE,
+  WRITABLE_MODEL_TARGETS,
+  type ModelPreferenceId
+} from '@shared/model-preset'
 import { useNavigate } from 'react-router-dom'
 import type { InstallerInfo, LocalTargetId } from '@shared/local'
 import { AppGlyph } from '../components/ui/AppGlyph'
@@ -18,29 +23,45 @@ import { useBatchInstall } from '../lib/useBatchInstall'
 import { useLocalDetect } from '../lib/useLocalDetect'
 
 /**
- * 首次启动向导：检查本机 → 勾选应用 → 真下载安装 → 登录。
+ * 首次启动向导：检查本机 → 勾选应用 → 真下载安装 → 选用途偏好 → 登录。
  *
  * 设计前提是「用户不懂配置」：
  * 能自动装的默认勾好，不能自动装的明确写「需要你手动装」并给一个按钮，
- * 全程只有两个必点动作（下一步、登录）。装完登录即可用，不再让用户回头配任何东西。
+ * 全程只有两个必点动作（下一步、登录）。登录后打开应用时才写配置（会先问一次）。
+ *
+ * 偏好这一屏是可选的：一个会消费模型的应用都没装时直接跳过，
+ * 免得为一段用不上的设置多要一次点击。
  */
-type Step = 'scan' | 'pick' | 'install' | 'login'
+type Step = 'scan' | 'pick' | 'install' | 'preference' | 'login'
 
 const STEP_TITLE: Record<Step, string> = {
   scan: '正在检查这台电脑',
   pick: '选择要用的应用',
   install: '正在准备应用',
+  preference: '你主要用 AI 做什么',
   login: `登录 ${BRAND.platformName}`
 }
 
 const STEP_HINT: Record<Step, string> = {
   scan: '看看已经装了哪些、还缺哪些，几秒钟就好。',
   pick: '默认已经帮你选好，不想用的取消勾选即可。',
-  install: '装好会自动完成配置，中途可以跳过。',
-  login: '登录后自动写好密钥，打开应用就能用。'
+  install: '装好后打开应用时会先问你确认，中途可以跳过。',
+  preference: '选一次，帮需要填模型的应用挑好默认值；以后可以在设置里改。',
+  login: '登录后会在打开应用时问一次确认，之后直接可用。'
 }
 
-const STEP_ORDER: Step[] = ['scan', 'pick', 'install', 'login']
+const STEP_ORDER: Step[] = ['scan', 'pick', 'install', 'preference', 'login']
+
+/** 三张可选卡片：标题是用户的说法，说明里讲清代价 */
+const PREFERENCE_OPTIONS: Array<{
+  id: ModelPreferenceId
+  title: string
+  desc: string
+}> = [
+  { id: 'coding', title: '写代码 / 改代码', desc: '日常用 Claude Code 这类工具写代码' },
+  { id: 'general', title: '通用对话 / 办公', desc: '写文档、问问题、处理资料' },
+  { id: 'fast', title: '快、便宜优先', desc: '响应快、消耗低，复杂任务可能差一点' }
+]
 
 function Dot({ index, current }: { index: number; current: number }) {
   const done = index < current
@@ -116,6 +137,10 @@ export function WelcomePage() {
   const [pickedReady, setPickedReady] = useState(false)
   const [loginPending, setLoginPending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [preference, setPreference] = useState<ModelPreferenceId>(DEFAULT_MODEL_PREFERENCE)
+  const [savingPreference, setSavingPreference] = useState(false)
+  /** 偏好屏只该记一次「看到了」：重渲染不该重复追加日志 */
+  const exposedRef = useRef(false)
 
   // 逐个问主进程「这个应用有没有可直链下载的安装包」
   useEffect(() => {
@@ -167,6 +192,20 @@ export function WelcomePage() {
     return () => window.clearTimeout(timer)
   }, [step, loading, pickedReady])
 
+  /**
+   * 有会消费模型的目标已装好，才值得问「你主要用 AI 做什么」；
+   * 一个都没有时这一步纯属浪费一次点击，直接从 install 跳到 login。
+   */
+  const writableInstalled = useMemo(
+    () => WRITABLE_MODEL_TARGETS.filter((id) => apps?.[id]?.installed).length,
+    [apps]
+  )
+
+  const install = useBatchInstall(() => {
+    redetect(true)
+    setStep(writableInstalled > 0 ? 'preference' : 'login')
+  })
+
   const finish = useCallback(
     (to: string) => {
       void window.onekit?.onboarding?.complete().catch(() => undefined)
@@ -174,11 +213,6 @@ export function WelcomePage() {
     },
     [navigate]
   )
-
-  const install = useBatchInstall(() => {
-    redetect(true)
-    setStep('login')
-  })
 
   const toggle = (id: LocalTargetId): void => {
     setPicked((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
@@ -213,7 +247,6 @@ export function WelcomePage() {
     if (pickedNames.length <= 2) return `安装 ${pickedNames.join(' 与 ')}`
     return `一键安装 ${picked.length} 个应用`
   })()
-
   const handleLogin = (): void => {
     const api = window.onekit?.auth
     if (!api) {
@@ -233,6 +266,35 @@ export function WelcomePage() {
         setNotice(failureText({ ok: false }))
         setLoginPending(false)
       })
+  }
+
+  /** 偏好屏第一次出现时记一条「看到了」：用来判断这一步到底有没有被展示过 */
+  useEffect(() => {
+    if (step !== 'preference' || exposedRef.current) return
+    exposedRef.current = true
+    void window.onekit?.prefs?.logModelPref({ event: 'exposed' }).catch(() => undefined)
+  }, [step])
+
+  const handleSavePreference = async (): Promise<void> => {
+    const api = window.onekit?.prefs
+    if (!api) {
+      setStep('login')
+      return
+    }
+    setSavingPreference(true)
+    try {
+      await api.setModelPreference({ id: preference, source: 'onboarding' })
+    } catch (error) {
+      console.warn('[renderer] save model preference failed', error)
+    } finally {
+      setSavingPreference(false)
+      setStep('login')
+    }
+  }
+
+  const handleSkipPreference = (): void => {
+    void window.onekit?.prefs?.logModelPref({ event: 'skipped' }).catch(() => undefined)
+    setStep('login')
   }
 
   const runningId = Object.values(install.items).find((item) => item.state === 'running')?.id
@@ -318,7 +380,7 @@ export function WelcomePage() {
                 className="flex-1"
                 onClick={() => {
                   if (picked.length === 0) {
-                    setStep('login')
+                    setStep(writableInstalled > 0 ? 'preference' : 'login')
                     return
                   }
                   setStep('install')
@@ -354,12 +416,70 @@ export function WelcomePage() {
                   </Button>
                 </>
               ) : (
-                <Button className="flex-1" onClick={() => setStep('login')}>
+                <Button
+                  className="flex-1"
+                  onClick={() => setStep(writableInstalled > 0 ? 'preference' : 'login')}
+                >
                   继续
                   <ArrowRight size={15} />
                 </Button>
               )}
             </div>
+          </>
+        )}
+
+        {step === 'preference' && (
+          <>
+            <Card className="mt-6 px-2 py-2">
+              {PREFERENCE_OPTIONS.map((option) => {
+                const active = preference === option.id
+                return (
+                  <div
+                    key={option.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setPreference(option.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setPreference(option.id)
+                      }
+                    }}
+                    className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-hover"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-medium text-ink">{option.title}</div>
+                      <p className="mt-1 text-[12px] leading-[1.7] text-muted">{option.desc}</p>
+                    </div>
+                    <span
+                      className={cn(
+                        'mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border transition-colors',
+                        active ? 'border-ink bg-ink text-canvas' : 'border-line bg-card'
+                      )}
+                    >
+                      {active && <Check size={12} strokeWidth={3} />}
+                    </span>
+                  </div>
+                )
+              })}
+            </Card>
+
+            <div className="mt-5 flex items-center gap-3">
+              <Button
+                className="flex-1"
+                onClick={() => void handleSavePreference()}
+                disabled={savingPreference}
+              >
+                {savingPreference ? '保存中…' : '继续'}
+                <ArrowRight size={15} />
+              </Button>
+              <Button variant="outline" onClick={handleSkipPreference}>
+                稍后设置
+              </Button>
+            </div>
+            <p className="mt-3 text-center text-[12px] leading-[1.7] text-muted-2">
+              会影响 Claude Code、ChatGPT 这类需要填模型的应用；不装这些应用就不需要选。
+            </p>
           </>
         )}
 
@@ -372,12 +492,12 @@ export function WelcomePage() {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium text-ink">
-                    {auth.loggedIn ? '已经登录，配置自动完成' : '登录后自动完成配置'}
+                    {auth.loggedIn ? '已经登录' : '登录后即可使用'}
                   </div>
                   <p className="mt-1 text-[12px] leading-[1.7] text-muted">
                     {auth.loggedIn
-                      ? '已为装好的应用写好密钥，直接打开就能用。'
-                      : '会为装好的应用写好密钥，之后打开就能用，不需要再填任何东西。'}
+                      ? '打开装好的应用时会先问你是否写入平台密钥，确认后直接可用。'
+                      : '登录后打开应用时，会先问你是否写入平台密钥；确认一次之后直接可用，不需要自己填。'}
                   </p>
                 </div>
               </div>

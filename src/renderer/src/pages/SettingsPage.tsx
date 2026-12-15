@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { GatewaySettings, ProbeResult } from '@shared/local'
 import { ALERT_THRESHOLDS } from '@shared/alerts'
+import type { ModelPreferenceId } from '@shared/model-preset'
 import type { ThemePreference } from '@shared/appearance'
 import type { UpdateCheckResult } from '@shared/update'
 import { PageBody } from '../components/layout/PageBody'
@@ -27,6 +28,7 @@ import { applyToInstalledAgents } from '../lib/applyAll'
 import { failureText, outcomeText } from '../lib/error-copy'
 import { formatPhoneAccount, isPhoneAccount } from '../lib/format'
 import { useAppearance } from '../lib/appearance'
+import { notifyPrefsChanged, usePrefs } from '../lib/usePrefs'
 import { useProfile } from '../lib/useProfile'
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
@@ -158,6 +160,9 @@ export function SettingsPage() {
   const [diagnosticsPreview, setDiagnosticsPreview] = useState<DiagnosticsPreview | null>(null)
   /** 模型与密钥的高级项（地址/密钥/模型/保存/重新获取）默认收起 */
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  /** 用途偏好：决定「打开应用时写入哪个模型」 */
+  const { modelPreference } = usePrefs()
+  const [modelPreferenceSaved, setModelPreferenceSaved] = useState('')
   const [tutorialOpen, setTutorialOpen] = useState(false)
   const [rotateOpen, setRotateOpen] = useState(false)
   const [rotating, setRotating] = useState(false)
@@ -539,6 +544,23 @@ export function SettingsPage() {
       noteGateway(failureText({ ok: false }), true)
     }
   }
+  /** 用途偏好：只落偏好，不碰已装应用（改写要用户自己点「应用生效」） */
+  const handleSaveModelPreference = async (id: ModelPreferenceId): Promise<void> => {
+    const api = window.onekit?.prefs
+    if (!api) {
+      setModelPreferenceSaved('浏览器预览环境不支持保存偏好')
+      return
+    }
+    try {
+      await api.setModelPreference({ id, source: 'settings' })
+      notifyPrefsChanged()
+      setModelPreferenceSaved('偏好已保存。已接入的应用不会自动改写；需要时点下面的「应用生效」。')
+    } catch (error) {
+      console.warn('[renderer] save model preference failed', error)
+      setModelPreferenceSaved('偏好没保存成功，请稍后重试。')
+    }
+  }
+
 
   /**
    * 把当前配置应用到本机检测到的 agent：逐个走 writeAccess，
@@ -567,7 +589,7 @@ export function SettingsPage() {
       setGatewayForm({ baseUrl: saved.baseUrl, token: '', model: saved.model })
 
       const confirmed = window.confirm(
-        '将把当前配置写入本机已安装的应用。\n\n原配置会自动备份，卸载 Onekit 时恢复。继续？'
+        '将把当前配置写入本机已安装的应用（含默认模型）。\n\n原配置会自动备份，卸载 Onekit 时恢复。继续？'
       )
       if (!confirmed) {
         setApplyMessage('已取消')
@@ -783,7 +805,38 @@ export function SettingsPage() {
             </p>
 
             {/*
-              日常动作留在外层：「应用生效」是把配置写进已装应用，用户经常要点；
+              用途偏好常显：它决定「打开应用时写入哪个模型」，是用户能理解、也最可能想改的一项。
+              地址/密钥/模型名才是排障才会碰的东西，继续收在「高级」里。
+            */}
+            <div className="mt-4 border-t border-line-soft pt-4">
+              <div className="text-[13px] font-medium text-ink">你主要用 AI 做什么</div>
+              <p className="mt-1.5 max-w-[660px] text-[12px] leading-[1.65] text-muted">
+                按用途挑默认模型，写入 Claude Code、ChatGPT、CallFans Lite
+                这类需要填模型的应用。已接入的应用不会自动改写，需要时点下面的「应用生效」。
+              </p>
+              <div className="mt-3">
+                <Segmented<ModelPreferenceId | ''>
+                  // 没选过时不高亮任何一项：预选「通用对话」会谎报用户的选择
+                  value={modelPreference?.id ?? ''}
+                  onChange={(value) => {
+                    if (value) void handleSaveModelPreference(value)
+                  }}
+                  options={[
+                    { value: 'coding', label: '写代码' },
+                    { value: 'general', label: '通用对话' },
+                    { value: 'fast', label: '快、便宜优先' }
+                  ]}
+                />
+              </div>
+              <p className="mt-2 text-[12px] leading-[1.65] text-muted">
+                {modelPreferenceSaved ||
+                  (modelPreference
+                    ? '改完点「应用生效」才会写入已装的应用。'
+                    : '还没选过；选一个之后，打开应用时就会按它挑模型。')}
+              </p>
+            </div>
+
+            {/*
               地址/密钥/模型是排障才会碰的东西，收进「高级」。
               之前四个按钮和三个字段平铺，普通用户看到密钥输入框会以为要自己填。
             */}
