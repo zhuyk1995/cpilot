@@ -146,6 +146,18 @@
   filter: invert(1);
 }
 
+/**
+ * 自带底板的应用图标（Loop / AIGC Studio 的位图）：底板颜色是品牌方定的，
+ * Loop 是近黑 #0F0F0D，深色画布 #16130F 下几乎同色，只剩里面的白色图形在飘。
+ * 补一圈极淡的内描边，把方块边界交代出来；浅色下不需要，加了反而显脏。
+ */
+[data-theme='dark'] .plated-brand-icon {
+  /* 圆角要在这里再写一次：图标的圆角烘在 alpha 通道里，而 box-shadow 跟的是元素盒子，
+     不写半径描边就是一圈方框 */
+  border-radius: 24%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
 [data-theme='dark'] .shadow-seg {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }

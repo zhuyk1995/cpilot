@@ -15,9 +15,6 @@ interface LoginLocationState {
   toast?: string
 }
 
-/** 图标行最多显示几个：再多就换成一个「+N」，否则在 470px 里会挤成一条色带 */
-const MAX_GLYPHS = 4
-
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -40,8 +37,6 @@ export function LoginPage() {
     () => APP_LIST.filter((app) => localApps?.[app.id]?.installed),
     [localApps]
   )
-  const shown = installed.slice(0, MAX_GLYPHS)
-  const remaining = installed.length - shown.length
 
   useEffect(() => {
     if (!toastVisible) return
@@ -144,31 +139,28 @@ export function LoginPage() {
             </span>
           </div>
 
+          {/*
+            第二行必须跟着检测结果走：一个应用都没装时还写「全部就绪」就是假话，
+            而这句话恰恰是用户第一眼看到的结论。
+          */}
           <h1 className="mt-7 text-center text-[38px] leading-[1.16] font-bold tracking-[-0.028em] text-ink">
             登录一次
             <br />
-            <span className="text-orange">本机应用全部就绪</span>
+            <span className="text-orange">
+              {installed.length > 0 ? '本机应用全部就绪' : '开始使用全部功能'}
+            </span>
           </h1>
 
           {/*
-            两句话各自成行：中文没有空格可断，交给浏览器自动折行会把「密钥」拆到两行
-            （实测在 420px 下断成「…写入网关地址与密 / 钥。」）。分行是排版，不是语义。
+            图标行：本机真实检测到的应用，全部列出，不折叠。
+            「+N」在 7 个应用时只藏 3 个、却要多看一眼去猜，不如让 7 个 44px 的图标排成一行
+            ——最宽也就 7×44 + 6×12 = 380px，470px 的版心里放得下。
           */}
-          <p className="mx-auto mt-4 max-w-[440px] text-center text-[13px] leading-[1.75] text-muted">
-            <span className="block">自动识别已安装的 Claude、ChatGPT、Claude Code</span>
-            <span className="block">写入网关地址与密钥，不需要改文件，也不需要自己填</span>
-          </p>
-
-          {shown.length > 0 && (
-            <div className="mt-8 flex items-center justify-center gap-3">
-              {shown.map((app) => (
+          {installed.length > 0 && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              {installed.map((app) => (
                 <AppGlyph key={app.id} id={app.id} size={44} icon={localApps?.[app.id]?.icon} />
               ))}
-              {remaining > 0 && (
-                <span className="grid h-[44px] place-items-center rounded-[11px] bg-soft px-2.5 text-[12px] font-medium text-muted-2">
-                  +{remaining}
-                </span>
-              )}
             </div>
           )}
 
@@ -217,21 +209,19 @@ export function LoginPage() {
           </Card>
 
           {/*
-            状态行只在有内容时出现：检测中不写「0 个应用」——那既像失败，又会被当成
-            「一个都没装」；真的没装时给一句可执行的说明。
+            只留两种情况：正在检测（图标行还没出来，需要说明为什么空着）、
+            一个都没装（需要告诉用户下一步去哪）。
+            检测到的数量不再单独写一行——图标已经全列在上面了，再说一遍是同一件事说两次。
           */}
-          <div className="mt-6 flex items-center justify-center gap-1.5 text-[11.5px] text-muted-2">
-            {detecting && !localApps ? (
-              <span>正在检测本机已安装的应用…</span>
-            ) : installed.length > 0 ? (
-              <>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
-                <span>本机已检测到 {installed.length} 个应用</span>
-              </>
-            ) : (
-              <span>本机暂未检测到已安装的应用，登录后可在概览里安装</span>
-            )}
-          </div>
+          {(!localApps || installed.length === 0) && (
+            <div className="mt-6 flex items-center justify-center gap-1.5 text-[11.5px] text-muted-2">
+              {detecting && !localApps ? (
+                <span>正在检测本机已安装的应用…</span>
+              ) : (
+                <span>本机暂未检测到已安装的应用，登录后可在概览里安装</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

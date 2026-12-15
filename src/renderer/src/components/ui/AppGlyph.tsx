@@ -1,14 +1,16 @@
 /**
  * 应用品牌图标：概览卡片、侧边栏、详情页、更新弹窗共用同一套，避免同一个应用长两种样子。
  *
- * 图案一律取官方矢量路径（见 brand-paths.ts），不再手绘近似；底色取各品牌主色，
- * 标记统一留白。Loop / AIGC Studio 没有公开的官方标记，保持中性的自绘图形。
+ * 有官方矢量标记的（Claude / ChatGPT / Claude Code / DeepSeek）取 brand-paths.ts 里的路径，
+ * 底色取品牌主色；其余三个没有公开的矢量标记，直接用应用自带的位图图标。
  */
 import type { ReactNode } from 'react'
 import type { AppIcon } from '@shared/local'
 import type { AppId } from '../../types'
 import { BRAND_PATHS } from './brand-paths'
 import loopBrand from '../../assets/brand/loop.png'
+import aigcStudioBrand from '../../assets/brand/aigc-studio.png'
+import callfansLiteBrand from '../../assets/brand/callfans-lite.png'
 
 /** 底板：圆角方块，比圆角矩形更接近系统应用图标的观感 */
 function Tile({ size, bg, children }: { size: number; bg: string; children: ReactNode }) {
@@ -75,53 +77,53 @@ function DeepSeekGlyph({ size }: { size: number }) {
   )
 }
 
-function LoopGlyph({ size }: { size: number }) {
-  // Loop 是 Tauri 应用，安装目录里没有独立图标文件；
-  // 这张 256×256 PNG 是从它自己的 echo-hand.exe 里提取的（scripts/extract-exe-icon.mjs），
-  // 自带黑色圆角底板，所以不再套 Tile。
+/**
+ * 自带底板的完整图标：直接铺满方块。
+ * 圆角已经烘进位图（见 scripts/build-brand-assets.mjs），这里不再叠 rounded，
+ * 否则两层圆角半径不一致时边缘会露出一圈底色。
+ */
+function PlatedGlyph({ src, size }: { src: string; size: number }) {
   return (
     <img
-      src={loopBrand}
+      src={src}
       width={size}
       height={size}
       alt=""
       aria-hidden="true"
       draggable={false}
-      className="shrink-0 rounded-[24%] object-contain select-none"
+      className="plated-brand-icon shrink-0 object-contain select-none"
     />
   )
 }
 
-function AigcStudioGlyph({ size }: { size: number }) {
-  const scale = size / 44
-  return (
-    <Tile size={size} bg="#6D5AE6">
-      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3.4 13.9 9.1 19.6 11l-5.7 1.9L12 18.6l-1.9-5.7L4.4 11l5.7-1.9Z" fill="#fff" />
-        <circle cx="18.6" cy="4.8" r="1.3" fill="#fff" opacity="0.75" />
-      </svg>
-    </Tile>
-  )
+/** Loop：自带黑色圆角底板 */
+function LoopGlyph({ size }: { size: number }) {
+  return <PlatedGlyph src={loopBrand} size={size} />
 }
 
-/** CallFans Lite 没有公开标记：云机/设备管理的中性图形（手机轮廓 + 信号弧） */
+/** AIGC Studio：自带紫色圆角底板 */
+function AigcStudioGlyph({ size }: { size: number }) {
+  return <PlatedGlyph src={aigcStudioBrand} size={size} />
+}
+
+/** CallFans Lite：单色标记，套一层语义色块，深色主题下由 .mono-brand-icon 反色 */
 function CallfansLiteGlyph({ size }: { size: number }) {
-  const scale = size / 44
+  const inner = Math.round(size * 0.74)
   return (
-    <Tile size={size} bg="#0A84FF">
-      <svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="6.2" y="3" width="8.4" height="15.4" rx="1.9" stroke="#fff" strokeWidth="1.6" />
-        <path d="M6.2 15.2h8.4" stroke="#fff" strokeWidth="1.6" />
-        <circle cx="10.4" cy="16.6" r="0.9" fill="#fff" />
-        <path
-          d="M17.2 8.2c1.5 1.1 1.5 3.5 0 4.6M19.3 6.4c2.6 2 2.6 6 0 8"
-          stroke="#fff"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-      </svg>
-    </Tile>
+    <span
+      className="grid shrink-0 place-items-center rounded-[24%] bg-soft ring-1 ring-line/60"
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={callfansLiteBrand}
+        width={inner}
+        height={inner}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        className="mono-brand-icon select-none"
+      />
+    </span>
   )
 }
 
