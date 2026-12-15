@@ -331,8 +331,10 @@ export const TARGETS: LocalTarget[] = [
     managedKeys: [],
     registryNames: ['AIGC Studio', 'AIGC 创作台', 'callfans-aigc-studio'],
     executableNames: ['AIGC Studio.exe', 'AIGC-Studio.exe', 'aigc-studio.exe'],
-    // 进程名未知：留空，避免把别的 Electron 应用误判成它
-    processNames: [],
+    // 本机实测（2026-12-15）：进程名就是产品名，带空格。
+    // 之前留空是怕误判别的 Electron 应用，但 Electron 主进程名取自 productName，
+    // 「AIGC Studio」这个组合足够具体，不会撞上其它应用。
+    processNames: ['AIGC Studio'],
     // mac 上 Electron 应用以产品名作为进程名（带空格）
     macProcessNames: ['AIGC Studio'],
     downloadPageUrl: 'https://github.com/lei-q/callfans-aigc-studio/releases/latest'

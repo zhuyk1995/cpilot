@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import type { InstallSource } from '../../shared/local'
 import { cleanRegistryPath } from './install-locate.ts'
+import { TARGETS } from './targets.ts'
 
 /**
  * Windows 安装清单：一次 PowerShell 查询拿到商店包（MSIX/AppX）与开始菜单项。
@@ -156,10 +157,32 @@ export function peekWindowsInventory(): { inventory: WindowsInventory; stale: bo
   return { inventory: EMPTY, stale: true }
 }
 
-const SCRIPT = [
+/**
+ * PowerShell 侧的名称过滤器，从 TARGETS 汇总，不在这里另写一份。
+ *
+ * 这里曾经写死成 `Loop|DeepSeek|Claude|ChatGPT`，于是 AIGC Studio 的卸载条目
+ * 在 PowerShell 里就被丢掉了——注册表里明明有（DisplayName「AIGC Studio 0.4.43」、
+ * DisplayIcon 指向 D:\Program Files\AIGC Studio），到不了 resolveFromRegistry 那一步，
+ * 界面一直显示未安装。登记了 registryNames 的目标必须在过滤器里出现，否则等于没登记。
+ */
+export function nameFilter(): string {
+  const names = new Set<string>()
+  for (const target of TARGETS) {
+    for (const name of target.registryNames ?? []) names.add(name)
+    for (const name of target.appxNames ?? []) names.add(name)
+  }
+  // PowerShell 的 -match 是正则：转义元字符，避免名字里的 `.` `(` 被当成语法
+  return [...names]
+    .sort()
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|')
+}
+
+export const INVENTORY_SCRIPT = [
   "$ErrorActionPreference = 'SilentlyContinue'",
-  // 参与本机安装探测：Claude / ChatGPT / DeepSeek / Loop
-  '$pkgs = @(Get-AppxPackage | Where-Object { $_.Name -match "Claude|OpenAI|ChatGPT|DeepSeek|DSH|Loop" } | ForEach-Object {',
+  // 商店包与卸载注册表都按同一份名称表过滤：两边都来自 TARGETS，不会各写一套
+  `$pattern = '${nameFilter().replace(/'/g, "''")}'`,
+  '$pkgs = @(Get-AppxPackage | Where-Object { $_.Name -match $pattern } | ForEach-Object {',
   '  [pscustomobject]@{ n = $_.Name; v = [string]$_.Version; p = [string]$_.InstallLocation; f = [string]$_.PackageFamilyName }',
   '})',
   '$apps = @(Get-StartApps | ForEach-Object { [pscustomobject]@{ n = [string]$_.Name; id = [string]$_.AppID } })',
@@ -170,7 +193,7 @@ const SCRIPT = [
   "  'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'",
   ')',
   '$un = @($keys | ForEach-Object { Get-ItemProperty -Path $_ } |',
-  '  Where-Object { $_.DisplayName -match "Loop|DeepSeek|Claude|ChatGPT" } |',
+  '  Where-Object { $_.DisplayName -match $pattern } |',
   '  ForEach-Object { [pscustomobject]@{ n = [string]$_.DisplayName; v = [string]$_.DisplayVersion;',
   '    p = [string]$_.InstallLocation; i = [string]$_.DisplayIcon } })',
   '[pscustomobject]@{ pkgs = $pkgs; apps = $apps; un = $un } | ConvertTo-Json -Compress -Depth 5'
@@ -218,7 +241,7 @@ export async function queryWindowsInventory(force = false): Promise<WindowsInven
 
   inflight = (async (): Promise<WindowsInventory> => {
     try {
-      const stdout = await runPowerShell(SCRIPT)
+      const stdout = await runPowerShell(INVENTORY_SCRIPT)
       const parsed = JSON.parse(stdout.trim() || '{}') as {
         pkgs?: RawPackage | RawPackage[]
         apps?: RawStartApp | RawStartApp[]

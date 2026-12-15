@@ -13,6 +13,13 @@
 > - 快照版：直接跑 `scripts\package-win.bat`（或 `npm run ci:version`），
 >   版本号变成 `0.1.0-dev.<提交时间>.<短哈希>`，用于内部验证，不对外发布。
 
+## 0.2.7 · 2026-12-15 · 修 AIGC Studio 装在非默认盘时检测不到
+
+- 卸载注册表的 PowerShell 过滤器原先写死成 `Loop|DeepSeek|Claude|ChatGPT`，AIGC Studio 的条目在 PowerShell 里就被丢掉了，到不了 `resolveFromRegistry`。注册表里其实有（DisplayName「AIGC Studio 0.4.43」、DisplayIcon 指向 `D:\Program Files\AIGC Studio\AIGC Studio.exe`），界面却一直显示「未安装」
+- 过滤器改为从 `TARGETS` 汇总 `registryNames` / `appxNames`，商店包与卸载注册表共用同一份；登记了名字的目标不会再被漏掉
+- AIGC Studio 补上进程名 `AIGC Studio`（本机实测）：此前 `processNames` 为空，装好且正在运行也显示「未运行」
+- 新增 `src/main/local/inspect.test.ts`：断言过滤器覆盖 `TARGETS` 登记的每个名字，防止两边再次脱节
+
 ## 0.2.6 · 2026-12-15 · 登录页：真实应用图标、去掉冗余文案与 +N 折叠
 
 - Loop / AIGC Studio / CallFans Lite 改用各自的应用图标。这三个没有公开的矢量标记，之前是手绘的近似图形；现在取自带位图（`scripts/build-brand-assets.mjs` 可复现：裁到内容边界、正方形化、圆角烘进 alpha 通道；CallFans Lite 的白底黑标抠成透明单色标记，随主题反色）
